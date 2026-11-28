@@ -40,6 +40,7 @@ import { handleLeaseupAdLifecycle } from "@/lib/leaseup-takedown";
 import { notifyWaitingRentersRented } from "@/lib/rented-notice-server";
 import { takeDownFacebookPagePosts } from "@/lib/facebook-page-takedown";
 import { queueRobotTakedowns } from "@/lib/robot-takedown";
+import { notifyAdsStillUp } from "@/lib/ads-still-up-server";
 import {
   resolveRentReconciliation,
   type RentAdjustmentSource,
@@ -375,6 +376,8 @@ export async function createTenancy(formData: FormData) {
       await takeDownFacebookPagePosts({ supabase, organizationId: org.id, propertyId });
       // S754: the robot takes down Kijiji, Rentals.ca and Zumper ads it can reach.
       await queueRobotTakedowns({ supabase, organizationId: org.id, propertyId });
+      // S846f (REVIEW-S846): the same "ads still up" email as Mark as rented.
+      await notifyAdsStillUp({ supabase, org, propertyId });
       await handleLeaseupAdLifecycle({ supabase, org, propertyId });
       // S742e: the renters still waiting on this rental are told and shown the others.
       await notifyWaitingRentersRented({ client: supabase, org, propertyId });

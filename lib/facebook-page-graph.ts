@@ -194,7 +194,7 @@ export function facebookPagePostIdFromPermalink(url: string | null | undefined):
 }
 
 export type FacebookPageDeleteResult =
-  | { ok: true; alreadyGone: boolean }
+  | { ok: true; alreadyGone: boolean; /** S846f: a read-back confirmed it is gone. */ checked?: boolean }
   | { ok: false; error: string; code?: number; isAuthError: boolean };
 
 /**
@@ -234,12 +234,41 @@ export async function deleteFacebookPagePost(args: {
   } catch {
     payload = null;
   }
+  let alreadyGone = false;
   if (!response.ok) {
     const classified = classifyFacebookGraphError(payload);
-    if (classified.code === 100 && !classified.isAuthError) {
-      return { ok: true, alreadyGone: true };
-    }
-    return { ok: false, ...classified };
+    if (!(classified.code === 100 && !classified.isAuthError)) return { ok: false, ...classified };
+    alreadyGone = true;
   }
-  return { ok: true, alreadyGone: false };
+  // S846f (REVIEW-S846): read the post back. "Gone" is only recorded when
+  // Facebook agrees; a read that cannot be made does not undo the delete.
+  let verdict: "gone" | "present" | "unknown" = "unknown";
+  try {
+    const back = await fetch(`https://graph.facebook.com/${fbGraphVersion()}/${encodeURIComponent(objectId)}?fields=id`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+    });
+    let body: unknown = null;
+    try {
+      body = await back.json();
+    } catch {
+      body = null;
+    }
+    verdict = facebookReadbackVerdict(back.status, body);
+  } catch {
+    verdict = "unknown";
+  }
+  if (verdict === "present") {
+    return { ok: false, error: "Facebook still shows the post after the delete.", isAuthError: false };
+  }
+  return { ok: true, alreadyGone, checked: verdict === "gone" };
+}
+
+/** S846f: what a GET of a just-deleted post says. Pure. */
+export function facebookReadbackVerdict(status: number, body: unknown): "gone" | "present" | "unknown" {
+  const b = (body ?? {}) as { id?: unknown; error?: { code?: unknown } };
+  if (status >= 200 && status < 300 && typeof b.id === "string" && b.id) return "present";
+  if (Number(b.error?.code) === 100) return "gone";
+  return "unknown";
 }
