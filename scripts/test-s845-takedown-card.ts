@@ -25,7 +25,8 @@ for (const p of ["zumper", "facebook", "kijiji", "viewit"]) {
 
 const card = readFileSync("app/dashboard/properties/[id]/ads-still-up-card.tsx", "utf8");
 ok("card no longer says 'on your own site account'", !card.includes("on your own site account"));
-ok("card shows the reason per row", card.includes("handReason(post.portal, stuck.has(post.portal))"));
+// S846e: the reason per row: sign in, tried 3 times, or the hand reason.
+ok("card shows the reason per row", card.includes("handReason(post.portal, false)") && card.includes("Our robot tried 3 times"));
 const page = readFileSync("app/dashboard/properties/[id]/page.tsx", "utf8");
 ok("page passes robotStuck from needs_operator takedowns", /robotStuck=\{runItemRows[\s\S]{0,120}needs_operator/.test(page));
 const action = readFileSync("app/dashboard/properties/[id]/ads-still-up-actions.ts", "utf8");

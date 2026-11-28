@@ -64,6 +64,8 @@ export const SWEEP_PATHS = [
   "/api/cron/unit-progress",
   // S796b: stops rent after the last payment clears (lib/stripe-rent-stop).
   "/api/cron/rent-stop",
+  // S846e: one email when a robot takedown fails for good (lib/takedown-alerts).
+  "/api/cron/takedown-alerts",
 ] as const;
 
 export type SweepResult = {

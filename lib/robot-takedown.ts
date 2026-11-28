@@ -15,7 +15,7 @@ import { TAKEDOWN_TRANSPORT } from "@/lib/distribution-worker";
 import { isRobotPostedChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { UNAVAILABLE_STATUSES, siteName } from "@/lib/ads-still-up";
-import { triggerTakedownNow } from "@/lib/post-now";
+import { triggerRentalsTakedown, triggerTakedownNow } from "@/lib/post-now";
 
 export type RobotTakedownQueued = { portal: string; listingPostId: string; runItemId: string };
 
@@ -112,6 +112,10 @@ export async function queueRobotTakedowns(args: {
             notes: args.notes ?? null,
             error_code: null,
             error_message: null,
+            // S846e: a fresh takedown starts its tries and its alert over.
+            attempt_count: 0,
+            next_retry_at: null,
+            landlord_notified_at: null,
             concierge_claimed_by: null,
             concierge_claimed_at: null,
             operator_submit_approved_at: null,
@@ -131,6 +135,8 @@ export async function queueRobotTakedowns(args: {
   }
   // S830i: Kijiji and Zumper takedowns run in takedown-sites.yml; wake it now.
   if (out.some((o) => o.portal === "kijiji" || o.portal === "zumper")) await triggerTakedownNow();
+  // S846e: Rentals.ca runs on the home runner; ask it now, not at 9:17 am.
+  if (out.some((o) => o.portal === "rentals_ca")) await triggerRentalsTakedown();
   return out;
 }
 
@@ -217,7 +223,10 @@ export async function queueTakedownsAfterSignin(args: {
         .eq("organization_id", organizationId)
         .eq("channel", channel)
         .eq("transport", TAKEDOWN_TRANSPORT)
-        .gte("updated_at", new Date(Date.now() - 30 * 60_000).toISOString()),
+        .gte("updated_at", new Date(Date.now() - 30 * 60_000).toISOString())
+        // S846e: a try that failed only because the site was signed out is
+        // exactly what this sign-in fixes; do not count it as "just tried".
+        .or("error_code.is.null,error_code.neq.takedown_needs_signin"),
     ]);
     const offMarketIds = ((props ?? []) as { id: string; status: string | null; archived_at: string | null }[])
       .filter((p) => !!p.archived_at || (UNAVAILABLE_STATUSES as readonly string[]).includes(String(p.status ?? "")))

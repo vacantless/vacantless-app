@@ -464,6 +464,8 @@ type ListingPostRow = {
   posted_on: string | null;
   created_at: string;
   notes: string | null;
+  /** S846e: when the ad came down (0330 trigger). */
+  down_at?: string | null;
 };
 
 type PhotoRow = {
@@ -1134,7 +1136,7 @@ export default async function PropertyDetailPage({
     .order("created_at", { ascending: false }));
   const postsEarly = early(supabase
     .from("listing_posts")
-    .select("id, portal, label, url, status, posted_on, created_at, notes")
+    .select("id, portal, label, url, status, posted_on, created_at, notes, down_at")
     .eq("property_id", p.id)
     .order("created_at", { ascending: true }));
   const rentalsCaLiveElsewhereEarly = early(supabase
@@ -1380,7 +1382,7 @@ export default async function PropertyDetailPage({
         ? (await supabase
             .from("distribution_run_items")
             .select(
-              "id, channel, status, publish_status, mode, blockers, external_url, notes, listing_post_id, operator_action_url, error_message, error_code, audit_message, transport, verification_status, proof_url, concierge_requested_at, operator_submit_approved_at, stale_after, external_expires_at, last_verified_at",
+              "id, channel, status, publish_status, mode, blockers, external_url, notes, listing_post_id, operator_action_url, error_message, error_code, audit_message, transport, verification_status, proof_url, concierge_requested_at, operator_submit_approved_at, stale_after, external_expires_at, last_verified_at, attempt_count, next_retry_at",
             )
             .eq("run_id", (data as { id: string }).id)
             .order("created_at", { ascending: true })).data
@@ -2514,6 +2516,8 @@ export default async function PropertyDetailPage({
     stale_after: string | null;
     external_expires_at: string | null;
     last_verified_at: string | null;
+    attempt_count?: number | null;
+    next_retry_at?: string | null;
   };
   let runItemRows: RunItemRow[] = [];
   if (activeRun) {
@@ -3350,8 +3354,20 @@ export default async function PropertyDetailPage({
             .filter((r) => r.transport === "takedown" && (r.publish_status === "queued" || r.publish_status === "submitting"))
             .map((r) => r.channel)}
           robotStuck={runItemRows
-            .filter((r) => r.transport === "takedown" && r.publish_status === "needs_operator")
+            .filter((r) => r.transport === "takedown" && r.publish_status === "needs_operator" && r.error_code !== "takedown_needs_signin")
             .map((r) => r.channel)}
+          robotNeedsSignin={runItemRows
+            .filter((r) => r.transport === "takedown" && r.publish_status === "needs_operator" && r.error_code === "takedown_needs_signin")
+            .map((r) => r.channel)}
+          robotTries={Object.fromEntries(
+            runItemRows
+              .filter((r) => r.transport === "takedown" && r.publish_status === "queued" && (r.attempt_count ?? 0) > 0)
+              .map((r) => [r.channel, r.attempt_count ?? 0]),
+          )}
+          recentlyDown={postRows
+            .filter((x) => x.status === "removed" && !!x.down_at && Date.now() - Date.parse(x.down_at) < 7 * 24 * 60 * 60_000)
+            .map((x) => ({ id: x.id, portal: x.portal, downAt: x.down_at as string }))}
+          timeZone={org?.booking_timezone ?? "America/Toronto"}
           robotAllowed={robotPostingAccess.allowed}
         />
       )}
