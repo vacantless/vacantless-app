@@ -24,7 +24,10 @@ const plan = rentedPlan({ posts, aliveChannels: ["zumper"], postingAllowed: true
 const by = (id: string) => plan.find((l) => l.postId === id);
 ok("removed ads are not listed", plan.length === 4 && !by("x"));
 ok("signed-in robot site is ours", by("z")?.byUs === true && by("z")!.line === "We take this ad down for you.");
-ok("signed-out robot site is theirs", by("k")?.byUs === false && by("k")!.line.includes("not signed in"));
+// S846c: a signed-out robot site says sign in, with the link (not "you delete").
+ok("signed-out robot site: sign in", by("k")?.byUs === false && by("k")!.line.includes("Sign in and our robot takes this ad down") && by("k")!.signInHref === "/dashboard/site-signin/kijiji");
+ok("no posting access: no sign-in promise", rentedPlan({ posts, aliveChannels: [], postingAllowed: false }).find((l) => l.postId === "k")?.signInHref === undefined);
+ok("Marketplace never offers sign-in", by("f")?.signInHref === undefined);
 ok("Marketplace is theirs", by("f")?.byUs === false && by("f")!.line.includes("personal profile"));
 ok("Page post is ours", by("p")?.byUs === true);
 ok("no posting access: robot sites are theirs", rentedPlan({ posts, aliveChannels: ["zumper"], postingAllowed: false }).find((l) => l.postId === "z")?.byUs === false);

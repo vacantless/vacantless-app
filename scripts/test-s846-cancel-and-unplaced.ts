@@ -130,4 +130,10 @@ assert.ok(pa.indexOf("cancelRentedUnitViewings(") < pa.indexOf("skipLeadIds: can
 assert.match(readFileSync("lib/rented-notice-server.ts", "utf8"), /new Set<string>\(args\.skipLeadIds \?\? \[\]\)/);
 assert.match(readFileSync("app/dashboard/showings/actions.ts", "utf8"), /suggestOthers: formData\.get\("suggest"\) === "1"/);
 
+// S846c: the ads-still-up card offers sign-in for a signed-out robot site
+const still = readFileSync("app/dashboard/properties/[id]/ads-still-up-card.tsx", "utf8");
+assert.match(still, /signInFixes\(p\.portal, robotAllowed === true\)/);
+assert.match(still, /Sign in to \{siteName\(post\.portal\)\}/);
+assert.match(readFileSync("app/dashboard/properties/[id]/page.tsx", "utf8"), /robotAllowed=\{robotPostingAccess\.allowed\}/);
+
 console.log("test-s846-cancel-and-unplaced: all passed");

@@ -3352,6 +3352,7 @@ export default async function PropertyDetailPage({
           robotStuck={runItemRows
             .filter((r) => r.transport === "takedown" && r.publish_status === "needs_operator")
             .map((r) => r.channel)}
+          robotAllowed={robotPostingAccess.allowed}
         />
       )}
 

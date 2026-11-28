@@ -32,6 +32,14 @@ export async function MarkRentedCard({
             {plan.map((l) => (
               <li key={l.postId}>
                 <span className="font-medium">{l.site}:</span> <span className={l.byUs ? "text-green-800" : ""}>{l.line}</span>
+                {l.signInHref && (
+                  <>
+                    {" "}
+                    <a href={l.signInHref} className="font-semibold text-brand underline">
+                      Sign in to {l.site}
+                    </a>
+                  </>
+                )}
               </li>
             ))}
           </ul>

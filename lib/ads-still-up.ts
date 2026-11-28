@@ -104,6 +104,25 @@ export function rentalsCaCapNote(liveElsewhere: number): string | null {
 }
 
 /** S845: why this one ad is the landlord's to delete, in plain words. */
+/**
+ * S846c: a robot site that is only signed out: signing in is the fix, not a
+ * hand delete (a finished sign-in queues the takedown, S845b). Only when the
+ * account's robot may act on this rental.
+ */
+export function signInFixes(portal: string | null | undefined, robotAllowed: boolean): boolean {
+  return robotAllowed && (portal === "kijiji" || portal === "zumper" || portal === "rentals_ca");
+}
+
+/** S846c: where the landlord signs in to that site. */
+export function signInHref(portal: string): string {
+  return `/dashboard/site-signin/${encodeURIComponent(portal)}`;
+}
+
+/** S846c: the line for a signed-out robot site. */
+export function signInLine(portal: string | null | undefined): string {
+  return `${siteName(portal)} is signed out. Sign in and our robot takes this ad down for you.`;
+}
+
 export function handReason(portal: string | null | undefined, robotTried: boolean): string {
   if (robotTried) return "Our robot tried and could not remove it this time.";
   if (portal === "facebook_feed") return "Your Facebook Page is not connected here, so we cannot delete the post.";

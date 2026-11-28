@@ -1,5 +1,5 @@
 // S723: ads that still show a rental that has left the market (lib/ads-still-up.ts).
-import { handReason, siteName, type StillUpPost } from "@/lib/ads-still-up";
+import { handReason, signInFixes, signInHref, signInLine, siteName, type StillUpPost } from "@/lib/ads-still-up";
 import { markAdTakenDown } from "./ads-still-up-actions";
 
 export function AdsStillUpCard({
@@ -10,6 +10,7 @@ export function AdsStillUpCard({
   facebookTakenDown,
   robotPending,
   robotStuck,
+  robotAllowed,
 }: {
   propertyId: string;
   statusPhrase: string;
@@ -21,11 +22,16 @@ export function AdsStillUpCard({
   robotPending?: string[];
   /** S845: sites where the robot tried and could not remove the ad (needs_operator). */
   robotStuck?: string[];
+  /** S846c: the account's robot may act on this rental (signing in fixes a signed-out site). */
+  robotAllowed?: boolean;
 }) {
   const pending = new Set(robotPending ?? []);
   const robotPosts = posts.filter((p) => pending.has(p.portal));
   const handPosts = posts.filter((p) => !pending.has(p.portal));
   const stuck = new Set(robotStuck ?? []);
+  // S846c: signed out, not stuck: sign in and the robot takes it down.
+  const signInPosts = handPosts.filter((p) => !stuck.has(p.portal) && signInFixes(p.portal, robotAllowed === true));
+  const signInIds = new Set(signInPosts.map((p) => p.id));
   if (posts.length === 0) {
     return justMarked || facebookTakenDown ? (
       <p
@@ -54,16 +60,26 @@ export function AdsStillUpCard({
           We are taking it down on {robotPosts.map((p) => siteName(p.portal)).join(", ")}. This takes a few hours; the ad is marked removed once the site shows it gone.
         </p>
       )}
-      {handPosts.length > 0 && (
+      {handPosts.length > signInPosts.length && (
         <p className="mt-1 text-amber-800">
-          {robotPosts.length > 0 ? "For the rest, open" : "Open"} each ad below, delete it on that site, then press &quot;I took it down&quot;.
+          {robotPosts.length > 0 || signInPosts.length > 0 ? "For the rest, open" : "Open"} each ad below, delete it on that site, then press &quot;I took it down&quot;.
         </p>
       )}
       <ul className="mt-3 space-y-2">
         {handPosts.map((post) => (
           <li key={post.id} className="flex flex-wrap items-center gap-3">
             <span className="font-medium">{siteName(post.portal)}</span>
-            <span className="text-xs text-amber-800">{handReason(post.portal, stuck.has(post.portal))}</span>
+            <span className="text-xs text-amber-800">
+              {signInIds.has(post.id) ? signInLine(post.portal) : handReason(post.portal, stuck.has(post.portal))}
+            </span>
+            {signInIds.has(post.id) && (
+              <a
+                href={signInHref(post.portal)}
+                className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                Sign in to {siteName(post.portal)}
+              </a>
+            )}
             <a
               href={post.url ?? "#"}
               target="_blank"
