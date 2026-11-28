@@ -1394,6 +1394,8 @@ export async function sendShowingAutoReleased(
 // own wording, so a renter who confirmed is never told it was "unconfirmed".
 export type ShowingCancelledByTeamPayload = ShowingAutoReleasedPayload & {
   reason: "unit_rented" | "other";
+  /** S846b: open units to offer when the unit rented (empty or absent: none listed). */
+  others?: { address: string; rentDollars: number | null; url: string }[];
 };
 
 export function cancelledByTeamSubject(p: Pick<ShowingCancelledByTeamPayload, "property_address">): string {
@@ -1414,9 +1416,22 @@ export function cancelledByTeamHtml(p: ShowingCancelledByTeamPayload): string {
   const lead = rented
     ? `This home has been rented, so your viewing is cancelled. We are sorry for the change.`
     : `We had to cancel your viewing. We are sorry for the change.`;
+  const others = rented ? (p.others ?? []).slice(0, 3) : [];
   const next = rented
-    ? `If you are still looking, reply to this email and we will tell you what else is available.`
+    ? others.length > 0
+      ? `If you are still looking, ${others.length === 1 ? "this one is" : "these are"} open now. Or reply to this email.`
+      : `If you are still looking, reply to this email and we will tell you what else is available.`
     : `If you still want to see the home, reply to this email or book another available time.`;
+  const othersHtml = others.length
+    ? `<ul style="margin:0 0 16px;padding:0;list-style:none;">${others
+        .map(
+          (o) =>
+            `<li style="margin:0 0 8px;padding:12px 14px;border-radius:10px;border:1px solid #e4e4e7;"><a href="${escapeHtml(o.url)}" style="color:${escapeHtml(brand)};font-weight:700;text-decoration:none;">${escapeHtml(o.address)}</a>${
+              o.rentDollars ? `<br/><span style="color:#3f3f46;">$${escapeHtml(o.rentDollars.toLocaleString("en-CA"))} a month</span>` : ""
+            }</li>`,
+        )
+        .join("")}</ul>`
+    : "";
   return `<!doctype html><html><body style="margin:0;background:#f4f4f5;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#18181b;">
   <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
     <div style="height:6px;background:${escapeHtml(brand)};"></div>
@@ -1429,6 +1444,7 @@ export function cancelledByTeamHtml(p: ShowingCancelledByTeamPayload): string {
         <p style="margin:0;color:#3f3f46;">${when}</p>
       </div>
       <p style="margin:0 0 16px;">${next}</p>
+      ${othersHtml}
       ${
         renterUrl
           ? `<p style="margin:0 0 16px;text-align:center;">

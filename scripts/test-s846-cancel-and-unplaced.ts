@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  openUnitOffers,
   actorLabel,
   canTeamCancel,
   isTeamCancelReason,
@@ -90,5 +91,43 @@ assert.equal(findUnplacedChatLead([c({ id: "t1", status: "lost" })], { name: "Ta
 const srv = readFileSync("lib/chat-leads-server.ts", "utf8");
 assert.match(srv, /input\.allowRented === true && p\?\.status === "leased"/);
 assert.match(readFileSync("lib/send-shortcut-server.ts", "utf8"), /allowRented: Boolean\(rentedHit\)/);
+
+// S846b: open units offered when the unit rented
+const units = [
+  { id: "a", address: "Unit 33 at 833 Pillette Rd", rent_cents: 122500, beds: 1 },
+  { id: "b", address: "Unit 3 at 833 Pillette Rd", rent_cents: 125000, beds: 1 },
+  { id: "c", address: "Unit 5", rent_cents: 99000, beds: 2 },
+  { id: "d", address: "  ", rent_cents: 50000, beds: 1 },
+];
+const offers = openUnitOffers(1, units, "https://app.x");
+assert.deepEqual(offers.map((o) => o.address), ["Unit 33 at 833 Pillette Rd", "Unit 3 at 833 Pillette Rd"]);
+assert.equal(offers[0].rentDollars, 1225);
+assert.equal(offers[0].url, "https://app.x/r/a");
+assert.deepEqual(openUnitOffers(3, units, "u").map((o) => o.address)[0], "Unit 5", "no same beds: cheapest of any size");
+assert.equal(openUnitOffers(1, [], "u").length, 0);
+
+const withOthers = cancelledByTeamHtml({ ...base, reason: "unit_rented", others: offers });
+assert.match(withOthers, /these are open now/);
+assert.match(withOthers, /Unit 33 at 833 Pillette Rd/);
+assert.match(withOthers, /\$1,225 a month/);
+assert.match(withOthers, /https:\/\/app\.x\/r\/a/);
+const oneOther = cancelledByTeamHtml({ ...base, reason: "unit_rented", others: offers.slice(0, 1) });
+assert.match(oneOther, /this one is open now/);
+// "other" reason never lists units even if passed
+assert.doesNotMatch(cancelledByTeamHtml({ ...base, reason: "other", others: offers }), /Pillette/);
+assert.doesNotMatch(withOthers, /\u2014/);
+
+// wiring: the tick boxes and the skip for the rented notice
+assert.match(ui, /name="suggest" value="1" defaultChecked/);
+const card = readFileSync("app/dashboard/properties/[id]/mark-rented-card.tsx", "utf8");
+assert.match(card, /name="cancel_showing" value=\{v\.id\} defaultChecked/);
+assert.match(card, /name="suggest" value="1" defaultChecked/);
+assert.doesNotMatch(card, /Booked viewings are not cancelled/);
+const pa = readFileSync("app/dashboard/properties/actions.ts", "utf8");
+assert.match(pa, /cancelRentedUnitViewings\(/);
+assert.match(pa, /skipLeadIds: cancelledLeadIds/);
+assert.ok(pa.indexOf("cancelRentedUnitViewings(") < pa.indexOf("skipLeadIds: cancelledLeadIds"), "cancel runs before the rented notice");
+assert.match(readFileSync("lib/rented-notice-server.ts", "utf8"), /new Set<string>\(args\.skipLeadIds \?\? \[\]\)/);
+assert.match(readFileSync("app/dashboard/showings/actions.ts", "utf8"), /suggestOthers: formData\.get\("suggest"\) === "1"/);
 
 console.log("test-s846-cancel-and-unplaced: all passed");

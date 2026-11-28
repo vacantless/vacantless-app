@@ -1,6 +1,6 @@
 // S845: one-tap "Mark as rented" on the rental page, with the warning first.
 import { createClient } from "@/lib/supabase/server";
-import { loadRentedPlan } from "@/lib/mark-rented-server";
+import { loadRentedPlan, loadRentedViewings } from "@/lib/mark-rented-server";
 import { markPropertyRented } from "../actions";
 
 export async function MarkRentedCard({
@@ -15,7 +15,11 @@ export async function MarkRentedCard({
   /** The crew already tapped a rented stage: open the warning straight away. */
   crewMarked: boolean;
 }) {
-  const plan = await loadRentedPlan({ supabase: createClient(), organizationId, propertyId, posts });
+  const supabase = createClient();
+  const [plan, viewings] = await Promise.all([
+    loadRentedPlan({ supabase, organizationId, propertyId, posts }),
+    loadRentedViewings({ supabase, organizationId, propertyId }),
+  ]);
   return (
     <details id="mark-rented" open={crewMarked} className="mb-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
       <summary className="cursor-pointer text-sm font-semibold text-brand">Mark as rented</summary>
@@ -32,9 +36,32 @@ export async function MarkRentedCard({
             ))}
           </ul>
         )}
-        <p className="mt-2">Waiting renters get the rented notice, if that message is on. Booked viewings are not cancelled: release them on Viewings.</p>
+        <p className="mt-2">Waiting renters get the rented notice, if that message is on.</p>
         <form action={markPropertyRented} className="mt-3">
           <input type="hidden" name="id" value={propertyId} />
+          {viewings.length > 0 && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-white px-3 py-2">
+              <p className="font-semibold">Booked viewings to cancel</p>
+              <p className="text-xs text-amber-800">Each ticked renter is emailed that the home is rented. Untick any you want to keep.</p>
+              <ul className="mt-1.5 space-y-1">
+                {viewings.map((v) => (
+                  <li key={v.id}>
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" name="cancel_showing" value={v.id} defaultChecked />
+                      <span>
+                        <span translate="no" className="notranslate font-medium">{v.who}</span>, {v.when}
+                        {v.confirmed ? ", confirmed" : ""}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <label className="mt-2 flex items-center gap-2 text-xs">
+                <input type="checkbox" name="suggest" value="1" defaultChecked />
+                Suggest our open units in that email
+              </label>
+            </div>
+          )}
           <button type="submit" className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
             {plan.length === 0 ? "Yes, mark it rented" : "Yes, mark it rented and take the ads down"}
           </button>

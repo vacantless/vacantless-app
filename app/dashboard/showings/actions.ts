@@ -836,6 +836,7 @@ export async function cancelShowingByTeamAction(formData: FormData) {
     appUrl: APP_URL,
     reason,
     actor: actorLabel(user),
+    suggestOthers: formData.get("suggest") === "1",
   });
   if (!result.cancelled) return;
 

@@ -2,6 +2,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { rentedPlan, type RentedPlanLine } from "@/lib/mark-rented";
+import { formatSlotLong } from "@/lib/booking";
 
 export async function loadRentedPlan(args: {
   supabase: SupabaseClient;
@@ -18,5 +19,38 @@ export async function loadRentedPlan(args: {
     posts,
     aliveChannels: ((sessions ?? []) as { channel: string }[]).map((s) => s.channel),
     postingAllowed: access.allowed,
+  });
+}
+
+/** S846b: this rental's booked viewings still ahead, for the Mark as rented card. */
+export async function loadRentedViewings(args: {
+  supabase: SupabaseClient;
+  organizationId: string;
+  propertyId: string;
+}): Promise<{ id: string; when: string; who: string; confirmed: boolean }[]> {
+  const { supabase, organizationId, propertyId } = args;
+  const [{ data: vRows }, { data: orgRow }] = await Promise.all([
+    supabase
+      .from("showings")
+      .select("id, scheduled_at, confirmed_at, lead:leads(name, email)")
+      .eq("organization_id", organizationId)
+      .eq("property_id", propertyId)
+      .or("outcome.is.null,outcome.eq.scheduled")
+      .gt("scheduled_at", new Date().toISOString())
+      .order("scheduled_at", { ascending: true })
+      .limit(50),
+    supabase.from("organizations").select("booking_timezone").eq("id", organizationId).maybeSingle(),
+  ]);
+  const tz = (orgRow as { booking_timezone: string | null } | null)?.booking_timezone || "America/Toronto";
+  type Person = { name: string | null; email: string | null };
+  type VRow = { id: string; scheduled_at: string; confirmed_at: string | null; lead: Person | Person[] | null };
+  return ((vRows ?? []) as VRow[]).map((v) => {
+    const person = Array.isArray(v.lead) ? v.lead[0] ?? null : v.lead;
+    return {
+      id: v.id,
+      when: formatSlotLong(v.scheduled_at, tz),
+      who: person?.name?.trim() || person?.email?.trim() || "A renter",
+      confirmed: v.confirmed_at != null,
+    };
   });
 }

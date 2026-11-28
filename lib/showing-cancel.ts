@@ -42,3 +42,32 @@ export function canTeamCancel(s: { outcome: string | null; scheduled_at: string 
   const t = new Date(s.scheduled_at).getTime();
   return Number.isFinite(t) && t > nowMs;
 }
+
+/** S846b: an open unit offered in the "unit is rented" email. */
+export type OpenUnitOffer = { address: string; rentDollars: number | null; url: string };
+
+/**
+ * S846b: the open units to offer when a viewing is cancelled because the unit
+ * rented. Same rule as the rented chat reply (lib/send-shortcut othersForRented):
+ * same bedrooms first, cheapest first, up to 3, any building on the account.
+ */
+export function openUnitOffers(
+  rentedBeds: number | null,
+  open: readonly { id: string; address: string | null; rent_cents: number | null; beds: number | null }[],
+  appUrl: string,
+): OpenUnitOffer[] {
+  const pool = open
+    .filter((u) => (u.address ?? "").trim())
+    .map((u) => ({
+      address: u.address!.trim(),
+      beds: u.beds,
+      rentDollars: typeof u.rent_cents === "number" ? Math.round(u.rent_cents / 100) : null,
+      url: `${appUrl}/r/${u.id}`,
+    }));
+  const same = rentedBeds == null ? [] : pool.filter((u) => u.beds === rentedBeds);
+  const pick = same.length > 0 ? same : pool;
+  return [...pick]
+    .sort((a, b) => (a.rentDollars ?? 1e9) - (b.rentDollars ?? 1e9))
+    .slice(0, 3)
+    .map(({ address, rentDollars, url }) => ({ address, rentDollars, url }));
+}

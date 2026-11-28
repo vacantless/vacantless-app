@@ -23,6 +23,8 @@ export async function notifyWaitingRentersRented(args: {
   org: Org;
   propertyId: string;
   now?: Date;
+  /** S846b: renters just emailed that their viewing is cancelled (unit rented). */
+  skipLeadIds?: readonly string[];
 }): Promise<RentedNoticeReport> {
   const report: RentedNoticeReport = { sent: 0, closed: 0, failed: 0, skipped: null };
   const { client, org, propertyId } = args;
@@ -49,7 +51,7 @@ export async function notifyWaitingRentersRented(args: {
       .limit(500);
     const leads = (leadRows ?? []) as WaitingLead[];
     // S826a: renters sent the account's own application form stay as they are.
-    const skipIds = new Set<string>();
+    const skipIds = new Set<string>(args.skipLeadIds ?? []);
     const openIds = leads.filter((l) => isNurturableStatus(l.status)).map((l) => l.id);
     if (openIds.length > 0) {
       const { data: sentRows } = await client

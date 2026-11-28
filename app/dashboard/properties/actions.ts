@@ -1,5 +1,7 @@
 "use server";
 
+import { cancelRentedUnitViewings } from "@/lib/showing-release";
+import { actorLabel } from "@/lib/showing-cancel";
 import { cleanArrivalNote, looksLikeAccessCode } from "@/lib/arrival-note";
 import { cleanPhotoFolderUrl, photoSourceOf, pullResultParam, pullsFrom, splitShootLinks } from "@/lib/drive-import";
 import { pullFolderPhotos } from "@/lib/photo-folder-pull-server";
@@ -2481,13 +2483,35 @@ export async function markPropertyRented(formData: FormData) {
     .is("archived_at", null)
     .select("id");
   if (updated && updated.length > 0) {
+    // S846b: cancel the booked viewings left ticked, as "unit is rented",
+    // before the rented notice so nobody gets both emails.
+    let cancelledLeadIds: string[] = [];
+    const cancelIds = formData.getAll("cancel_showing").map((v) => String(v));
+    if (cancelIds.length > 0) {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        const r = await cancelRentedUnitViewings(supabase, {
+          org,
+          propertyId: id,
+          showingIds: cancelIds,
+          appUrl: process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com",
+          actor: actorLabel(user),
+          suggestOthers: formData.get("suggest") === "1",
+        });
+        cancelledLeadIds = r.leadIds;
+      } catch (err) {
+        console.error("[mark-rented] viewing cancel failed", err instanceof Error ? err.message : String(err));
+      }
+    }
     const steps: Array<() => Promise<unknown>> = [
       () => markLeaseWinner({ client: supabase, organizationId: org.id, propertyId: id }),
       () => takeDownFacebookPagePosts({ supabase, organizationId: org.id, propertyId: id }),
       () => queueRobotTakedowns({ supabase, organizationId: org.id, propertyId: id }),
       () => notifyAdsStillUp({ supabase, org, propertyId: id }),
       () => handleLeaseupAdLifecycle({ supabase, org, propertyId: id }),
-      () => notifyWaitingRentersRented({ client: supabase, org, propertyId: id }),
+      () => notifyWaitingRentersRented({ client: supabase, org, propertyId: id, skipLeadIds: cancelledLeadIds }),
       () => closeStaleConciergeItems(supabase, { organizationId: org.id, propertyId: id, trigger: "leased" }),
     ];
     for (const step of steps) {

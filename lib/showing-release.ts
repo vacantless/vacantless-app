@@ -1,7 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatSlotLong } from "@/lib/booking";
 import { sendShowingAutoReleased, sendShowingCancelledByTeam } from "@/lib/email";
-import { canTeamCancel, teamCancelNote, teamCancelReasonLabel, type TeamCancelReason } from "@/lib/showing-cancel";
+import {
+  canTeamCancel,
+  openUnitOffers,
+  teamCancelNote,
+  teamCancelReasonLabel,
+  type OpenUnitOffer,
+  type TeamCancelReason,
+} from "@/lib/showing-cancel";
 import { sendOrgNotification } from "@/lib/notifications-server";
 
 export type ReleaseShowingOrg = {
@@ -157,8 +164,35 @@ export async function releaseUnconfirmedShowing(
 
 export type CancelShowingByTeamResult = {
   cancelled: boolean;
+  leadId?: string | null;
   reason?: "empty_id" | "not_found" | "not_open" | "update_missed" | "update_error";
 };
+
+/** S846b: the account's open units to offer in place of a rented one. */
+export async function loadOpenUnitOffers(
+  client: SupabaseClient,
+  orgId: string,
+  rentedPropertyId: string,
+  appUrl: string,
+): Promise<OpenUnitOffer[]> {
+  const [{ data: rented }, { data: open }] = await Promise.all([
+    client.from("properties").select("beds").eq("id", rentedPropertyId).eq("organization_id", orgId).maybeSingle(),
+    client
+      .from("properties")
+      .select("id, address, rent_cents, beds")
+      .eq("organization_id", orgId)
+      .eq("status", "available")
+      .is("archived_at", null)
+      .neq("id", rentedPropertyId)
+      .limit(100),
+  ]);
+  const beds = (rented as { beds: number | null } | null)?.beds ?? null;
+  return openUnitOffers(
+    beds,
+    (open ?? []) as { id: string; address: string | null; rent_cents: number | null; beds: number | null }[],
+    appUrl,
+  );
+}
 
 /**
  * S846 (KI1823): the team cancels a booked viewing, confirmed or not, with a
@@ -174,6 +208,10 @@ export async function cancelShowingByTeam(
     reason: TeamCancelReason;
     actor: string;
     nowIso?: string;
+    /** S846b: list the account's open units in a "unit is rented" email. */
+    suggestOthers?: boolean;
+    /** S846b: already loaded (Mark as rented cancels several at once). */
+    others?: OpenUnitOffer[];
   },
 ): Promise<CancelShowingByTeamResult> {
   const showingId = args.showingId.trim();
@@ -230,8 +268,13 @@ export async function cancelShowingByTeam(
     });
   }
 
+  const others =
+    args.reason === "unit_rented" && args.suggestOthers && property?.id
+      ? args.others ?? (await loadOpenUnitOffers(client, args.org.id, property.id, args.appUrl).catch(() => []))
+      : [];
   await sendShowingCancelledByTeam({
     reason: args.reason,
+    others,
     renter_name: lead?.name ?? null,
     renter_email: lead?.email ?? null,
     org_name: args.org.name,
@@ -272,5 +315,54 @@ export async function cancelShowingByTeam(
     action: { label: showing.lead_id ? "Open the inquiry" : "Open viewings", url: leadUrl },
   });
 
-  return { cancelled: true };
+  return { cancelled: true, leadId: showing.lead_id };
+}
+
+/**
+ * S846b: Mark as rented cancels the rental's booked viewings the landlord left
+ * ticked, as "unit is rented". Returns the renters it emailed, so the rented
+ * notice does not write to them a second time.
+ */
+export async function cancelRentedUnitViewings(
+  client: SupabaseClient,
+  args: {
+    org: ReleaseShowingOrg;
+    propertyId: string;
+    showingIds: string[];
+    appUrl: string;
+    actor: string;
+    suggestOthers: boolean;
+  },
+): Promise<{ cancelled: number; leadIds: string[] }> {
+  const ids = [...new Set(args.showingIds.map((x) => x.trim()).filter(Boolean))].slice(0, 50);
+  if (ids.length === 0) return { cancelled: 0, leadIds: [] };
+  // Only this rental's viewings, whatever the form sent.
+  const { data: rows } = await client
+    .from("showings")
+    .select("id")
+    .eq("organization_id", args.org.id)
+    .eq("property_id", args.propertyId)
+    .in("id", ids);
+  const mine = ((rows ?? []) as { id: string }[]).map((r) => r.id);
+  const others = args.suggestOthers
+    ? await loadOpenUnitOffers(client, args.org.id, args.propertyId, args.appUrl).catch(() => [])
+    : [];
+  const leadIds: string[] = [];
+  let cancelled = 0;
+  for (const showingId of mine) {
+    const r = await cancelShowingByTeam(client, {
+      org: args.org,
+      showingId,
+      appUrl: args.appUrl,
+      reason: "unit_rented",
+      actor: args.actor,
+      suggestOthers: args.suggestOthers,
+      others,
+    });
+    if (r.cancelled) {
+      cancelled++;
+      if (r.leadId) leadIds.push(r.leadId);
+    }
+  }
+  return { cancelled, leadIds };
 }

@@ -13,12 +13,17 @@ export function CancelControl({ showingId }: { showingId: string }) {
         Cancel viewing
       </summary>
       <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
-        <form action={cancelShowingByTeamAction}>
+        <form action={cancelShowingByTeamAction} className="flex flex-col items-end gap-1">
           <input type="hidden" name="id" value={showingId} />
           <input type="hidden" name="reason" value="unit_rented" />
           <button type="submit" className={btn}>
             Unit is rented
           </button>
+          {/* S846b: list open units in the renter's email (any building). */}
+          <label className="flex items-center gap-1 text-[11px] text-gray-500">
+            <input type="checkbox" name="suggest" value="1" defaultChecked />
+            Suggest our open units
+          </label>
         </form>
         <form action={cancelShowingByTeamAction}>
           <input type="hidden" name="id" value={showingId} />
