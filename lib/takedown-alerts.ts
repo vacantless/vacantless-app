@@ -30,3 +30,43 @@ export function takedownAlertDue(r: TakedownAlertRow, nowMs: number): "failed" |
   if (!Number.isFinite(since)) return null;
   return nowMs - since >= wait ? "no_pickup" : null;
 }
+
+// S847a: a takedown try that failed sets next_retry_at (10 min, then 3 h), but
+// nothing started a robot run when that time came: the retry waited for the
+// 3-hourly takedown-sites schedule (251 Manitoba Kijiji, 2026-11-28: due 4:46 pm,
+// next run 7:37 pm). The 15-minute sweep now wakes the robot for a due retry.
+// Only retries due in the last 2 hours, so an item the robot keeps skipping
+// cannot wake it forever; not while a try on that runner is in flight.
+export const RETRY_WAKE_WINDOW_MS = 2 * 60 * 60_000;
+export const RETRY_IN_FLIGHT_MS = 30 * 60_000;
+const CLOUD_TAKEDOWN = new Set(["kijiji", "zumper"]);
+const HOME_TAKEDOWN = new Set(["rentals_ca"]);
+
+export type RetryWakeRow = {
+  channel: string;
+  publish_status: string | null;
+  attempt_count: number | null;
+  next_retry_at: string | null;
+  last_attempted_at: string | null;
+};
+
+/** Which robot runners a due takedown retry should wake now. */
+export function takedownRetryWakes(rows: RetryWakeRow[], nowMs: number): { cloud: boolean; home: boolean } {
+  const busy = (set: Set<string>) =>
+    rows.some((r) => {
+      if (!set.has(r.channel) || r.publish_status !== "submitting") return false;
+      const t = Date.parse(r.last_attempted_at ?? "");
+      return Number.isFinite(t) && nowMs - t < RETRY_IN_FLIGHT_MS;
+    });
+  const due = (set: Set<string>) =>
+    rows.some((r) => {
+      if (!set.has(r.channel) || r.publish_status !== "queued") return false;
+      if ((r.attempt_count ?? 0) < 1) return false;
+      const t = Date.parse(r.next_retry_at ?? "");
+      return Number.isFinite(t) && t <= nowMs && nowMs - t < RETRY_WAKE_WINDOW_MS;
+    });
+  return {
+    cloud: due(CLOUD_TAKEDOWN) && !busy(CLOUD_TAKEDOWN),
+    home: due(HOME_TAKEDOWN) && !busy(HOME_TAKEDOWN),
+  };
+}

@@ -6,7 +6,8 @@ import { sendOrgNotification } from "@/lib/notifications-server";
 import { resolveLeadNotifyEmailsPreferMemberFallback } from "@/lib/leads-notify";
 import { stillUpNoticeVars, type StillUpPost } from "@/lib/ads-still-up";
 import { stillUpDashboardUrl } from "@/lib/ads-still-up-server";
-import { takedownAlertDue, type TakedownAlertRow } from "@/lib/takedown-alerts";
+import { takedownAlertDue, takedownRetryWakes, type RetryWakeRow, type TakedownAlertRow } from "@/lib/takedown-alerts";
+import { triggerRentalsTakedown, triggerTakedownNow } from "@/lib/post-now";
 
 type Row = TakedownAlertRow & {
   id: string;
@@ -89,4 +90,28 @@ export async function runTakedownAlerts(admin: SupabaseClient, now = new Date())
     }
   }
   return out;
+}
+
+// S847a: wake the robot for a takedown retry that came due (lib/takedown-alerts
+// takedownRetryWakes). Best-effort: a lost dispatch is tried again next sweep.
+export async function runTakedownRetryWake(
+  admin: SupabaseClient,
+  now = new Date(),
+  wake: { cloud: () => Promise<boolean>; home: () => Promise<boolean> } = {
+    cloud: () => triggerTakedownNow(),
+    home: () => triggerRentalsTakedown(),
+  },
+) {
+  const { data, error } = await admin
+    .from("distribution_run_items")
+    .select("channel, publish_status, attempt_count, next_retry_at, last_attempted_at")
+    .eq("transport", "takedown")
+    .in("publish_status", ["queued", "submitting"])
+    .limit(500);
+  if (error) return { ok: false, error: error.message, cloud: false, home: false };
+  const want = takedownRetryWakes((data ?? []) as RetryWakeRow[], now.getTime());
+  const cloud = want.cloud ? await wake.cloud() : false;
+  const home = want.home ? await wake.home() : false;
+  if (want.cloud || want.home) console.log("[takedown-retry-wake]", JSON.stringify({ want, cloud, home }));
+  return { ok: true, want, cloud, home };
 }
