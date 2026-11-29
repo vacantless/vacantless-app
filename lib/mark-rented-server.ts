@@ -1,7 +1,7 @@
 // S845: reads what lib/mark-rented needs (the robot's access and live sign-ins).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
-import { rentedPlan, type RentedPlanLine } from "@/lib/mark-rented";
+import { rentedPlan, type PaidAd, type RentedPlanLine } from "@/lib/mark-rented";
 import { formatSlotLong } from "@/lib/booking";
 
 export async function loadRentedPlan(args: {
@@ -11,14 +11,27 @@ export async function loadRentedPlan(args: {
   posts: { id: string; portal: string; status: string | null; url: string | null }[];
 }): Promise<RentedPlanLine[]> {
   const { supabase, organizationId, propertyId, posts } = args;
-  const [access, { data: sessions }] = await Promise.all([
+  const [access, { data: sessions }, { data: costs }] = await Promise.all([
     readRobotPostingAccess(supabase, organizationId, { rental: propertyId }),
     supabase.from("distribution_channel_session_status").select("channel, alive").eq("organization_id", organizationId).eq("alive", true),
+    // S847b: what was paid for this rental's ads, so the warning names a paid ad.
+    supabase
+      .from("marketing_costs")
+      .select("portal, amount_cents, spent_on")
+      .eq("organization_id", organizationId)
+      .eq("property_id", propertyId)
+      .gte("spent_on", new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)),
   ]);
+  const paid: PaidAd[] = ((costs ?? []) as { portal: string; amount_cents: number; spent_on: string }[]).map((c) => ({
+    portal: c.portal,
+    amountCents: c.amount_cents,
+    spentOn: c.spent_on,
+  }));
   return rentedPlan({
     posts,
     aliveChannels: ((sessions ?? []) as { channel: string }[]).map((s) => s.channel),
     postingAllowed: access.allowed,
+    paid,
   });
 }
 

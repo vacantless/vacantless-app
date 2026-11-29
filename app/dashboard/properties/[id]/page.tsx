@@ -58,8 +58,10 @@ import {
   savePhotoFolderAndPull,
   switchPhotoTouchUp,
   fixDatedLine,
+  fixPriceInText,
 } from "../actions";
 import { expiredDatedLines } from "@/lib/dated-lines";
+import { priceTextMismatches } from "@/lib/listing-price-text";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { drivePullLine, photoSourceOf, pullResultFromParam, pullsFrom } from "@/lib/drive-import";
 import {
@@ -1030,6 +1032,7 @@ export default async function PropertyDetailPage({
     /** S761: sites updating after an edit ("rentals_ca,zumper,hand:kijiji"). */
     adupdate?: string;
     dated?: string; // S830g: dated-line fix result
+    pricetext?: string; // S847b: rent in the ad text (1 = changed on save, fixed, gone, error)
     publish?: string;
     blasted?: string;
     post?: string;
@@ -3431,6 +3434,39 @@ export default async function PropertyDetailPage({
             </div>
           );
         })()}
+      {/* S847b: the ad text names a rent other than the rent box (lib/listing-price-text). */}
+      {!earlyArchived &&
+        (() => {
+          const wrong = priceTextMismatches(p.description, p.rent_cents);
+          if (wrong.length === 0) return null;
+          const rent = formatMoney(p.rent_cents);
+          return (
+            <div id="price-text" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <p className="font-semibold">Your ad text says {wrong.join(" and ")}, but the rent is {rent}</p>
+              <p className="mt-1">Renters read the text. Fix it before the ad goes out again.</p>
+              <form action={fixPriceInText} className="mt-2">
+                <input type="hidden" name="id" value={p.id} />
+                <button className="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+                  Change it to {rent} in the text
+                </button>
+              </form>
+              <p className="mt-2 text-xs text-amber-800">Your ads update the same way as when you save an edit.</p>
+            </div>
+          );
+        })()}
+      {searchParams.pricetext === "1" && (
+        <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-700">
+          We also changed the rent in your ad text to {formatMoney(p.rent_cents)}.
+        </p>
+      )}
+      {searchParams.pricetext === "fixed" && (
+        <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-700">
+          Your ad text now says {formatMoney(p.rent_cents)}.
+        </p>
+      )}
+      {searchParams.pricetext === "error" && (
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">The change was not saved. Try again.</p>
+      )}
       {searchParams.dated === "gone" && (
         <p className="mb-4 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm text-gray-700">That line is no longer in the ad.</p>
       )}

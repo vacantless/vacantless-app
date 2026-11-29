@@ -16,6 +16,7 @@ import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-pos
 import { queueOnFirstClick } from "@/lib/posting-autopilot";
 import { robotSitesToPostAtSetLive, setLiveAudit } from "@/lib/set-live-posts";
 import { applyDatedLineFix, expiredDatedLines } from "@/lib/dated-lines";
+import { fixPriceText, priceTextMismatches, syncPriceInText } from "@/lib/listing-price-text";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { adDetailsChanged, adUpdatePlan, editableInPlace, editInPlaceAudit, updateRepostNote, updateTakedownAudit, type AdUpdatePlan, type LivePostRow } from "@/lib/ad-edits-follow";
 import { queueRobotEdits } from "@/lib/robot-edit";
@@ -1153,6 +1154,12 @@ export async function updateProperty(formData: FormData) {
     (prior as { price_drop_pending_cents: number | null } | null)
       ?.price_drop_pending_cents ?? null;
   const nextPending = pendingDropFrom(oldRent, newRent, existingPending);
+  // S847b: a rent change also changes the old rent where the ad text names it
+  // (lib/listing-price-text). Only when this form carries the description.
+  const submittedDescription = String(formData.get("description") ?? "").trim() || null;
+  const priceSync = formData.has("description")
+    ? syncPriceInText(submittedDescription, oldRent, newRent)
+    : { text: submittedDescription, replaced: 0 };
 
   // Relist guard (S447 Codex P2): the Status dropdown is the power-user escape
   // hatch, but flipping a LEASED unit back to 'available' while it still has an
@@ -1247,7 +1254,7 @@ export async function updateProperty(formData: FormData) {
       beds: parseIntOrNull(String(formData.get("beds") ?? "")),
       baths: parseFloatOrNull(String(formData.get("baths") ?? "")),
       parking: String(formData.get("parking") ?? "").trim() || null,
-      description: String(formData.get("description") ?? "").trim() || null,
+      description: priceSync.text,
       // Showing/access instructions for the assigned agent's handoff packet
       // (/agent/[token], Slice 3). Free-text: lockbox location, buzzer, parking,
       // "text before arriving", etc. Blank clears it.
@@ -1431,7 +1438,7 @@ export async function updateProperty(formData: FormData) {
       (prior ?? {}) as Parameters<typeof adDetailsChanged>[0],
       {
         rent_cents: newRent,
-        description: String(formData.get("description") ?? "").trim() || null,
+        description: priceSync.text,
         available_date: parseDateOrNull(String(formData.get("available_date") ?? "")),
         beds: parseIntOrNull(String(formData.get("beds") ?? "")),
         baths: parseFloatOrNull(String(formData.get("baths") ?? "")),
@@ -1462,7 +1469,7 @@ export async function updateProperty(formData: FormData) {
   redirect(
     `/dashboard/properties/${id}?${relistBlocked ? "relist=confirm" : capBlocked ? "saved=1&publish=plan" : "saved=1"}${
       tourRejected ? "&tourerr=host" : ""
-    }${videoRejected ? "&videoerr=host" : ""}${facebookPostsTakenDown > 0 ? "&fbdown=1" : ""}${adUpdateParam}${returnTab ? `&tab=${returnTab}` : ""}`,
+    }${videoRejected ? "&videoerr=host" : ""}${facebookPostsTakenDown > 0 ? "&fbdown=1" : ""}${priceSync.replaced > 0 ? "&pricetext=1" : ""}${adUpdateParam}${returnTab ? `&tab=${returnTab}` : ""}`,
   );
 }
 
@@ -1514,6 +1521,53 @@ export async function fixDatedLine(formData: FormData) {
   revalidatePath(`/dashboard/properties/${id}`);
   revalidatePath("/dashboard");
   redirect(`/dashboard/properties/${id}?saved=1&dated=fixed${adUpdateParam}`);
+}
+
+/**
+ * S847b: one tap puts the rent in the ad text where the text names another
+ * rent (lib/listing-price-text). The change reaches the ads the same way a
+ * saved edit does.
+ */
+export async function fixPriceInText(formData: FormData) {
+  await requireCapability("manage_properties", "/dashboard/properties?forbidden=1");
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const supabase = createClient();
+  const org = await getCurrentOrg();
+  if (!org) redirect("/onboarding");
+  const { data: row } = await supabase
+    .from("properties")
+    .select("id, description, status, rent_cents")
+    .eq("id", id)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  const prop = row as { id: string; description: string | null; status: string | null; rent_cents: number | null } | null;
+  if (!prop?.description || prop.rent_cents == null) redirect(`/dashboard/properties/${id}`);
+  if (priceTextMismatches(prop!.description, prop!.rent_cents).length === 0) {
+    redirect(`/dashboard/properties/${id}?pricetext=gone`);
+  }
+  const next = fixPriceText(prop!.description!, prop!.rent_cents!);
+  if (next === prop!.description) redirect(`/dashboard/properties/${id}?pricetext=gone`);
+  const { error } = await supabase.from("properties").update({ description: next }).eq("id", id).eq("organization_id", org.id);
+  if (error) redirect(`/dashboard/properties/${id}?pricetext=error`);
+  let adUpdateParam = "";
+  if (prop!.status === "available") {
+    const changed = ["description"];
+    const plan = await queueAdUpdates({ supabase, org, propertyId: id, changed });
+    const pageEdit = pagePostTextChanged(changed)
+      ? await updateFacebookPagePosts({ supabase, organizationId: org.id, propertyId: id })
+      : { updated: 0, failed: 0 };
+    const tokens = [
+      ...(pageEdit.updated > 0 ? ["page"] : []),
+      ...plan.repost,
+      ...(plan.edit ?? []).map((p) => `edit:${p}`),
+      ...plan.byHand.map((b) => `hand:${b.portal}`),
+    ];
+    if (tokens.length) adUpdateParam = `&adupdate=${encodeURIComponent(tokens.join(","))}`;
+  }
+  revalidatePath(`/dashboard/properties/${id}`);
+  revalidatePath("/dashboard");
+  redirect(`/dashboard/properties/${id}?saved=1&pricetext=fixed${adUpdateParam}`);
 }
 
 /**
