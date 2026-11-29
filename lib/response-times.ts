@@ -8,6 +8,15 @@
 // folded into an average. For a renter saved from a Marketplace screenshot the
 // clock starts when the chat was saved, not when they first wrote; the
 // viewing line says so whenever such a renter is in it.
+//
+// S849a (REVIEW-S849 finding 2): a Marketplace or Messenger renter is not
+// timed even when an outbound message exists. Their "reply" is the auto-reply
+// sent seconds after someone saved the chat into Vacantless (helper, iPhone
+// Shortcut or Android share all save them as "Facebook Marketplace"), not
+// after the renter first wrote. Only a real reply counts as the first reply:
+// later automated sends (viewing reminders, nurture steps, new-times notices,
+// rented notices, feedback requests, confirmation nudges) are skipped
+// (isFirstReplyBody, used by lib/response-times-server.ts).
 
 export type TimedLead = {
   source: string | null;
@@ -37,6 +46,23 @@ export function isMarketplaceSource(source: string | null | undefined): boolean 
   return /marketplace|messenger/i.test(source ?? "");
 }
 
+/** Message bodies logged by later automated sends, never a first reply to the renter. */
+const NOT_A_FIRST_REPLY: readonly RegExp[] = [
+  /^Nurture email \(step/i,
+  /^Notified\b/i,
+  /new viewing times (just )?opened/i,
+  /viewing reminder/i,
+  /^Rented notice sent/i,
+  /^Feedback request sent/i,
+  /confirmation nudge/i,
+];
+
+/** True when an outbound email or text body can be the first reply to a renter. */
+export function isFirstReplyBody(body: string | null | undefined): boolean {
+  const b = String(body ?? "").trim();
+  return !NOT_A_FIRST_REPLY.some((re) => re.test(b));
+}
+
 function median(xs: number[]): number | null {
   if (!xs.length) return null;
   const s = [...xs].sort((a, b) => a - b);
@@ -60,7 +86,8 @@ export function responseFacts(leads: readonly TimedLead[]): ResponseFacts {
   const toView: number[] = [];
   let bookedIncludesMarketplace = false;
   for (const l of leads) {
-    const r = gapSeconds(l.createdAt, l.firstReplyAt);
+    // A Marketplace or Messenger chat is never timed, even with a message.
+    const r = isMarketplaceSource(l.source) ? null : gapSeconds(l.createdAt, l.firstReplyAt);
     if (r == null) {
       notTimed++;
       if (isMarketplaceSource(l.source)) notTimedMarketplace++;

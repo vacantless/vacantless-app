@@ -5,12 +5,24 @@
 // a plain caveat; nothing is guessed. Pure and tested in
 // scripts/test-s831-rental-report.ts; the sweep is app/api/cron/rental-report.
 import { portalLabel } from "@/lib/listing-distribution";
+import { listingPostLiveCheckTarget } from "@/lib/listing-post-live-check";
 import { responseFacts, responseLines, type TimedLead } from "@/lib/response-times";
 
 export type ReportPost = { portal: string | null; status: string | null; url: string | null; createdAt: string | null };
 export type ReportCost = { portal: string | null; label: string | null; amountCents: number; spentOn: string };
 export type ReportLead = { source: string | null; createdAt: string };
 export type ReportShowing = { scheduledAt: string; outcome: string | null };
+
+/**
+ * S849a (REVIEW-S849 finding 3): the link an owner can open. Zumper rows store
+ * the login-walled manage URL; the public page comes from the live check's
+ * own target (zumper.com/listings/<id>). Other sites keep the stored URL.
+ */
+export function publicAdUrl(p: Pick<ReportPost, "portal" | "url">): string {
+  const raw = (p.url ?? "").trim();
+  if (p.portal === "zumper") return listingPostLiveCheckTarget("zumper", raw)?.url ?? raw;
+  return raw;
+}
 
 export type RentalReportInput = {
   address: string | null;
@@ -216,7 +228,7 @@ export function buildRentalReport(input: RentalReportInput): RentalReport {
     const cost = costBySite.get(k);
     const costWords = cost ? `${dollars(cost)} spent` : "no cost entered";
     const t = `${siteName(k)}: live since ${d ? niceDate(d) : "earlier"}, ${costWords}.`;
-    const url = (p.url ?? "").trim();
+    const url = publicAdUrl(p);
     items.push({ text: `${t} ${url}`, html: `${esc(t)} <a href="${esc(url)}">View the ad</a>` });
   }
   if (items.length) s3.push({ kind: "li", items });
