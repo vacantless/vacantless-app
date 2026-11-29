@@ -808,6 +808,8 @@ export async function releaseUnconfirmedShowingByOperator(formData: FormData) {
     appUrl: APP_URL,
     // S846 (KI1823): the note names who released it.
     noteBody: operatorReleaseNote(actorLabel(user)),
+    // S847e: named again if the unit is rented and it becomes a rented cancel.
+    actor: actorLabel(user),
   });
   if (!result.released) return;
 

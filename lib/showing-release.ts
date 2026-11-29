@@ -4,6 +4,7 @@ import { sendShowingAutoReleased, sendShowingCancelledByTeam } from "@/lib/email
 import {
   canTeamCancel,
   openUnitOffers,
+  releaseSaysRented,
   teamCancelNote,
   teamCancelReasonLabel,
   type OpenUnitOffer,
@@ -24,6 +25,8 @@ export type ReleaseShowingOrg = {
 
 export type ReleaseUnconfirmedShowingResult = {
   released: boolean;
+  /** S847e: the rental was rented, so the renter got the rented email instead. */
+  rentedInstead?: boolean;
   reason?:
     | "empty_id"
     | "not_found"
@@ -47,6 +50,8 @@ export async function releaseUnconfirmedShowing(
     appUrl: string;
     nowIso?: string;
     noteBody?: string;
+    /** S847e: who released it, for the note when the unit turned out rented. */
+    actor?: string;
   },
 ): Promise<ReleaseUnconfirmedShowingResult> {
   const showingId = args.showingId.trim();
@@ -57,7 +62,7 @@ export async function releaseUnconfirmedShowing(
     .from("showings")
     .select(
       "id, outcome, confirmed_at, scheduled_at, lead_id, " +
-        "lead:leads(id, name, email), property:properties(id, address), " +
+        "lead:leads(id, name, email), property:properties(id, address, status), " +
         "assigned_agent:showing_agents(id, name, email)",
     )
     .eq("id", showingId)
@@ -72,13 +77,30 @@ export async function releaseUnconfirmedShowing(
     scheduled_at: string | null;
     lead_id: string | null;
     lead: { id: string; name: string | null; email: string | null } | null;
-    property: { id: string; address: string | null } | null;
+    property: { id: string; address: string | null; status?: string | null } | null;
     assigned_agent: { id: string; name: string | null; email: string | null } | null;
   };
   if (showing.outcome !== "scheduled") return { released: false, reason: "not_open" };
   if (showing.confirmed_at != null) return { released: false, reason: "confirmed" };
   if (!showing.scheduled_at || new Date(showing.scheduled_at).getTime() <= new Date(nowIso).getTime()) {
     return { released: false, reason: "past" };
+  }
+
+  // S847e: the unit is already rented: cancel as "unit is rented" (the renter
+  // gets that email with our open units), never "your viewing was not confirmed".
+  if (releaseSaysRented(one(showing.property)?.status)) {
+    const r = await cancelShowingByTeam(client, {
+      org: args.org,
+      showingId: showing.id,
+      appUrl: args.appUrl,
+      reason: "unit_rented",
+      actor: args.actor?.trim() || "Vacantless",
+      nowIso,
+      suggestOthers: true,
+    });
+    return r.cancelled
+      ? { released: true, rentedInstead: true }
+      : { released: false, reason: r.reason === "update_error" ? "update_error" : "update_missed" };
   }
 
   const { data: updated, error: updateErr } = await client

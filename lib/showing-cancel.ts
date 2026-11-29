@@ -35,6 +35,16 @@ export function operatorReleaseNote(actor: string): string {
   return `Viewing released by ${actor} because it was still unconfirmed.`;
 }
 
+/**
+ * S847e: a release on a rental already marked rented tells the renter the
+ * truth ("this home is rented", with open units), not "your viewing was not
+ * confirmed". Unit 9, 2026-11-27: two viewings released the old way after it
+ * rented, so Allyson was told "unconfirmed" again. Pure.
+ */
+export function releaseSaysRented(propertyStatus: string | null | undefined): boolean {
+  return propertyStatus === "leased";
+}
+
 /** Only an open viewing still ahead can be cancelled. */
 export function canTeamCancel(s: { outcome: string | null; scheduled_at: string | null }, nowMs: number): boolean {
   if (s.outcome != null && s.outcome !== "scheduled") return false;
