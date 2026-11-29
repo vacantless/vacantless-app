@@ -41,7 +41,8 @@ import type { AdPreview } from "@/lib/ad-preview";
 import { useState } from "react";
 import { Icons } from "@/components/icons";
 import { CopyLink } from "./copy-link";
-import { allowChannelAndPostNow, markAdsRenewed, publishProperty, requestConciergePublish, startSitePost } from "../actions";
+import { allowChannelAndPostNow, markAdsRenewed, publishProperty, readSetLiveSiteNotes, requestConciergePublish, startSitePost } from "../actions";
+import type { SetLiveSiteNote } from "@/lib/set-live-cost-line";
 import { isRobotPostedChannel } from "@/lib/posting-lanes";
 import { rentersWord, shortAddress, type RentalsSlotChoice } from "@/lib/rentals-slots";
 import { notePaidOnSite, retryRentalsSlot, slotDoneByHand, switchRentalsSlot } from "../distribution-actions";
@@ -477,6 +478,10 @@ export function PublishEverywhere({
   >([]);
   const [confirmDestinationsLoading, setConfirmDestinationsLoading] =
     useState(false);
+  // S847c: the robot sites Post everywhere also queues (Kijiji, Zumper,
+  // Rentals.ca), each with its cost, so the box no longer says "No site posts
+  // yet" when it is about to post them (251 Manitoba relist, 2026-11-29).
+  const [confirmSiteNotes, setConfirmSiteNotes] = useState<SetLiveSiteNote[]>([]);
   const [confirmDestinationsError, setConfirmDestinationsError] = useState<
     string | null
   >(null);
@@ -605,11 +610,17 @@ export function PublishEverywhere({
 
   async function openConfirm() {
     setConfirmDestinations(instantDestinationsFromRows);
+    setConfirmSiteNotes([]);
     setConfirmDestinationsError(null);
     setConfirmOpen(true);
     setConfirmDestinationsLoading(true);
     try {
-      setConfirmDestinations(await readInstantPublishDestinations(propertyId));
+      const [instant, notes] = await Promise.all([
+        readInstantPublishDestinations(propertyId),
+        readSetLiveSiteNotes(propertyId).catch(() => [] as SetLiveSiteNote[]),
+      ]);
+      setConfirmDestinations(instant);
+      setConfirmSiteNotes(notes);
     } catch {
       setConfirmDestinationsError(
         "We could not read your account list. Close this and try again.",
@@ -820,6 +831,7 @@ export function PublishEverywhere({
             propertyId={propertyId}
             addressLabel={addressLabel}
             instantDestinations={confirmDestinations}
+            siteNotes={confirmSiteNotes}
             instantDestinationsLoading={confirmDestinationsLoading}
             instantDestinationsError={confirmDestinationsError}
             forYouRows={
@@ -1591,6 +1603,7 @@ function ConfirmModal({
   propertyId,
   addressLabel,
   instantDestinations,
+  siteNotes,
   instantDestinationsLoading,
   instantDestinationsError,
   forYouRows,
@@ -1601,6 +1614,7 @@ function ConfirmModal({
   propertyId: string;
   addressLabel: string;
   instantDestinations: InstantDestination[];
+  siteNotes: SetLiveSiteNote[];
   instantDestinationsLoading: boolean;
   instantDestinationsError: string | null;
   forYouRows: ResolvedRow[];
@@ -1611,7 +1625,7 @@ function ConfirmModal({
   const preflight = derivePublishPreflight(forYouRows);
   // S724 (V251-25): count real sites only. The Vacantless page is yours and
   // inquiry emails go to you; neither is a rental site.
-  const siteCount = instantDestinations.length;
+  const siteCount = instantDestinations.length + siteNotes.length;
   const liveNowText =
     siteCount === 0
       ? "Posted now: your Vacantless page"
@@ -1620,8 +1634,13 @@ function ConfirmModal({
     preflight.signInNeeded.length === 1
       ? "1 site needs sign-in"
       : `${preflight.signInNeeded.length} sites need sign-in`;
+  const paidRobot = siteNotes.filter((n) => n.paid).length;
   const feeText =
-    preflight.feeChannels.length === 0
+    paidRobot > 0
+      ? paidRobot === 1
+        ? "1 site asks for a fee at its checkout"
+        : `${paidRobot} sites ask for a fee at their checkout`
+      : preflight.feeChannels.length === 0
       ? "no site fees now"
       : preflight.feeChannels.length === 1
         ? "1 site may ask for a fee"
@@ -1662,8 +1681,9 @@ function ConfirmModal({
             <div className="border-b border-gray-100 py-2.5 text-[13px] text-gray-600">
               Refreshing connected accounts...
             </div>
-          ) : instantDestinations.length > 0 ? (
-            instantDestinations.map((r) => (
+          ) : instantDestinations.length + siteNotes.length > 0 ? (
+            <>
+            {instantDestinations.map((r) => (
               <div
                 key={r.key}
                 className="flex items-center gap-2 border-b border-gray-100 py-2.5 text-[13px]"
@@ -1673,7 +1693,19 @@ function ConfirmModal({
                   On
                 </span>
               </div>
-            ))
+            ))}
+            {siteNotes.map((n) => (
+              <div
+                key={n.key}
+                className="flex items-start gap-2 border-b border-gray-100 py-2.5 text-[13px]"
+              >
+                <SiteMarkBadge k={n.key} label={n.label} className="h-5 w-5 rounded text-[10px]" /> {n.label}
+                <span className={`ml-auto text-right text-[11px] ${n.paid || n.capReached ? "font-semibold text-amber-800" : "text-gray-600"}`}>
+                  {n.note}
+                </span>
+              </div>
+            ))}
+            </>
           ) : (
             <div className="border-b border-gray-100 py-2.5 text-[13px] text-gray-600">
               No site posts yet.

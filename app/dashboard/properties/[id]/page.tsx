@@ -3245,6 +3245,16 @@ export default async function PropertyDetailPage({
         copilotEnabled: publishEverywhereCopilotEnabled,
       })
     : RELIST_ONE_TAP_FALLBACK_ANCHOR;
+  // S847c: the relist confirm says "active tenancy" only when one is on file.
+  let relistHasTenancy = false;
+  if (searchParams.relist === "confirm") {
+    const { count } = await supabase
+      .from("tenancies")
+      .select("id", { count: "exact", head: true })
+      .eq("property_id", p.id)
+      .in("status", ["active", "upcoming"]);
+    relistHasTenancy = (count ?? 0) > 0;
+  }
   const relistCtaHref =
     normalizedStatus === "leased"
       ? relistConfirmHref(p.id)
@@ -3515,10 +3525,22 @@ export default async function PropertyDetailPage({
           routine edit did NOT put it back on the market. Confirm explicitly. */}
       {searchParams.relist === "confirm" && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          <strong>This unit still has an active tenancy.</strong> It was left as
-          Leased, so it isn&apos;t back on the market. Relisting shows it as
-          available to rent while the current tenancy is still on file - only do
-          this if the unit is genuinely turning over.
+          {/* S847c: the Relist button always lands here on a rented rental, so
+              say "active tenancy" only when one is on file (251 Manitoba had none). */}
+          {relistHasTenancy ? (
+            <>
+              <strong>This unit still has an active tenancy.</strong> It was left as
+              Leased, so it isn&apos;t back on the market. Relisting shows it as
+              available to rent while the current tenancy is still on file. Only do
+              this if the unit is genuinely turning over.
+            </>
+          ) : (
+            <>
+              <strong>Put this rental back on the market?</strong> It goes Live at{" "}
+              {formatMoney(p.rent_cents) ?? "its rent"} and we post it to your connected sites
+              again. A site that charges asks you at its checkout.
+            </>
+          )}
           <div className="mt-2 flex items-center gap-3">
             <form action={relistLeasedProperty}>
               <input type="hidden" name="id" value={p.id} />
@@ -3526,7 +3548,7 @@ export default async function PropertyDetailPage({
                 type="submit"
                 className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90"
               >
-                Relist anyway
+                {relistHasTenancy ? "Relist anyway" : "Yes, relist it"}
               </button>
             </form>
             <Link

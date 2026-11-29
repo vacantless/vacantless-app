@@ -2200,13 +2200,24 @@ export async function relistLeasedProperty(formData: FormData) {
   if (await liveRentalCapFull(supabase, org, id)) {
     redirect(`/dashboard/properties/${id}?publish=plan`);
   }
-  await supabase
+  const { data: flipped } = await supabase
     .from("properties")
     .update({ status: "available" })
     .eq("id", id)
-    .eq("status", "leased");
+    .eq("status", "leased")
+    .select("id");
 
-  if (org) await maybePrepareAvailableListing(supabase, org, id);
+  if (org) {
+    await maybePrepareAvailableListing(supabase, org, id);
+    // S847c: relisting posts the way Set Live does. 251 Manitoba Suite 124
+    // (2026-11-29): Relist made it Live and the page said "We post your ad on
+    // each site as soon as it is ready", but nothing was queued; each site
+    // waited for a Post here press. Only when this press flipped it back.
+    if (flipped && flipped.length > 0) {
+      await publishAuthorizedInstantChannelsAfterPageLive({ supabase, orgId: org.id, propertyId: id });
+      await postRobotSitesAfterPageLive({ supabase, org, propertyId: id });
+    }
+  }
 
   revalidatePath(`/dashboard/properties/${id}`);
   revalidatePath("/dashboard/properties");
