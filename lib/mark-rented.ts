@@ -44,10 +44,12 @@ export function latestPaidBySite(paid: readonly PaidAd[]): Map<string, PaidAd> {
 // S847b: 251 Manitoba Suite 124 (2026-11-28). The warning said "We take this ad
 // down for you" over a Kijiji ad paid $33.84 six days before; the robot deleted
 // it and Kijiji's website cannot bring a deleted ad back. Say both, plainly.
+// S848a: Kijiji support CAN restore on request, so say the landlord cannot
+// undo it on Kijiji themselves, not that it is gone for good.
 function robotLine(portal: string, paid: PaidAd | undefined): string {
   const forGood = portal === "kijiji";
   const head = forGood
-    ? "We delete this ad for you. Kijiji cannot bring a deleted ad back."
+    ? "We delete this ad for you. You cannot undo this on Kijiji yourself."
     : "We take this ad down for you.";
   if (!paid) return head;
   return `${head} You paid ${money(paid.amountCents)} for it on ${shortDay(paid.spentOn)}${

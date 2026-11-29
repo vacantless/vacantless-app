@@ -39,11 +39,11 @@ const paid = [
 assert.equal(latestPaidBySite(paid).get("kijiji")!.amountCents, 3384, "newest payment");
 const plan = rentedPlan({ posts, aliveChannels: ["kijiji", "zumper"], postingAllowed: true, paid });
 const k = plan.find((l) => l.postId === "k")!;
-assert.ok(k.line.includes("Kijiji cannot bring a deleted ad back"), k.line);
+assert.ok(k.line.includes("You cannot undo this on Kijiji yourself."), k.line);
 assert.ok(k.line.includes("You paid $33.84 for it on Nov 22; a new ad costs that again."), k.line);
 assert.equal(plan.find((l) => l.postId === "z")!.line, "We take this ad down for you.", "free Zumper unchanged");
 const unpaid = rentedPlan({ posts, aliveChannels: ["kijiji"], postingAllowed: true });
-assert.equal(unpaid.find((l) => l.postId === "k")!.line, "We delete this ad for you. Kijiji cannot bring a deleted ad back.");
+assert.equal(unpaid.find((l) => l.postId === "k")!.line, "We delete this ad for you. You cannot undo this on Kijiji yourself.");
 assert.ok(plan.every((l) => !/[–—]/.test(l.line)), "no dashes");
 
 const actions = readFileSync("app/dashboard/properties/actions.ts", "utf8");
