@@ -6,6 +6,7 @@ import { torontoDateHour } from "@/lib/health-digest";
 import { reportMonthFor, reportSendOutcome } from "@/lib/rental-report";
 import { loadRentalReport, type ReportProperty } from "@/lib/rental-report-server";
 import { loadExtraRecipients, withExtras } from "@/lib/message-recipients-server";
+import { createdAfterReportMonth } from "@/lib/toronto-month";
 
 // S831: the monthly report for each advertised rental, on the 1st of the month
 // from 9 am Toronto time, covering the month before. Runs in the 15-minute
@@ -29,7 +30,8 @@ function authorized(req: NextRequest): boolean {
 type Row = ReportProperty & {
   status: string | null;
   rental_report_sent_month: string | null;
-  organization: { name: string | null; logo_url: string | null; closed_at: string | null; rental_report_enabled: boolean | null; viewings_by_request: boolean | null } | null;
+  created_at: string | null;
+  organization: { name: string | null; logo_url: string | null; closed_at: string | null; rental_report_enabled: boolean | null; viewings_by_request: boolean | null; created_at: string | null } | null;
 };
 
 export async function GET(req: NextRequest) {
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await admin
     .from("properties")
     .select(
-      "id, organization_id, address, rent_cents, available_since, report_next_steps, status, rental_report_sent_month, organization:organizations!properties_organization_id_fkey(name, logo_url, closed_at, rental_report_enabled, viewings_by_request)",
+      "id, organization_id, address, rent_cents, available_since, report_next_steps, status, rental_report_sent_month, created_at, organization:organizations!properties_organization_id_fkey(name, logo_url, closed_at, rental_report_enabled, viewings_by_request, created_at)",
     )
     .eq("status", "available");
   if (error) return NextResponse.json({ ok: false, reason: `read:${error.code ?? "failed"}` }, { status: 500 });
@@ -64,6 +66,8 @@ export async function GET(req: NextRequest) {
     const org = p.organization;
     if (!org || org.closed_at || org.rental_report_enabled === false) continue;
     if (p.rental_report_sent_month === range.key) continue;
+    // S849b: a rental or account that started after the month ended gets no report for it.
+    if (createdAfterReportMonth(p.created_at, range.monthStart) || createdAfterReportMonth(org.created_at, range.monthStart)) continue;
     const r = await loadRentalReport(admin, p, range, today, org.name, org.viewings_by_request === true);
     if (r.empty) {
       report.push({ property: p.address ?? p.id, action: "empty" });

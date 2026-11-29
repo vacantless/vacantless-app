@@ -6,6 +6,7 @@ import { torontoDateHour } from "@/lib/health-digest";
 import { reportMonthFor, reportSendOutcome } from "@/lib/rental-report";
 import { loadAccountReport } from "@/lib/account-report-server";
 import { loadExtraRecipients, withExtras } from "@/lib/message-recipients-server";
+import { createdAfterReportMonth } from "@/lib/toronto-month";
 
 // S836b: one summary per account on the 1st of the month from 9 am Toronto,
 // covering the month before (vacancy rate, rented and on the market, each
@@ -34,6 +35,7 @@ type OrgRow = {
   rental_report_enabled: boolean | null;
   account_report_sent_month: string | null;
   viewings_by_request: boolean | null;
+  created_at: string | null;
 };
 
 export async function GET(req: NextRequest) {
@@ -50,7 +52,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await admin
     .from("organizations")
-    .select("id, name, plan, logo_url, closed_at, rental_report_enabled, account_report_sent_month, viewings_by_request");
+    .select("id, name, plan, logo_url, closed_at, rental_report_enabled, account_report_sent_month, viewings_by_request, created_at");
   if (error) return NextResponse.json({ ok: false, reason: `read:${error.code ?? "failed"}` }, { status: 500 });
 
   let sent = 0;
@@ -64,6 +66,8 @@ export async function GET(req: NextRequest) {
     }
     if (org.closed_at || org.rental_report_enabled === false) continue;
     if (org.account_report_sent_month === range.key) continue;
+    // S849b: an account that started after the month ended gets no summary for it.
+    if (createdAfterReportMonth(org.created_at, range.monthStart)) continue;
     const r = await loadAccountReport(admin, { id: org.id, name: org.name, plan: org.plan, viewings_by_request: org.viewings_by_request }, range, today);
     if (r.empty) continue;
     const { units, sites, ...headline } = r.facts;

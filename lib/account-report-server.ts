@@ -15,6 +15,7 @@ import type { WorkOrderCostRow } from "@/lib/work-orders";
 import type { LeadLite } from "@/lib/reports";
 import type { CostLite } from "@/lib/channel-costs";
 import { loadAdsDown } from "@/lib/ads-down-server";
+import { inTorontoMonth, torontoMonthBounds, torontoStamp, torontoStampOrNull } from "@/lib/toronto-month";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com";
 
@@ -43,16 +44,18 @@ export async function loadAccountReport(
 ): Promise<AccountReport> {
   const orgId = org.id;
   const books = canUseBooks({ plan: org.plan });
+  // S849b: the month runs from Toronto midnight on the 1st to the next 1st.
+  const bounds = torontoMonthBounds(range.monthStart);
   const [propsRes, outRes, leadsRes, showRes, costRes, rentRes, woRes, expRes] = await Promise.all([
     db.from("properties").select("id, address, status, available_since, building_key, archived_at").eq("organization_id", orgId),
     db
       .from("leased_outcomes")
       .select("property_id, address, available_since, leased_at, days_on_market")
       .eq("organization_id", orgId)
-      .gte("leased_at", range.monthStart)
-      .lt("leased_at", range.monthEnd),
+      .gte("leased_at", bounds.startIso)
+      .lt("leased_at", bounds.endIso),
     db.from("leads").select("id, source, status, created_at, leased_date, property_id").eq("organization_id", orgId),
-    db.from("showings").select("property_id, scheduled_at, outcome").eq("organization_id", orgId).gte("scheduled_at", range.monthStart).lt("scheduled_at", range.monthEnd),
+    db.from("showings").select("property_id, scheduled_at, outcome").eq("organization_id", orgId).gte("scheduled_at", bounds.startIso).lt("scheduled_at", bounds.endIso),
     db.from("marketing_costs").select("portal, label, amount_cents, spent_on").eq("organization_id", orgId),
     books
       ? db.from("rent_payments").select("amount_cents, paid_on, tenancy:tenancies(property_id)").eq("organization_id", orgId)
@@ -113,7 +116,7 @@ export async function loadAccountReport(
   const adsDown = await loadAdsDown(db, orgId);
   // S838: reply and viewing times for the month's renters.
   const monthLeads = ((leadsRes.data ?? []) as { id: string; source: string | null; created_at: string }[]).filter(
-    (l) => !!l.created_at && l.created_at.slice(0, 10) >= range.monthStart && l.created_at.slice(0, 10) < range.monthEnd,
+    (l) => inTorontoMonth(l.created_at, range.monthStart),
   );
   const timedLeads = await loadTimedLeads(db, monthLeads).catch(() => []);
 
@@ -124,12 +127,13 @@ export async function loadAccountReport(
     today,
     properties: props.map((p) => ({ id: p.id, address: p.address, status: p.status, availableSince: p.available_since })),
     outcomes: ((outRes.data ?? []) as { property_id: string | null; address: string | null; available_since: string | null; leased_at: string; days_on_market: number | null }[]).map(
-      (o) => ({ propertyId: o.property_id, address: o.address, availableSince: o.available_since, leasedAt: o.leased_at, daysOnMarket: o.days_on_market }),
+      (o) => ({ propertyId: o.property_id, address: o.address, availableSince: o.available_since, leasedAt: torontoStamp(o.leased_at), daysOnMarket: o.days_on_market }),
     ),
-    leads: (leadsRes.data ?? []) as LeadLite[],
+    // S849b: Toronto wall time (same instant), so the day test is a Toronto day.
+    leads: ((leadsRes.data ?? []) as LeadLite[]).map((l) => ({ ...l, created_at: torontoStamp(l.created_at) })),
     showings: ((showRes.data ?? []) as { property_id: string | null; scheduled_at: string | null; outcome: string | null }[]).map((s) => ({
       propertyId: s.property_id,
-      scheduledAt: s.scheduled_at,
+      scheduledAt: torontoStampOrNull(s.scheduled_at),
       outcome: s.outcome,
     })),
     costs: (costRes.data ?? []) as CostLite[],

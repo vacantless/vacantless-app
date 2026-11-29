@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadTimedLeads } from "@/lib/response-times-server";
 import { buildRentalReport, type RentalReport, type ReportCost, type ReportLead, type ReportPost, type ReportShowing } from "@/lib/rental-report";
+import { inTorontoMonth, torontoMonthBounds, torontoStamp, torontoStampOrNull } from "@/lib/toronto-month";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com";
 
@@ -23,6 +24,8 @@ export async function loadRentalReport(
   orgName: string | null,
   viewingsByRequest = false,
 ): Promise<RentalReport> {
+  // S849b: the month runs from Toronto midnight on the 1st to the next 1st.
+  const bounds = torontoMonthBounds(range.monthStart);
   const [postsRes, costsRes, wideRes, leadsRes, showRes] = await Promise.all([
     admin.from("listing_posts").select("portal, status, url, created_at").eq("property_id", p.id),
     admin.from("marketing_costs").select("portal, label, amount_cents, spent_on").eq("property_id", p.id),
@@ -34,16 +37,18 @@ export async function loadRentalReport(
       .gte("spent_on", range.monthStart)
       .lt("spent_on", range.monthEnd),
     admin.from("leads").select("id, source, created_at").eq("property_id", p.id),
-    admin.from("showings").select("scheduled_at, outcome").eq("property_id", p.id).gte("scheduled_at", range.monthStart).lt("scheduled_at", range.monthEnd),
+    admin.from("showings").select("scheduled_at, outcome").eq("property_id", p.id).gte("scheduled_at", bounds.startIso).lt("scheduled_at", bounds.endIso),
   ]);
   // Renters "to date" count this vacancy: since it became available, else all.
   const since = p.available_since ? p.available_since.slice(0, 10) : null;
   const leadRows = ((leadsRes.data ?? []) as { id: string; source: string | null; created_at: string }[])
     .filter((l) => !since || l.created_at.slice(0, 10) >= since);
-  const leads = leadRows.map<ReportLead>((l) => ({ source: l.source, createdAt: l.created_at }));
-  // S838: reply and viewing times for the month's renters. Toronto-month edges
-  // follow the report's own day test (YYYY-MM-DD of created_at).
-  const monthRows = leadRows.filter((l) => l.created_at.slice(0, 10) >= range.monthStart && l.created_at.slice(0, 10) < range.monthEnd);
+  // S849b: the report tests the first ten characters of a timestamp against
+  // the month, so hand it Toronto wall time (same instant, Toronto day).
+  const leads = leadRows.map<ReportLead>((l) => ({ source: l.source, createdAt: torontoStamp(l.created_at) }));
+  // S838: reply and viewing times for the month's renters, on the same
+  // Toronto month as the report's own day test.
+  const monthRows = leadRows.filter((l) => inTorontoMonth(l.created_at, range.monthStart));
   const timedLeads = await loadTimedLeads(admin, monthRows).catch(() => []);
   return buildRentalReport({
     address: p.address,
@@ -53,7 +58,7 @@ export async function loadRentalReport(
     today,
     availableSince: p.available_since,
     posts: ((postsRes.data ?? []) as { portal: string | null; status: string | null; url: string | null; created_at: string | null }[]).map<ReportPost>(
-      (r) => ({ portal: r.portal, status: r.status, url: r.url, createdAt: r.created_at }),
+      (r) => ({ portal: r.portal, status: r.status, url: r.url, createdAt: torontoStampOrNull(r.created_at) }),
     ),
     costs: ((costsRes.data ?? []) as { portal: string | null; label: string | null; amount_cents: number; spent_on: string }[]).map<ReportCost>(
       (c) => ({ portal: c.portal, label: c.label, amountCents: c.amount_cents, spentOn: c.spent_on }),
@@ -61,7 +66,7 @@ export async function loadRentalReport(
     accountWideMonthCents: ((wideRes.data ?? []) as { amount_cents: number }[]).reduce((s, c) => s + c.amount_cents, 0),
     leads,
     showings: ((showRes.data ?? []) as { scheduled_at: string; outcome: string | null }[]).map<ReportShowing>(
-      (s) => ({ scheduledAt: s.scheduled_at, outcome: s.outcome }),
+      (s) => ({ scheduledAt: torontoStamp(s.scheduled_at), outcome: s.outcome }),
     ),
     nextSteps: p.report_next_steps,
     rentalUrl: `${APP_URL}/dashboard/properties/${p.id}`,
