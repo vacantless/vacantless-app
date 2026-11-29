@@ -311,9 +311,9 @@ ok(
 );
 ok(
   "Publish Everywhere confirm refreshes destinations on open and fails closed",
-  publishEverywhere.includes(
-    "await readInstantPublishDestinations(propertyId)",
-  ) &&
+  // S847c: read together with the robot site notes (Promise.all), still on open.
+  (publishEverywhere.includes("await readInstantPublishDestinations(propertyId)") ||
+    /await Promise\.all\(\[\s*readInstantPublishDestinations\(propertyId\),/.test(publishEverywhere)) &&
     publishEverywhere.includes("instantDestinations.map") &&
     publishEverywhere.includes(
       "instantDestinationsLoading || Boolean(instantDestinationsError)",
