@@ -79,5 +79,7 @@ const actions = readFileSync("app/dashboard/maintenance/who-handles-what/actions
 ok("actions need manage_work_orders", (actions.match(/requireCapability\("manage_work_orders"/g) ?? []).length === 4);
 ok("token is 32 url-safe characters", actions.includes('randomBytes(24).toString("base64url")'));
 ok("repairs page links to it", readFileSync("app/dashboard/maintenance/page.tsx", "utf8").includes('href="/dashboard/maintenance/who-handles-what"'));
+ok("a dead owner link says so", readFileSync("app/owner/[token]/not-found.tsx", "utf8").includes("This link is not active"));
+ok("short box words", dash.includes('manager: "Manager (in fee)"') && dash.includes("`Cost + ${c.coordination_pct}%`"));
 console.log(`repair-coverage: ${p} passed, ${f} failed`);
 if (f) process.exit(1);

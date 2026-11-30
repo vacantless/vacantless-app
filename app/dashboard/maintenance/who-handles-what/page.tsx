@@ -11,12 +11,10 @@ import {
   PAYERS,
   YOU,
   EMERGENCY_JOBS,
-  billingLabel,
   costPlusExample,
   coverageFromRow,
   defaultCoverage,
   money,
-  payerLabel,
   tenantRows,
   type Coverage,
 } from "@/lib/repair-coverage";
@@ -45,6 +43,16 @@ const MESSAGES: Record<string, { ok: boolean; text: string }> = {
   forbidden: { ok: false, text: "Only someone who can manage repairs can change this." },
   failed: { ok: false, text: "That didn't save. Try again." },
 };
+
+// Short words so the boxes fit beside each other on a laptop.
+const PAYER_SHORT = { owner: "Owner", manager: "Manager (in fee)", tenant: "Tenant" } as const;
+const BILLING_SHORT = {
+  cost_plus: "Cost +",
+  at_cost: "At cost",
+  included: "In the fee",
+  per_call: "Per call-out",
+  fixed: "Fixed price",
+} as const;
 
 type Row = {
   id: string;
@@ -257,7 +265,7 @@ export default async function WhoHandlesWhatPage({
                   <select name={`${j.job}_payer`} defaultValue={j.payer} className={`${inputCls} mt-1`}>
                     {PAYERS.map((p) => (
                       <option key={p} value={p}>
-                        {payerLabel(p, true)}
+                        {PAYER_SHORT[p]}
                       </option>
                     ))}
                   </select>
@@ -267,7 +275,7 @@ export default async function WhoHandlesWhatPage({
                   <select name={`${j.job}_billing`} defaultValue={j.billing} className={`${inputCls} mt-1`}>
                     {BILLINGS.map((b) => (
                       <option key={b} value={b}>
-                        {billingLabel(b, { coordination_pct: c.coordination_pct, managed_for_owner: true })}
+                        {b === "cost_plus" ? `Cost + ${c.coordination_pct}%` : BILLING_SHORT[b]}
                       </option>
                     ))}
                   </select>
