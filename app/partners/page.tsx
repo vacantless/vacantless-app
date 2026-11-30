@@ -152,7 +152,14 @@ export default function PartnersPage() {
                   const height = Math.max(8, Math.round((amount / GROWTH.price) * 110));
                   return (
                     <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1">
-                      <span className="whitespace-nowrap text-[0.62rem] text-[#384a42] sm:text-[0.72rem]">
+                      {/* S850b: 14 labels do not fit side by side on a phone (a bar is
+                          about 16 px wide at 375 px), so below md only the first bonus
+                          month and the first share month carry a label. */}
+                      <span
+                        className={`whitespace-nowrap text-[0.68rem] text-[#384a42] md:text-[0.72rem] ${
+                          i === 0 || i === BONUS_MONTHS ? "" : "hidden md:inline"
+                        }`}
+                      >
                         ${amount % 1 ? amount.toFixed(2) : amount}
                       </span>
                       <div
