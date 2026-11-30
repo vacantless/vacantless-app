@@ -1278,6 +1278,9 @@ export default async function MaintenancePage({
         icon={<Icons.bolt className="h-6 w-6" />}
         action={
           <>
+            <Link href="/dashboard/maintenance/who-handles-what" className={SECONDARY_ACTION_CLASS}>
+              Who handles what
+            </Link>
             <Link href="/dashboard/maintenance/notices" className={SECONDARY_ACTION_CLASS}>
               Building notices
             </Link>

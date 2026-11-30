@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { accessibleBrand, brandGradientCss, DEFAULT_BRAND_COLOR } from "@/lib/brand-theme";
 import { ReportForm } from "./report-form";
 import { reportThanksLine } from "@/lib/tenant-emergency";
+import { tenantRows, type JobKey } from "@/lib/repair-coverage";
 
 export const dynamic = "force-dynamic";
 
@@ -37,11 +38,24 @@ export default async function ReportIncidentPage({
   searchParams: { submitted?: string; emergency?: string };
 }) {
   const supabase = createClient();
-  const { data } = await supabase.rpc("get_incident_report_context", {
-    p_token: params.token,
-  });
+  // S852: who comes and how fast (0337), read beside the context. Only job,
+  // who and response come back from the database: never a cost.
+  const [{ data }, { data: coverageData }] = await Promise.all([
+    supabase.rpc("get_incident_report_context", { p_token: params.token }),
+    supabase.rpc("get_repair_coverage_for_report", { p_token: params.token }),
+  ]);
   if (!data) notFound();
   const c = data as Context;
+  const whoComes = Array.isArray(coverageData)
+    ? tenantRows(
+        (coverageData as { job: string; who: string; response: string }[]).map((r) => ({
+          job: r.job as JobKey,
+          who: r.who ?? "",
+          response: r.response ?? "",
+        })),
+        c.org_name,
+      )
+    : [];
 
   const brand = accessibleBrand(c.brand_color || DEFAULT_BRAND_COLOR);
   const brandBg = brandGradientCss(c.brand_color, c.brand_color_secondary);
@@ -115,6 +129,21 @@ export default async function ReportIncidentPage({
                 . Add a photo or short video if it helps explain.
               </p>
             </div>
+            {whoComes.length > 0 && (
+              <details className="mb-6 rounded-xl border border-gray-200 bg-white p-4 text-sm shadow-sm">
+                <summary className="cursor-pointer font-semibold text-gray-900">
+                  Who comes, and how fast
+                </summary>
+                <ul className="mt-3 space-y-2">
+                  {whoComes.map((r) => (
+                    <li key={r.label} className="text-gray-700">
+                      <span className="font-medium text-gray-900">{r.label}:</span> {r.who}
+                      {r.when ? <span className="text-gray-500"> - {r.when}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <ReportForm
               token={c.token}
               brandBg={brandBg}
