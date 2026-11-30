@@ -141,6 +141,9 @@ export function MarketingFooter() {
           <Link href="/how-to" className="hover:text-[#15211d]">
             How-to videos
           </Link>
+          <Link href="/partners" className="hover:text-[#15211d]">
+            Sell Vacantless
+          </Link>
           <Link href="/tools/rent-increase" className="hover:text-[#15211d]">
             Rent increase calculator
           </Link>

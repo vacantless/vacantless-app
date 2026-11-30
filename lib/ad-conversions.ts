@@ -51,7 +51,7 @@ export function adTagsOn(cfg: AdTagConfig): boolean {
   return !!(cfg.googleId || cfg.metaPixelId);
 }
 
-const MARKETING_EXACT = new Set(["/", "/about", "/realtors", "/signup", "/terms", "/privacy"]);
+const MARKETING_EXACT = new Set(["/", "/about", "/realtors", "/partners", "/signup", "/terms", "/privacy"]);
 
 /** Our own marketing and sign-up pages. Renter and tenant pages are never tagged. */
 export function isMarketingPath(path: string | null | undefined): boolean {

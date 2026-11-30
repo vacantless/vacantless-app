@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { shapeReferralRows, referralCounts, type ReferralRow } from "@/lib/referrals";
 import { ReferAFriendForm } from "./refer-form";
-import { REFERRAL_CREDIT_COPY } from "@/lib/referral-credit";
+import { PARTNER_REFERRAL_COPY, REFERRAL_CREDIT_COPY } from "@/lib/referral-credit";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { PageHeader } from "@/components/ui";
 import { Icons } from "@/components/icons";
@@ -38,6 +38,17 @@ export default async function ReferralsPage() {
       .map((r) => r.id),
   );
   const counts = referralCounts(rows);
+  // S850a: a sales partner's links earn commission, not the referral credit.
+  let isPartner = false;
+  if (org?.id) {
+    const { data: flag } = await supabase
+      .from("organizations")
+      .select("sales_partner")
+      .eq("id", org.id)
+      .maybeSingle();
+    isPartner = (flag as { sales_partner: boolean | null } | null)?.sales_partner === true;
+  }
+  const creditCopy = isPartner ? PARTNER_REFERRAL_COPY : REFERRAL_CREDIT_COPY;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 py-6">
@@ -48,8 +59,8 @@ export default async function ReferralsPage() {
       />
 
       <section className="rounded-lg border border-green-200 bg-green-50 px-4 py-3">
-        <p className="text-sm font-semibold text-green-900">{REFERRAL_CREDIT_COPY.headline}</p>
-        <p className="mt-0.5 text-sm text-green-800">{REFERRAL_CREDIT_COPY.body}</p>
+        <p className="text-sm font-semibold text-green-900">{creditCopy.headline}</p>
+        <p className="mt-0.5 text-sm text-green-800">{creditCopy.body}</p>
       </section>
 
       <ReferAFriendForm />

@@ -59,10 +59,25 @@ export async function grantReferralCredit(
       .maybeSingle();
     const invite = (data as ReferralInviteRow | null) ?? null;
 
+    // S850a: a sales partner's referral earns commission, not the credit. A
+    // read error counts as a partner so a failed read never pays a credit that
+    // would halve a partner's bonus; the next invoice event tries again.
+    let referrerIsPartner = false;
+    if (invite?.referred_by_org_id) {
+      const { data: ref, error: refErr } = await admin
+        .from("organizations")
+        .select("sales_partner")
+        .eq("id", invite.referred_by_org_id)
+        .maybeSingle();
+      referrerIsPartner = refErr ? true : (ref as { sales_partner: boolean | null } | null)?.sales_partner === true;
+      if (refErr) return { granted: false, reason: "partner_read_failed" };
+    }
+
     const decision = referralCreditDecision({
       amountPaidCents: invoice.amount_paid,
       refereeOrgId,
       invite,
+      referrerIsPartner,
     });
     if (!decision.grant) return { granted: false, reason: decision.reason };
 

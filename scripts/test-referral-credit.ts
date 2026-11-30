@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   creditDescription,
   REFERRAL_CREDIT_CENTS,
+  PARTNER_REFERRAL_COPY,
   REFERRAL_CREDIT_COPY,
   referralCreditDecision,
   type ReferralInviteRow,
@@ -61,7 +62,21 @@ ok("credits are negative balance transactions", (server.match(/amount: -REFERRAL
 const migration = readFileSync("supabase/migrations/0267_referral_credit.sql", "utf8");
 ok("migration adds both columns", migration.includes("referral_credit_at") && migration.includes("referral_credit_cents"));
 const page = readFileSync("app/dashboard/referrals/page.tsx", "utf8");
-ok("referrals page says the offer", page.includes("REFERRAL_CREDIT_COPY.headline"));
+ok("referrals page says the offer", page.includes("REFERRAL_CREDIT_COPY") && page.includes("creditCopy.headline"));
+
+// S850a: a sales partner's referral earns commission, not the credit (Noam, 2026-11-30).
+const partner = referralCreditDecision({ amountPaidCents: 7900, refereeOrgId: REFEREE, invite: good, referrerIsPartner: true });
+ok("partner referral gets no credit", !partner.grant && (partner as { reason: string }).reason === "sales_partner", partner);
+ok("non-partner still credited", referralCreditDecision({ amountPaidCents: 7900, refereeOrgId: REFEREE, invite: good, referrerIsPartner: false }).grant);
+ok("partner check comes after the already-credited check", (decide({ ...good, referral_credit_at: "x" }) as { reason: string }).reason === "already_credited");
+ok("server reads the referrer's sales_partner flag", server.includes('.select("sales_partner")') && server.includes("referrerIsPartner"));
+ok("server pays nothing when the partner read fails", server.includes('"partner_read_failed"') && server.indexOf('"partner_read_failed"') < server.indexOf("createBalanceTransaction"));
+ok("partner copy names commission, not the $79", PARTNER_REFERRAL_COPY.body.includes("20%") && !PARTNER_REFERRAL_COPY.body.includes("$79") && !PARTNER_REFERRAL_COPY.body.includes("\u2014"));
+ok("referrals page swaps the box for partners", page.includes("PARTNER_REFERRAL_COPY") && page.includes('.select("sales_partner")'));
+const m336 = readFileSync("supabase/migrations/0336_sales_partner_flag.sql", "utf8");
+ok("0336 adds sales_partner, default off", m336.includes("add column if not exists sales_partner boolean not null default false"));
+ok("0336 guards it from landlords", m336.includes("current_user not in ('authenticated', 'anon')") && m336.includes("before insert or update"));
+ok("0336 has no drop (apply_migration refuses drops)", !/\bdrop\b/i.test(m336));
 ok("referrals page reads the stamp", page.includes("referral_credit_at"));
 
 console.log(`test-referral-credit: ${pass} passed, ${fail} failed`);

@@ -18,6 +18,7 @@ const WWW = "https://www.vacantless.com";
 const MARKETING_PAGES: MetadataRoute.Sitemap = [
   { url: `${WWW}/`, changeFrequency: "weekly", priority: 1 },
   { url: `${WWW}/realtors`, changeFrequency: "monthly", priority: 0.8 },
+  { url: `${WWW}/partners`, changeFrequency: "monthly", priority: 0.5 },
   { url: `${WWW}/compare/showinghero`, changeFrequency: "monthly", priority: 0.8 },
   { url: `${WWW}/how-to`, changeFrequency: "monthly", priority: 0.7 },
   { url: `${WWW}/tools/rent-increase`, changeFrequency: "monthly", priority: 0.9 },

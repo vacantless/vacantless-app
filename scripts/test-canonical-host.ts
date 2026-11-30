@@ -57,6 +57,7 @@ const CANONICAL_PAGES: [string, string][] = [
   ["app/legal/trade-terms/page.tsx", "/legal/trade-terms"],
   ["app/privacy/page.tsx", "/privacy"],
   ["app/realtors/page.tsx", "/realtors"],
+  ["app/partners/page.tsx", "/partners"],
   ["app/terms/page.tsx", "/terms"],
   ["app/tools/page.tsx", "/tools"],
   ["app/ask/page.tsx", "/ask"],
