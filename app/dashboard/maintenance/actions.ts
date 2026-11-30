@@ -1792,3 +1792,19 @@ export async function rateTradeOnJob(formData: FormData) {
   revalidatePath(BASE);
   redirect(`${BASE}?wo=rated`);
 }
+
+// S853b (0339): calls to the texting number ring the emergency phone, or not.
+export async function updateEmergencyCalls(formData: FormData) {
+  await requireCapability("manage_settings", `${BASE}?report=forbidden#reports`);
+  const org = await getCurrentOrg();
+  if (!org) redirect("/onboarding");
+  const on = String(formData.get("on") ?? "") === "1";
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("organizations")
+    .update({ calls_ring_emergency_phone: on })
+    .eq("id", org.id);
+  if (error) redirect(`${BASE}?report=failed#reports`);
+  revalidatePath(BASE);
+  redirect(`${BASE}?report=${on ? "emergency_calls_on" : "emergency_calls_off"}#reports`);
+}

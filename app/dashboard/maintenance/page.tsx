@@ -114,6 +114,7 @@ import {
   provisionTenantLink,
   emailTenantLink,
   updateEmergencyPhone,
+  updateEmergencyCalls,
   rateTradeOnJob,
 } from "./actions";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
@@ -307,6 +308,8 @@ const REPORT_SUCCESS: Record<string, string> = {
   declined: "Report declined.",
   handled: "Marked handled.",
   emergency_phone: "Emergency phone saved.",
+  emergency_calls_on: "Calls to your texting number now ring your emergency phone.",
+  emergency_calls_off: "Calls to your texting number now hear that it takes texts only.",
 };
 const REPORT_INFO: Record<string, string> = {
   notopen: "That report was already handled by you or a teammate.",
@@ -881,7 +884,7 @@ export default async function MaintenancePage({
   const { data: emergencyOrg } = canIntake
     ? await supabase
         .from("organizations")
-        .select("emergency_phone, showing_arrival_phone, public_contact_phone")
+        .select("emergency_phone, showing_arrival_phone, public_contact_phone, calls_ring_emergency_phone")
         .eq("id", org.id)
         .maybeSingle()
     : { data: null };
@@ -889,6 +892,7 @@ export default async function MaintenancePage({
     emergency_phone?: string | null;
     showing_arrival_phone?: string | null;
     public_contact_phone?: string | null;
+    calls_ring_emergency_phone?: boolean | null;
   };
   const { data: ownNumberRow } = canIntake
     ? await supabase
@@ -1405,6 +1409,25 @@ export default async function MaintenancePage({
               Blank uses your arrival phone, then your listing contact phone. A number with an
               extension can be called but cannot get texts.
             </p>
+            <form action={updateEmergencyCalls} className="mt-4 space-y-2 border-t border-gray-100 pt-3">
+              <input type="hidden" name="on" value={eo.calls_ring_emergency_phone ? "0" : "1"} />
+              <p className="text-gray-700">
+                Calls to your texting number:{" "}
+                <span className="font-semibold">
+                  {eo.calls_ring_emergency_phone
+                    ? `ring ${emergencyTextTo ?? "your emergency phone"}`
+                    : "hear that the number takes texts only"}
+                </span>
+              </p>
+              <p className="text-xs text-gray-500">
+                Turn this on when you manage buildings and tenants should reach you by calling. A call
+                you miss gets a short message to text instead, and you get a text with who called.
+                Needs your own texting number and an emergency mobile above.
+              </p>
+              <SubmitButton className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm" pendingLabel="Saving…">
+                {eo.calls_ring_emergency_phone ? "Turn off" : "Ring my emergency phone"}
+              </SubmitButton>
+            </form>
           </details>
         ) : null}
 

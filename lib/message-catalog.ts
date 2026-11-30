@@ -308,11 +308,11 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     group: "renters",
     goesTo: "Whoever calls your texting number.",
     title: "Answer to a phone call",
-    when: "When anyone calls your texting number. A short message says to text instead.",
+    when: "When anyone calls your texting number. A short message says to text instead. With Ring my emergency phone on, the call rings that phone.",
     channels: ["call"],
     textNeedsTexting: true,
     control: { type: "always" },
-    code: { voice: ["app/api/sms/voice/route.ts"] },
+    code: { voice: ["app/api/sms/voice/route.ts", "app/api/sms/voice/after-dial/route.ts", "lib/emergency-calls.ts"] },
   },
 
   // ---- Tenants -------------------------------------------------------------
@@ -524,6 +524,18 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     channels: ["email"],
     control: { type: "always" },
     code: { notify: ["lib/onboarding-email-send.ts"] },
+  },
+  {
+    id: "you-missed-emergency-call",
+    group: "you",
+    goesTo: "Your emergency phone.",
+    title: "Missed call on your texting number",
+    when: "When nobody answers a call that rang your emergency phone.",
+    includes: "Who called, with the tenant's name and rental when we know them.",
+    channels: ["text"],
+    textNeedsTexting: true,
+    control: { type: "elsewhere", href: "/dashboard/maintenance#reports", label: "Repairs, Emergency alerts" },
+    code: { sms: ["app/api/sms/voice/after-dial/route.ts"] },
   },
   {
     id: "account-partner-on",
