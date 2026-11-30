@@ -72,7 +72,7 @@ export type CoverageSettings = {
   /** false: the landlord owns and runs the rentals ("You" pays for everything). */
   managed_for_owner: boolean;
   owner_name: string;
-  /** Percent of rent collected, e.g. 6 or 6.5. */
+  /** Percent of gross monthly rent, e.g. 6 or 6.5 (no fee on a vacant unit). */
   management_fee_pct: number | null;
   /** Percent added to on-site work billed at cost plus. */
   coordination_pct: number;
@@ -288,7 +288,7 @@ export function ownerTermsLines(c: CoverageSettings): string[] {
   if (!c.managed_for_owner) return [];
   const out: string[] = [];
   if (c.management_fee_pct !== null)
-    out.push(`Management fee: ${pctText(c.management_fee_pct)} of rent collected.`);
+    out.push(`Management fee: ${pctText(c.management_fee_pct)} of gross monthly rent.`);
   out.push(`On-site work billed at invoice cost + ${pctText(c.coordination_pct)} coordination.`);
   if (c.emergency_limit_cents !== null)
     out.push(

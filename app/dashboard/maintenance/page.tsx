@@ -153,6 +153,7 @@ type WorkOrderRow = {
   priority: string;
   status: string;
   cost_cents: number | null;
+  after_hours?: boolean | null;
   quote_cents: number | null;
   expected_start: string | null;
   expected_finish: string | null;
@@ -714,7 +715,7 @@ export default async function MaintenancePage({
     supabase
       .from("work_orders")
       .select(
-        "id, title, description, category, priority, status, cost_cents, quote_cents, expected_start, expected_finish, reported_on, scheduled_for, completed_on, property_id, building_key, tenancy_id, trade_contact_id, property:properties(address), trade:trade_contacts(name, trade_type)",
+        "id, title, description, category, priority, status, cost_cents, after_hours, quote_cents, expected_start, expected_finish, reported_on, scheduled_for, completed_on, property_id, building_key, tenancy_id, trade_contact_id, property:properties(address), trade:trade_contacts(name, trade_type)",
       )
       .eq("organization_id", org.id)
       .order("created_at", { ascending: false }),
@@ -2261,6 +2262,10 @@ export default async function MaintenancePage({
                       <label className={labelCls}>Final cost (optional)</label>
                       <input name="cost" defaultValue={o.cost_cents != null ? (o.cost_cents / 100).toFixed(2) : ""} inputMode="decimal" placeholder="0.00" className={inputCls} />
                     </div>
+                    <label className="flex items-center gap-2 self-end text-sm text-gray-700">
+                      <input type="checkbox" name="after_hours" defaultChecked={o.after_hours === true} className="h-4 w-4 rounded border-gray-300" />
+                      After-hours call-out
+                    </label>
                     <div>
                       <label className={labelCls}>Scheduled for (optional)</label>
                       <input type="date" name="scheduled_for" defaultValue={o.scheduled_for ?? ""} className={inputCls} />
@@ -2411,6 +2416,10 @@ export default async function MaintenancePage({
               <label className={labelCls}>Final cost (optional)</label>
               <input name="cost" inputMode="decimal" placeholder="0.00" className={inputCls} />
             </div>
+            <label className="flex items-center gap-2 self-end text-sm text-gray-700">
+              <input type="checkbox" name="after_hours" className="h-4 w-4 rounded border-gray-300" />
+              After-hours call-out
+            </label>
             <div>
               <label className={labelCls}>Reported on</label>
               <input type="date" name="reported_on" className={inputCls} />

@@ -24,6 +24,8 @@ import {
   makeOwnerLink,
   turnOffOwnerLink,
 } from "./actions";
+import { invoiceMonths, loadOwnerInvoice } from "@/lib/owner-invoice-server";
+import { rotessaAmount } from "@/lib/owner-invoice";
 
 // S852 "Who handles what" (migration 0337): who goes, who pays, how it is
 // billed and how fast, for the account and per building. The owner reads it
@@ -64,7 +66,7 @@ type Row = {
 export default async function WhoHandlesWhatPage({
   searchParams,
 }: {
-  searchParams: { b?: string; msg?: string; fresh?: string };
+  searchParams: { b?: string; msg?: string; fresh?: string; m?: string };
 }) {
   const org = await getCurrentOrg();
   if (!org) return null;
@@ -106,6 +108,20 @@ export default async function WhoHandlesWhatPage({
         ? coverageFromRow(accountRow)
         : defaultCoverage(false);
   const followsAccount = Boolean(scope && !ownRow);
+
+  // S854 part 2: the month's owner invoice, from the saved rows (not the form).
+  const months = invoiceMonths();
+  const invoiceMonth = searchParams.m === "this" ? months.thisMonth : months.lastMonth;
+  const savedManaged = (ownRow ?? accountRow) ? coverageFromRow(ownRow ?? accountRow).managed_for_owner : false;
+  const invoice = savedManaged ? await loadOwnerInvoice(supabase, org.id, invoiceMonth, scope) : null;
+  const monthLabel = new Date(`${invoiceMonth}-15T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "America/Toronto", month: "long", year: "numeric" });
+  const monthHref = (m: "this" | "last") => {
+    const q = new URLSearchParams();
+    if (scope) q.set("b", scope);
+    if (m === "this") q.set("m", "this");
+    const qs = q.toString();
+    return qs ? `/dashboard/maintenance/who-handles-what?${qs}` : "/dashboard/maintenance/who-handles-what";
+  };
 
   const flash = searchParams.msg ? MESSAGES[searchParams.msg] ?? null : null;
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com").replace(/\/+$/, "");
@@ -202,7 +218,7 @@ export default async function WhoHandlesWhatPage({
               <input name="owner_name" defaultValue={c.owner_name} className={`${inputCls} mt-1`} />
             </label>
             <label className={labelCls}>
-              Management fee, % of rent collected
+              Management fee, % of gross monthly rent
               <input name="management_fee_pct" inputMode="decimal" defaultValue={c.management_fee_pct ?? ""} placeholder="e.g. 6" className={`${inputCls} mt-1`} />
             </label>
             <label className={labelCls}>
@@ -313,6 +329,67 @@ export default async function WhoHandlesWhatPage({
             Use the account&apos;s rows for {scopeLabel} instead
           </button>
         </form>
+      )}
+
+      {invoice && (
+        <Card className="mb-5">
+          <SectionHeading>Owner invoice for {monthLabel}</SectionHeading>
+          <div className="mb-3 flex flex-wrap gap-2 text-sm">
+            <Link href={monthHref("last")} className={`rounded-full border px-3 py-1 ${searchParams.m !== "this" ? "border-brand bg-brand/10 font-semibold text-gray-900" : "border-gray-300 text-gray-700"}`}>
+              Last month
+            </Link>
+            <Link href={monthHref("this")} className={`rounded-full border px-3 py-1 ${searchParams.m === "this" ? "border-brand bg-brand/10 font-semibold text-gray-900" : "border-gray-300 text-gray-700"}`}>
+              This month so far
+            </Link>
+          </div>
+          <p className="mb-3 text-xs text-gray-500">
+            Your fee on the gross rent of rented units, the coordination % on each finished job billed Cost + and paid by the owner, and the after-hours fee on each finished job ticked after-hours. Trades bill the owner directly, so their invoices are shown but not added.
+          </p>
+          {invoice.buildings.length === 0 ? (
+            <p className="text-sm text-gray-600">No managed buildings here yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {invoice.buildings.map((b) => (
+                <div key={b.buildingKey ?? b.label}>
+                  <p className="text-sm font-semibold text-gray-900">
+                    {b.label} <span className="font-normal text-gray-500">({b.rentedUnits} of {b.units} rented)</span>
+                  </p>
+                  {b.lines.length === 0 ? (
+                    <p className="text-sm text-gray-600">Nothing to bill this month.</p>
+                  ) : (
+                    <table className="mt-1 w-full text-sm">
+                      <tbody className="divide-y divide-gray-100">
+                        {b.lines.map((l, i) => (
+                          <tr key={i}>
+                            <td className="py-1.5 pr-3 text-gray-800">
+                              {l.label}
+                              <span className="block text-xs text-gray-500">{l.basis}</span>
+                            </td>
+                            <td className="py-1.5 text-right font-medium text-gray-900">{money(l.cents)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                  {b.tradeCents > 0 && (
+                    <p className="mt-1 text-xs text-gray-500">Trade invoices the owner pays directly: {money(b.tradeCents)} (not in this total).</p>
+                  )}
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-3">
+                <p className="text-base font-semibold text-gray-900">Total to bill: {money(invoice.totalCents)}</p>
+                <CopyTextButton value={rotessaAmount(invoice.totalCents)} label="Copy amount for Rotessa" />
+              </div>
+            </div>
+          )}
+          {invoice.warnings.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 rounded-lg border border-amber-200 bg-amber-50 py-2 pl-8 pr-3 text-xs text-amber-900">
+              {invoice.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </Card>
       )}
 
       <div className="grid gap-5 lg:grid-cols-2">

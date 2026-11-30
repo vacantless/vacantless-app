@@ -52,7 +52,7 @@ ok("worked example", costPlusExample(10) === "A $1,000 repair invoice is billed 
 ok("billing words", billingLabel("cost_plus", { coordination_pct: 10, managed_for_owner: true }) === "Invoice cost + 10%" && billingLabel("cost_plus", { coordination_pct: 10, managed_for_owner: false }) === "Invoice cost");
 ok("payer words", payerLabel("owner", true, "Abbas") === "Owner (Abbas)" && payerLabel("owner", false) === "You" && payerLabel("manager", true) === "Manager, in the management fee");
 const terms = ownerTermsLines(row);
-ok("owner terms", terms.length === 4 && terms[0] === "Management fee: 6% of rent collected." && terms[2].includes("$1,500") && terms[3].includes("$75"), terms);
+ok("owner terms", terms.length === 4 && terms[0] === "Management fee: 6% of gross monthly rent." && terms[2].includes("$1,500") && terms[3].includes("$75"), terms);
 ok("self-managed has no owner terms", ownerTermsLines(self).length === 0);
 
 ok("tenant sees the account name, not You", whoForTenant(YOU, "Davis Rentals") === "Davis Rentals" && whoForTenant("911 first, then you", "Davis Rentals") === "911 first, then Davis Rentals");
