@@ -50,20 +50,20 @@ const WHO: string[] = [
 
 const STEPS: { title: string; body: string }[] = [
   {
-    title: "Watch",
-    body: "The 48-second demo on vacantless.com and the how-to videos on our YouTube channel. About 30 minutes.",
+    title: "Make your free account",
+    body: "Sign up on Vacantless like a landlord does. It is your training account: you practise in it, and it is where your links live.",
   },
   {
-    title: "Set up your own account",
-    body: "Sign up, add a rental, turn its rental page on, connect Kijiji, Rentals.ca and Zumper through Vacantless, and book yourself a test viewing. You learn it the way a landlord does. About 1 hour.",
+    title: "Take the course",
+    body: "Seven short lessons with the how-to videos, in order, with tasks you do in your own account: add a rental, set viewing times, book a test viewing, make a sign-up link. Videos can't be skipped. About 2 hours.",
   },
   {
-    title: "Get your links",
-    body: "Open app.vacantless.com/dashboard/referrals and make a sign-up link for each landlord you talk to. Every landlord who signs up through one is credited to you.",
+    title: "Pass the test",
+    body: "15 questions on the product, the pay and the rules for reaching landlords. 80% to pass, 3 tries.",
   },
   {
-    title: "Start calling",
-    body: "Once your account is set up and your agreement is signed, we send you a list of who to call.",
+    title: "Sign and start",
+    body: "Sign the partner agreement on the same page. Your links start earning, and your first paying landlord also earns you a CA$50 bonus.",
   },
 ];
 
@@ -207,10 +207,10 @@ export default function PartnersPage() {
 
         <section className="py-14">
           <div className="mx-auto w-[min(1000px,calc(100%-32px))]">
-            <h2 className="mb-2 text-[1.5rem] font-extrabold tracking-tight">Training, on your own</h2>
+            <h2 className="mb-2 text-[1.5rem] font-extrabold tracking-tight">The partner course</h2>
             <p className="mb-6 max-w-[64ch] leading-relaxed text-[#384a42]">
-              About 2 hours, no classes or calls. You learn Vacantless by setting it up the way a
-              landlord does.
+              About 2 hours, on your own time, no classes or calls. Your progress is saved, and
+              commission starts once you pass.
             </p>
             <ol className="grid list-none gap-4 p-0 md:grid-cols-2">
               {STEPS.map((s, i) => (
@@ -223,6 +223,17 @@ export default function PartnersPage() {
                 </li>
               ))}
             </ol>
+            <div className="mt-6 flex flex-wrap items-center gap-4">
+              <a
+                href="/signup?next=%2Fdashboard%2Fpartner-course"
+                className="rounded-md bg-[#16756a] px-5 py-2.5 text-[0.95rem] font-bold text-white"
+              >
+                Take the course
+              </a>
+              <a href="/dashboard/partner-course" className="text-[0.95rem] font-semibold text-[#16756a] underline">
+                I have an account: open the course
+              </a>
+            </div>
           </div>
         </section>
 

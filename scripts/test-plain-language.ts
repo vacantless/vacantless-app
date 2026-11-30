@@ -56,6 +56,9 @@ const SURFACES: Surface[] = [
   { file: "app/dashboard/properties/[id]/publish-everywhere.tsx", mode: "ui" },
   { file: "app/dashboard/properties/[id]/marketplace-row.tsx", mode: "ui" },
   { file: "components/marketplace-kit-steps.tsx", mode: "ui" },
+  // S853: the sales partner course.
+  { file: "app/dashboard/partner-course/page.tsx", mode: "ui" },
+  { file: "app/dashboard/partner-course/course-client.tsx", mode: "ui" },
   { file: "app/agent/[token]/marketplace/[propertyId]/page.tsx", mode: "ui" },
   // S802: the "?" help on every dashboard page.
   { file: "components/page-help.tsx", mode: "ui" },
@@ -225,6 +228,7 @@ const OUT_OF_SCOPE_DIRS: Record<string, string> = {
  * with clean copy passes discovery silently and is never listed here.
  */
 const OUT_OF_SCOPE: Record<string, string> = {
+  "app/dashboard/partner-course/actions.ts": "server actions: redirect URLs only, no copy",
   // S806. Renders nothing: asks the worker for a sign-in check and refreshes.
   "app/dashboard/sites/site-checks.tsx": "renders no copy, only a fetch and a refresh",
   // S744. Server actions only: redirect URLs with a ?team= flash key, no copy.

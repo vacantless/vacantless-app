@@ -526,6 +526,17 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     code: { notify: ["lib/onboarding-email-send.ts"] },
   },
   {
+    id: "account-partner-on",
+    group: "account",
+    goesTo: "The sales partner, and Noam at noam@vacantless.com.",
+    title: "You are a Vacantless sales partner",
+    when: "Once, when a sales partner passes the partner course and signs the partner agreement.",
+    includes: "The partner's copy of the signed agreement.",
+    channels: ["email"],
+    control: { type: "always" },
+    code: { notify: ["lib/partner-course-server.ts"] },
+  },
+  {
     id: "account-texting-on",
     group: "account",
     goesTo: "Account owners and admins.",
