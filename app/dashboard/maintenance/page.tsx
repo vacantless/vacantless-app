@@ -115,6 +115,7 @@ import {
   emailTenantLink,
   updateEmergencyPhone,
   updateEmergencyCalls,
+  updateEmergencyBackupPhone,
   rateTradeOnJob,
 } from "./actions";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
@@ -310,6 +311,7 @@ const REPORT_SUCCESS: Record<string, string> = {
   emergency_phone: "Emergency phone saved.",
   emergency_calls_on: "Calls to your texting number now ring your emergency phone.",
   emergency_calls_off: "Calls to your texting number now hear that it takes texts only.",
+  emergency_backup: "Backup phone saved.",
 };
 const REPORT_INFO: Record<string, string> = {
   notopen: "That report was already handled by you or a teammate.",
@@ -884,7 +886,7 @@ export default async function MaintenancePage({
   const { data: emergencyOrg } = canIntake
     ? await supabase
         .from("organizations")
-        .select("emergency_phone, showing_arrival_phone, public_contact_phone, calls_ring_emergency_phone")
+        .select("emergency_phone, showing_arrival_phone, public_contact_phone, calls_ring_emergency_phone, emergency_backup_phone")
         .eq("id", org.id)
         .maybeSingle()
     : { data: null };
@@ -893,6 +895,7 @@ export default async function MaintenancePage({
     showing_arrival_phone?: string | null;
     public_contact_phone?: string | null;
     calls_ring_emergency_phone?: boolean | null;
+    emergency_backup_phone?: string | null;
   };
   const { data: ownNumberRow } = canIntake
     ? await supabase
@@ -1420,12 +1423,29 @@ export default async function MaintenancePage({
                 </span>
               </p>
               <p className="text-xs text-gray-500">
-                Turn this on when you manage buildings and tenants should reach you by calling. A call
-                you miss gets a short message to text instead, and you get a text with who called.
-                Needs your own texting number and an emergency mobile above.
+                Turn this on when you manage buildings and tenants should reach you by calling. When you
+                pick up, you hear who is calling: press 1 to take it. If you don't, the backup phone
+                rings. If nobody takes it, the caller is told to text instead, and you get a text and
+                an email with who called. Needs your own texting number and an emergency mobile above.
               </p>
               <SubmitButton className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm" pendingLabel="Saving…">
                 {eo.calls_ring_emergency_phone ? "Turn off" : "Ring my emergency phone"}
+              </SubmitButton>
+            </form>
+            <form action={updateEmergencyBackupPhone} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+              <label className="block max-w-xs flex-1">
+                <span className="mb-1 block text-xs font-medium text-gray-600">Backup phone for calls (mobile)</span>
+                <input
+                  name="emergency_backup_phone"
+                  type="tel"
+                  inputMode="tel"
+                  defaultValue={eo.emergency_backup_phone ?? ""}
+                  placeholder="647-555-0100"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                />
+              </label>
+              <SubmitButton className="rounded-lg border border-gray-300 px-3 py-2 text-sm" pendingLabel="Saving…">
+                Save
               </SubmitButton>
             </form>
           </details>

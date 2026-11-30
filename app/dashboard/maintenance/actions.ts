@@ -1808,3 +1808,19 @@ export async function updateEmergencyCalls(formData: FormData) {
   revalidatePath(BASE);
   redirect(`${BASE}?report=${on ? "emergency_calls_on" : "emergency_calls_off"}#reports`);
 }
+
+// S853c (0340): the backup phone rung when the emergency phone doesn't press 1.
+export async function updateEmergencyBackupPhone(formData: FormData) {
+  await requireCapability("manage_settings", `${BASE}?report=forbidden#reports`);
+  const org = await getCurrentOrg();
+  if (!org) redirect("/onboarding");
+  const phone = String(formData.get("emergency_backup_phone") ?? "").trim().slice(0, 40) || null;
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("organizations")
+    .update({ emergency_backup_phone: phone })
+    .eq("id", org.id);
+  if (error) redirect(`${BASE}?report=failed#reports`);
+  revalidatePath(BASE);
+  redirect(`${BASE}?report=emergency_backup#reports`);
+}

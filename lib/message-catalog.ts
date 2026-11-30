@@ -312,7 +312,7 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     channels: ["call"],
     textNeedsTexting: true,
     control: { type: "always" },
-    code: { voice: ["app/api/sms/voice/route.ts", "app/api/sms/voice/after-dial/route.ts", "lib/emergency-calls.ts"] },
+    code: { voice: ["app/api/sms/voice/route.ts", "app/api/sms/voice/after-dial/route.ts", "app/api/sms/voice/screen/route.ts", "app/api/sms/voice/screen/accept/route.ts", "lib/emergency-calls.ts"] },
   },
 
   // ---- Tenants -------------------------------------------------------------
@@ -528,14 +528,14 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
   {
     id: "you-missed-emergency-call",
     group: "you",
-    goesTo: "Your emergency phone.",
+    goesTo: "Each phone that rang, and the account's owners and admins by email.",
     title: "Missed call on your texting number",
-    when: "When nobody answers a call that rang your emergency phone.",
+    when: "When nobody takes a call that rang your emergency phones.",
     includes: "Who called, with the tenant's name and rental when we know them.",
-    channels: ["text"],
+    channels: ["text", "email"],
     textNeedsTexting: true,
     control: { type: "elsewhere", href: "/dashboard/maintenance#reports", label: "Repairs, Emergency alerts" },
-    code: { sms: ["app/api/sms/voice/after-dial/route.ts"] },
+    code: { sms: ["lib/emergency-calls-server.ts"], notify: ["lib/emergency-calls-server.ts"] },
   },
   {
     id: "account-partner-on",

@@ -4,8 +4,8 @@ import { verifyTwilioSignature } from "@/lib/sms";
 import { logInboundCall } from "@/lib/sms-inbound";
 import { orgForTextingNumber } from "@/lib/org-sms-numbers";
 import { notifyOperatorsOfTextReply } from "@/lib/sms-reply-notify-server";
-import { afterDialUrl, ringTwiml } from "@/lib/emergency-calls";
-import { emergencyRingTarget } from "@/lib/emergency-calls-server";
+import { ringTwiml, screenLine, voiceUrl } from "@/lib/emergency-calls";
+import { emergencyRingTarget, tenantCallerLabel } from "@/lib/emergency-calls-server";
 
 // S717: a renter calls a landlord's own texting number (Twilio). Nobody
 // answers that number, so the caller hears one sentence, the call is logged
@@ -58,12 +58,24 @@ export async function POST(req: NextRequest) {
   // Only calls to one of our landlord numbers are logged. An unknown number
   // is not ours to file, so the caller just hears the message.
   const ownerOrgId = await orgForTextingNumber(admin, params.To ?? "");
-  // S853b: the account turned on "Calls ring my emergency phone": ring it.
-  // A missed call is logged and texted from app/api/sms/voice/after-dial.
+  // S853b/S853c: the account turned on "Ring my emergency phone": ring it.
+  // The person who picks up hears who it is and presses 1 (screen/), then
+  // after-dial/ rings the backup or handles a missed call (lib/emergency-calls).
   if (ownerOrgId) {
     const ring = await emergencyRingTarget(admin, ownerOrgId, params.To ?? null);
     if (ring) {
-      return twiml(ringTwiml({ target: ring.target, callerId: params.From || null, afterUrl: afterDialUrl(url) }));
+      const base = (process.env.TWILIO_VOICE_URL || url).replace(/\/+$/, "");
+      const who = await tenantCallerLabel(admin, ownerOrgId, params.From ?? null);
+      const line = screenLine({ orgName: ring.orgName, who });
+      return twiml(
+        ringTwiml({
+          target: ring.target,
+          callerId: params.From || null,
+          afterUrl: voiceUrl(base, "/after-dial", { step: "1", line }),
+          screenUrl: voiceUrl(base, "/screen", { line }),
+          sayConnecting: true,
+        }),
+      );
     }
   }
   if (ownerOrgId) {
