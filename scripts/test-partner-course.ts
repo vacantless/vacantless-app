@@ -163,6 +163,7 @@ ok("lesson 1 tells the bug bonus and free Growth", LESSONS[0].reading.some((l) =
 const server = readFileSync("lib/partner-course-server.ts", "utf8");
 ok("turning a partner on moves only a free account to growth", server.includes("partnerPlanUpgrade(") && server.includes('.eq("plan", "free")'));
 const partnersPage = readFileSync("app/partners/page.tsx", "utf8");
+ok("commission includes any GST/HST", agreementText().includes("Every amount in this agreement includes any GST/HST"));
 ok("partners page tells free Growth and the bug bonus", partnersPage.includes("Growth free with no card") && partnersPage.includes("CA$25 for"));
 
 console.log(`test-partner-course: ${pass} passed, ${fail} failed`);

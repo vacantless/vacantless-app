@@ -55,7 +55,7 @@ export const AGREEMENT_SECTIONS: AgreementSection[] = [
       "- When. Monthly by Interac e-transfer, by the 15th, for payments cleared in the month before, once CA$50 or more is owed. Smaller amounts carry over.",
       "- Clawback. If a landlord cancels or is refunded within 60 days of their first payment, no signing bonus is owed for them, and any bonus already paid is taken off the next payout.",
       "- Records. Vacantless's records of sign-ups and payments decide what is owed. Vacantless sends a statement with each payout, and the Partner may question it within 30 days.",
-      "- Taxes. The Partner is responsible for their own income tax and, if registered, HST, and invoices Vacantless for each payout. Vacantless is not registered for HST.",
+      "- Taxes. Every amount in this agreement includes any GST/HST the Partner must charge: a registered Partner remits it out of what Vacantless pays, and nothing is added on top. The Partner is responsible for their own income tax and, if registered, HST, and invoices Vacantless for each payout showing their GST/HST number. Vacantless is not registered for HST.",
     ],
   },
   {
