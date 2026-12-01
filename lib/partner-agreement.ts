@@ -11,7 +11,7 @@
 
 import { LEGAL_ENTITY, MAILING_ADDRESS } from "@/lib/operator-line";
 
-export const PARTNER_AGREEMENT_VERSION = "2026-11-30";
+export const PARTNER_AGREEMENT_VERSION = "2026-12-01";
 
 export type AgreementSection = { heading: string; paragraphs: string[] };
 
@@ -43,6 +43,8 @@ export const AGREEMENT_SECTIONS: AgreementSection[] = [
       "- Yearly plans. A landlord who pays yearly earns the Partner 2 months' worth as the bonus, plus 20% of the rest of that first payment.",
       "- First-landlord bonus. CA$50 once, when the Partner's first credited landlord's signing bonus is paid. Passing the course alone earns nothing.",
       "- Volume kicker. CA$100 extra in any month the Partner brings in 10 or more new paying landlords.",
+      "- Bug bonus. CA$25 for each bug the Partner reports first to partners@vacantless.com, with the steps to repeat it, once Vacantless confirms it breaks something: a step fails, wrong information shows, or a message is not sent. Typos, layout and wording ideas earn nothing, and several reports of one cause pay once. Each month these bonuses are at most CA$50, or the Partner's commission earned that month if that is more. A bug that could let someone see or change another account's information or move money wrongly pays CA$100 instead, outside that limit; the Partner reports it privately and never tests it on someone else's account. Vacantless decides what counts. Paid with the monthly payout.",
+      "- Free Growth. While this agreement is in force, the Partner's own Vacantless account is on the Growth plan free, with no card. It returns to the free plan when the agreement ends.",
       "- No commission on: landlords on the free plan (until they pay), the CA$49 a month ad posting add-on, taxes, or any amount refunded or charged back.",
       "- Prices change. Commission follows what the landlord actually pays, not the prices in this list.",
     ],

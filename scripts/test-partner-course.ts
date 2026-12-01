@@ -17,6 +17,12 @@ import {
   lessonStates,
   allLessonsDone,
   shouldTurnOnPartner,
+  partnerPlanUpgrade,
+  PARTNER_FREE_PLAN,
+  BUG_BONUS_CENTS,
+  SECURITY_BUG_BONUS_CENTS,
+  BUG_BONUS_BASE_CAP_CENTS,
+  bugBonusCapCents,
   testGate,
   sha256,
   type Attempt,
@@ -144,6 +150,20 @@ ok("page never sends answers to the browser", page.includes("options: q.options"
 const client = readFileSync("app/dashboard/partner-course/course-client.tsx", "utf8");
 ok("video blocks forward seeking and speed-up", client.includes('addEventListener("seeking"') && client.includes("playbackRate = 1"));
 ok("client never imports the question bank", !/from\s+"[^"]*partner-course/.test(client));
+
+// S855: Growth free while a partner, and the bug bonus.
+ok("partner free plan is growth", PARTNER_FREE_PLAN === "growth");
+ok("free account moves to growth", partnerPlanUpgrade("free") === "growth" && partnerPlanUpgrade(null) === "growth");
+ok("paying, pilot and growth accounts are left", ["starter", "growth", "portfolio", "pilot"].every((p) => partnerPlanUpgrade(p) === null));
+ok("bug bonus amounts", BUG_BONUS_CENTS === 2500 && SECURITY_BUG_BONUS_CENTS === 10000 && BUG_BONUS_BASE_CAP_CENTS === 5000);
+ok("bug cap is CA$50 with no sales", bugBonusCapCents(0) === 5000 && bugBonusCapCents(-10) === 5000 && bugBonusCapCents(NaN) === 5000);
+ok("bug cap rises with that month's commission", bugBonusCapCents(3000) === 5000 && bugBonusCapCents(15800) === 15800);
+ok("agreement has the bug bonus, its cap and free Growth", agreementText().includes("Bug bonus. CA$25") && agreementText().includes("at most CA$50, or the Partner's commission") && agreementText().includes("Free Growth."));
+ok("lesson 1 tells the bug bonus and free Growth", LESSONS[0].reading.some((l) => l.includes("Bug bonus: CA$25")) && LESSONS[0].reading.some((l) => l.includes("Growth free, with no card")));
+const server = readFileSync("lib/partner-course-server.ts", "utf8");
+ok("turning a partner on moves only a free account to growth", server.includes("partnerPlanUpgrade(") && server.includes('.eq("plan", "free")'));
+const partnersPage = readFileSync("app/partners/page.tsx", "utf8");
+ok("partners page tells free Growth and the bug bonus", partnersPage.includes("Growth free with no card") && partnersPage.includes("CA$25 for"));
 
 console.log(`test-partner-course: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

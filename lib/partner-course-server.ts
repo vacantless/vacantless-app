@@ -9,6 +9,8 @@ import {
   type LessonProgress,
   allLessonsDone,
   shouldTurnOnPartner,
+  partnerPlanUpgrade,
+  PARTNER_FREE_PLAN,
 } from "@/lib/partner-course";
 import { AGREEMENT_SECTIONS, AGREEMENT_TITLE, PARTNER_AGREEMENT_VERSION } from "@/lib/partner-agreement";
 import { sendNotificationEmail } from "@/lib/email";
@@ -94,13 +96,25 @@ export async function turnOnPartnerIfReady(
     console.error("[partner-course] turn on failed", error.message);
     return false;
   }
+  // S855: Growth free while a partner, no card. Only a free account moves up
+  // (partnerPlanUpgrade); the eq("plan", "free") guard keeps a paying account
+  // that changed in between untouched.
+  const { data: planRow } = await admin.from("organizations").select("plan").eq("id", input.orgId).maybeSingle();
+  if (partnerPlanUpgrade((planRow as { plan: string | null } | null)?.plan) === PARTNER_FREE_PLAN) {
+    const { error: planErr } = await admin
+      .from("organizations")
+      .update({ plan: PARTNER_FREE_PLAN })
+      .eq("id", input.orgId)
+      .eq("plan", "free");
+    if (planErr) console.error("[partner-course] partner plan failed", planErr.message);
+  }
   const name = input.signedName ?? state.agreement?.signed_name ?? "A partner";
   const best = state.attempts.reduce((m, x) => Math.max(m, x.score ?? 0), 0);
   await Promise.allSettled([
     sendNotificationEmail({
       to_email: PARTNER_NOTICE_EMAIL,
       subject: `New sales partner: ${name}`,
-      body: `${name} (${input.userEmail ?? "no email"}) passed the partner course with ${best}% and signed the Sales Partner Agreement, version ${PARTNER_AGREEMENT_VERSION}.\n\nTheir account "${input.orgName ?? ""}" is now a sales partner: their referral links earn commission, not the referral credit. Add them to the payout log.`,
+      body: `${name} (${input.userEmail ?? "no email"}) passed the partner course with ${best}% and signed the Sales Partner Agreement, version ${PARTNER_AGREEMENT_VERSION}.\n\nTheir account "${input.orgName ?? ""}" is now a sales partner: their referral links earn commission, not the referral credit, and their own account is on Growth free (no card). Add them to the payout log.`,
       org_name: "Vacantless",
       brand_color: null,
       logo_url: null,
@@ -110,7 +124,7 @@ export async function turnOnPartnerIfReady(
       ? sendNotificationEmail({
           to_email: input.userEmail,
           subject: "You are a Vacantless sales partner",
-          body: `You passed the course and signed the agreement. Your sign-up links on the Referrals page now earn commission.\n\nYour signed copy of the ${AGREEMENT_TITLE} (version ${PARTNER_AGREEMENT_VERSION}), signed by ${name}:\n\n${AGREEMENT_SECTIONS.map((s) => `${s.heading}\n${s.paragraphs.join("\n")}`).join("\n\n")}\n\nQuestions: partners@vacantless.com`,
+          body: `You passed the course and signed the agreement. Your sign-up links on the Referrals page now earn commission, and your own account is on Growth free while you are a partner, with no card.\n\nYour signed copy of the ${AGREEMENT_TITLE} (version ${PARTNER_AGREEMENT_VERSION}), signed by ${name}:\n\n${AGREEMENT_SECTIONS.map((s) => `${s.heading}\n${s.paragraphs.join("\n")}`).join("\n\n")}\n\nQuestions: partners@vacantless.com`,
           action_label: "Open your Referrals page",
           action_url: "https://app.vacantless.com/dashboard/referrals",
           org_name: "Vacantless",

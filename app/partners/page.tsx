@@ -63,7 +63,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Sign and start",
-    body: "Sign the partner agreement on the same page. Your links start earning, and your first paying landlord also earns you a CA$50 bonus.",
+    body: "Sign the partner agreement on the same page. Your links start earning, your own account moves to Growth free with no card, and your first paying landlord also earns you a CA$50 bonus.",
   },
 ];
 
@@ -182,6 +182,11 @@ export default function PartnersPage() {
               Bring in 2 Growth landlords a month for a year and those 24 landlords are worth up to{" "}
               {money(Math.round(GROWTH.total * 24))} to you over their first 14 months. No commission
               on landlords who stay on the free plan, on the ad posting add-on, or on taxes.
+            </p>
+            <p className="mt-3 max-w-[64ch] leading-relaxed text-[#384a42]">
+              Also: CA$100 extra in any month you bring in 10 or more paying landlords, and CA$25 for
+              each bug you report first that breaks something (CA$100 for a security one). Bug bonuses
+              are capped at CA$50 a month, or your commission that month if that is more.
             </p>
           </div>
         </section>

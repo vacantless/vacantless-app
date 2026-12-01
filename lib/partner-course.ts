@@ -16,6 +16,12 @@
 // - Pass + signed agreement turns on organizations.sales_partner (0336).
 // - First-landlord bonus: CA$50 once, when the first credited landlord's signing
 //   bonus is paid (Noam, 2026-11-30). Passing alone earns nothing.
+// - S855 (Noam, 2026-12-01): a partner's own account gets Growth free, no card,
+//   while they are a partner (turned on with sales_partner), and a bug bonus:
+//   CA$25 per confirmed bug reported first that breaks something, capped each
+//   month at CA$50 or that month's commission if more (bugBonusCapCents);
+//   CA$100 for one that could expose another account or move money wrongly,
+//   outside the cap.
 
 import { createHash } from "node:crypto";
 import { HOW_TO_VIDEOS } from "@/lib/how-to-videos";
@@ -28,6 +34,29 @@ export const TEST_RETRY_WAIT_MS = 24 * 60 * 60 * 1000;
 /** A test must be sent within this long of starting it. */
 export const TEST_TIME_LIMIT_MS = 45 * 60 * 1000;
 export const FIRST_LANDLORD_BONUS_CENTS = 5000;
+export const BUG_BONUS_CENTS = 2500;
+export const SECURITY_BUG_BONUS_CENTS = 10000;
+/** The monthly bug bonus floor; the cap rises to match that month's commission. */
+export const BUG_BONUS_BASE_CAP_CENTS = 5000;
+
+/**
+ * Most a partner's ordinary bug bonuses can add up to in a month: CA$50, or
+ * their commission earned that month if that is more, so finding bugs never
+ * pays more than selling once they sell. Security bonuses sit outside it.
+ */
+export function bugBonusCapCents(commissionCentsThisMonth: number): number {
+  return Math.max(BUG_BONUS_BASE_CAP_CENTS, Math.max(0, Math.round(commissionCentsThisMonth || 0)));
+}
+/** The plan a partner's own account gets free while they are a partner. */
+export const PARTNER_FREE_PLAN = "growth";
+
+/**
+ * The plan to give a new partner's own account, or null to leave it. Only a
+ * free account moves up: a paying, pilot or already-Growth account is left as is.
+ */
+export function partnerPlanUpgrade(plan: string | null | undefined): string | null {
+  return plan == null || plan === "free" ? PARTNER_FREE_PLAN : null;
+}
 
 export type HandsOnCheck = "has_rental" | "viewing_times" | "test_viewing" | "referral_link";
 
@@ -73,6 +102,8 @@ export const LESSONS: Lesson[] = [
       "- Then 20% of each payment for the next 12 months.",
       "- CA$50 once, when your first landlord's signing bonus is paid.",
       "- CA$100 extra in any month you bring in 10 or more new paying landlords.",
+      "- Bug bonus: CA$25 for each bug you report first to partners@vacantless.com with the steps to repeat it, when it breaks something (a step fails, wrong information shows, a message does not send). Typos and looks earn nothing, and one cause pays once. Each month it is capped at CA$50, or at your commission that month if that is more. A bug that could let someone see another account or move money wrongly pays CA$100, outside the cap (report it privately, never try it on someone else's account).",
+      "While you are a partner, your own account is on Growth free, with no card.",
       "No commission on the free plan (until they pay), on the CA$49 posting add-on, on taxes, or on refunds. If a landlord cancels or is refunded within 60 days of their first payment, no signing bonus is owed. You are paid monthly by Interac e-transfer by the 15th, once CA$50 or more is owed.",
     ],
   },
