@@ -192,7 +192,7 @@ ok("books only on plans that have them", server.includes("canUseBooks("));
 ok("archived rentals left out", server.includes("!p.archived_at"));
 ok("every read scoped to the account", (server.match(/\.eq\("organization_id", orgId\)/g) ?? []).length === 8);
 const row = CATALOG_MESSAGES.find((m) => m.id === "you-rental-report");
-ok("catalog names the summary", !!row && (row.includes ?? "").includes("vacancy rate") && row.when.includes("One summary for the account"));
+ok("catalog names the summary", !!row && (row.includes ?? "").includes("vacancy rate") && row.when.includes("One summary for the whole account")); // S855c wording
 const page = readFileSync("app/dashboard/reports/summary/page.tsx", "utf8");
 ok("summary page uses the same builder", page.includes("loadAccountReport(") && page.includes("report.html"));
 ok("Reports links to the summary", readFileSync("app/dashboard/reports/page.tsx", "utf8").includes('href="/dashboard/reports/summary"'));

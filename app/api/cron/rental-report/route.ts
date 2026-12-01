@@ -31,7 +31,7 @@ type Row = ReportProperty & {
   status: string | null;
   rental_report_sent_month: string | null;
   created_at: string | null;
-  organization: { name: string | null; logo_url: string | null; closed_at: string | null; rental_report_enabled: boolean | null; viewings_by_request: boolean | null; created_at: string | null } | null;
+  organization: { name: string | null; logo_url: string | null; closed_at: string | null; rental_report_enabled: boolean | null; rental_report_per_rental_enabled: boolean | null; viewings_by_request: boolean | null; created_at: string | null } | null;
 };
 
 export async function GET(req: NextRequest) {
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await admin
     .from("properties")
     .select(
-      "id, organization_id, address, rent_cents, available_since, report_next_steps, status, rental_report_sent_month, created_at, organization:organizations!properties_organization_id_fkey(name, logo_url, closed_at, rental_report_enabled, viewings_by_request, created_at)",
+      "id, organization_id, address, rent_cents, available_since, report_next_steps, status, rental_report_sent_month, created_at, organization:organizations!properties_organization_id_fkey(name, logo_url, closed_at, rental_report_enabled, rental_report_per_rental_enabled, viewings_by_request, created_at)",
     )
     .eq("status", "available");
   if (error) return NextResponse.json({ ok: false, reason: `read:${error.code ?? "failed"}` }, { status: 500 });
@@ -64,7 +64,9 @@ export async function GET(req: NextRequest) {
       break;
     }
     const org = p.organization;
-    if (!org || org.closed_at || org.rental_report_enabled === false) continue;
+    // S855c: the report for each rental has its own switch, off by default
+    // (0343); the account summary (cron/account-report) keeps rental_report_enabled.
+    if (!org || org.closed_at || org.rental_report_per_rental_enabled !== true) continue;
     if (p.rental_report_sent_month === range.key) continue;
     // S849b: a rental or account that started after the month ended gets no report for it.
     if (createdAfterReportMonth(p.created_at, range.monthStart) || createdAfterReportMonth(org.created_at, range.monthStart)) continue;

@@ -89,7 +89,8 @@ ok("also send to", (EXTRA_RECIPIENT_MESSAGE_IDS as readonly string[]).includes("
 const mig = readFileSync("supabase/migrations/0321_rental_report.sql", "utf8");
 ok("migration adds the columns", ["marketing_costs", "property_id", "rental_report_enabled", "report_next_steps", "rental_report_sent_month", "you-rental-report"].every((w) => mig.includes(w)));
 const cron = readFileSync("app/api/cron/rental-report/route.ts", "utf8");
-ok("cron obeys the switch", cron.includes("org.rental_report_enabled === false"));
+// S855c: the report for each rental has its own switch (0343), off by default.
+ok("cron obeys the switch", cron.includes("org.rental_report_per_rental_enabled !== true"));
 ok("cron claims the month", cron.includes("rental_report_sent_month.neq."));
 ok("cron sends to also-send-to", cron.includes('"you-rental-report"'));
 ok("cron is in the sweep", readFileSync("lib/cron-sweeps.ts", "utf8").includes('"/api/cron/rental-report"'));

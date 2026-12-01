@@ -3601,6 +3601,17 @@ export type RentalReportEmailPayload = {
   logo_url: string | null;
 };
 
+/**
+ * S855c: reports go out as "Vacantless", never as the account's name: the
+ * account owner is the one receiving it, and accounts are often named after a
+ * client (Noam, 2026-12-01). The account name leads the subject instead.
+ */
+export function rentalReportSubject(orgName: string | null | undefined, subject: string): string {
+  const name = (orgName ?? "").trim();
+  if (!name || name === "Vacantless" || subject.startsWith(`${name}:`)) return subject;
+  return `${name}: ${subject}`;
+}
+
 export async function sendRentalReportEmail(p: RentalReportEmailPayload): Promise<SendResult> {
   const apiKey = process.env.BREVO_API_KEY;
   if (!apiKey) return { sent: false, reason: "no_api_key" };
@@ -3609,10 +3620,10 @@ export async function sendRentalReportEmail(p: RentalReportEmailPayload): Promis
   const logo = p.logo_url ? `<img src="${escapeHtml(p.logo_url)}" alt="${org}" style="max-height:48px;margin-bottom:16px;" />` : "";
   const htmlContent = `<!doctype html><html><body style="margin:0;padding:24px;background:#ffffff;">${logo}${scrubEmDashes(p.html)}<p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#888;margin-top:24px;">${sentByLine(org)}</p></body></html>`;
   const body = {
-    sender: { name: p.org_name || "Vacantless", email: DEFAULT_SENDER_EMAIL },
+    sender: { name: "Vacantless", email: DEFAULT_SENDER_EMAIL },
     to: [{ email: p.to_email }],
-    replyTo: replyToOf(null, p.org_name),
-    subject: scrubEmDashes(p.subject),
+    replyTo: replyToOf(null, null),
+    subject: scrubEmDashes(rentalReportSubject(p.org_name, p.subject)),
     htmlContent,
     tags: ["kind:rental_report"],
   };

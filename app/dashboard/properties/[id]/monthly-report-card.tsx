@@ -23,10 +23,11 @@ export async function MonthlyReportCard({ propertyId, result }: { propertyId: st
     <div id="monthly-report" className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
       <p className="text-sm font-semibold text-gray-900">Monthly report</p>
       <p className="mt-1 text-xs text-gray-600">
-        On the 1st of each month we email you a report on this rental. It shows renters, viewings, each site and what you
-        spent. You can forward it to the owner as it is.{" "}
-        <Link href="/dashboard/automations/every-message#rental_report_enabled" className="underline">
-          Who gets it
+        A report on this rental: renters, viewings, each site and what you spent. You can forward it to the owner as it
+        is. It goes out on the 1st if “Monthly report for each rental” is on. The account summary covers every
+        rental either way.{" "}
+        <Link href="/dashboard/automations/every-message#rental_report_per_rental_enabled" className="underline">
+          Turn it on or off
         </Link>
       </p>
       {r && (

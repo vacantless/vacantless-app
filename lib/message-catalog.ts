@@ -29,6 +29,7 @@ export const MESSAGE_ORG_SWITCHES = [
   "compliance_calendar_enabled",
   "viewing_times_opened_enabled",
   "rental_report_enabled",
+  "rental_report_per_rental_enabled",
 ] as const;
 export type MessageOrgSwitch = (typeof MESSAGE_ORG_SWITCHES)[number];
 
@@ -436,10 +437,21 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     group: "you",
     goesTo: "Account owners and admins, plus anyone under Also send to.",
     title: "Monthly report",
-    when: "The 1st of each month. One summary for the account. One report for each rental that is advertised. Send now on a rental sends it to you only.",
-    includes: "Summary: vacancy rate, units rented, each unit's inquiries and showings. Also income and expenses, and where to spend. Each rental: latest work, next steps, renters by site and cost.",
+    when: "The 1st of each month. One summary for the whole account.",
+    includes: "The vacancy rate, units rented, each unit's inquiries and showings. Also income and expenses, and where to spend.",
     channels: ["email"],
     control: { type: "switch", column: "rental_report_enabled" },
+    code: { send: ["sendRentalReportEmail"] },
+  },
+  {
+    id: "you-rental-report-each",
+    group: "you",
+    goesTo: "Account owners and admins, plus anyone under Also send to on the Monthly report.",
+    title: "Monthly report for each rental",
+    when: "The 1st of each month, one email for each rental that is advertised. Off unless you turn it on: useful when each rental has its own owner. Send now on a rental sends it to you only.",
+    includes: "Latest work, next steps, renters by site and cost, for that one rental.",
+    channels: ["email"],
+    control: { type: "switch", column: "rental_report_per_rental_enabled" },
     code: { send: ["sendRentalReportEmail"] },
   },
   {

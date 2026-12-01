@@ -131,6 +131,23 @@ export type AccountReport = {
   };
 };
 
+/** S855c: what the old intake rows are called in the site table. */
+export const OLD_SOURCES_LABEL = "Other (before Vacantless)";
+
+/**
+ * S855c: renters from the intake used before Vacantless (a Tally form, a
+ * Calendly booking, a bare "Email" source) fold into one row, so retired
+ * tools do not read as live sites (Noam, 2026-12-01). Pure.
+ */
+export function isOldSource(source: string | null | undefined): boolean {
+  const s = (source ?? "").trim().toLowerCase();
+  return s.startsWith("tally") || s.startsWith("calendly") || s === "email";
+}
+
+export function foldOldSources<T extends { source?: string | null }>(leads: readonly T[]): T[] {
+  return leads.map((l) => (isOldSource(l.source) ? { ...l, source: OLD_SOURCES_LABEL } : l));
+}
+
 function day(iso: string | null | undefined): string | null {
   const m = /^(\d{4}-\d{2}-\d{2})/.exec(iso ?? "");
   return m ? m[1] : null;
@@ -280,7 +297,8 @@ export function buildAccountReport(input: AccountReportInput & { adExpenses?: re
   }
 
   // Sites, this year: renters and viewings from the leads, money from the costs.
-  const leadsYtd = input.leads.filter((l) => inRange(day(l.created_at), yearStart, me));
+  // S855c: the old intake (Tally form, Calendly, bare email) is one row.
+  const leadsYtd = foldOldSources(input.leads.filter((l) => inRange(day(l.created_at), yearStart, me)));
   const sites = buildSiteCosts(buildChannelReport(leadsYtd), costsYtd).filter((r) => r.renters > 0 || r.spentCents > 0);
   const advice = buildCostAdvice(sites, { viewingsByRequest: input.viewingsByRequest, firstPaid: firstPaidBySite(input.costs), today }).map((a) => a.text);
   if (adsYtdCents === 0) {
