@@ -1461,7 +1461,10 @@ export const DEFAULT_REFRESH_DAYS = 14;
 //     renewed Oct 19, "Renew (2 days)" on Oct 26), so 7 sent people to a
 //     greyed-out button. S838 (KI1793): Facebook now opens Renew at day 5
 //     to 7 (Noam saw it open at day 7 on 2026-11-23), so the window is back
-//     to 7. The email and card only say "check Renew", never that it is open,
+//     to 7. S856 (Noam, 2026-12-01): Pillette 33 was reminded Nov 30 8 am but
+//     Renew opened Dec 1; Facebook likely counts 7 x 24 h from the renew time
+//     and we only keep the date, so the window is 8 (8 am on day 8 is always
+//     after a day-0 renewal). The email and card only say "check Renew", never that it is open,
 //     and helper 1.2.6 still moves the date to Facebook's own Renew day.
 //   - zumper: never on age. Free Zumper ads stay up; the listing-post live
 //     check marks them removed when the site drops them.
@@ -1473,7 +1476,7 @@ export const DEFAULT_REFRESH_DAYS = 14;
 // Anything else keeps DEFAULT_REFRESH_DAYS. null means "never stale by age".
 export const CHANNEL_REFRESH_DAYS: Readonly<Record<string, number | null>> = {
   kijiji: 28,
-  facebook: 7,
+  facebook: 8,
   zumper: null,
   rentals_ca: null,
 };

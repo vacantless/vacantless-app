@@ -30,10 +30,10 @@ ok("keeps one reading per ad, the latest", clean.length === 1 && clean[0].days =
 ok("not a list -> nothing", cleanRenewWaits("x", now).length === 0);
 
 const fb = refreshDaysForChannel("facebook");
-ok("S838: Facebook refreshes at 7 days", fb === 7);
+ok("S856: Facebook refreshes at 8 days", fb === 8);
 // Pillette Unit 3 on 2026-11-17: posted 11-08 in Vacantless, Facebook says Renew in 7 days.
 const moved = renewWaitPostedOn("2026-11-08", "2026-11-17", 7, fb);
-ok("Unit 3: posted date moves so it is due when Renew opens", moved === "2026-11-17", moved);
+ok("Unit 3: posted date moves so it is due when Renew opens", moved === "2026-11-16", moved);
 const status = computeChannelStatus({ linkIsLive: true, blockers: [], channel: "facebook", today: "2026-11-17", posts: [{ status: "live", url: "https://www.facebook.com/marketplace/item/1", posted_on: moved, inquiryCount: 0 }] } as never);
 ok("Unit 3 no longer reads as needing a refresh today", status.value === "posted", status);
 const due = computeChannelStatus({ linkIsLive: true, blockers: [], channel: "facebook", today: "2026-11-24", posts: [{ status: "live", url: "https://www.facebook.com/marketplace/item/1", posted_on: moved, inquiryCount: 0 }] } as never);

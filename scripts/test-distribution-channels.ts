@@ -531,7 +531,7 @@ ok("free set = the six free lanes", ["facebook", "kijiji", "rentals_ca", "zumper
 
 // --- S699: per-site refresh windows --------------------------------------------
 ok("S699: kijiji window 28", refreshDaysForChannel("kijiji") === 28);
-ok("S838: facebook window 7 (Renew opens at day 5 to 7, KI1793)", refreshDaysForChannel("facebook") === 7);
+ok("S856: facebook window 8 (Renew opens 7 x 24 h after the renew time; we keep only the date)", refreshDaysForChannel("facebook") === 8);
 ok("S699: zumper never on age", refreshDaysForChannel("zumper") === null);
 ok("S699: rentals_ca never on age", refreshDaysForChannel("rentals_ca") === null);
 ok("S699: others keep the default", refreshDaysForChannel("rentfaster") === DEFAULT_REFRESH_DAYS);
