@@ -10,6 +10,13 @@ import {
 } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grantReferralCredit } from "@/lib/referral-credit-server";
+import {
+  paymentIntentOfInvoice,
+  refundFromCharge,
+  subscriptionPaymentFromInvoice,
+  type RawPaidInvoice,
+} from "@/lib/subscription-payments";
+import { recordSubscriptionPayment, recordSubscriptionRefund } from "@/lib/subscription-payments-server";
 import { claimStripeEvent, releaseStripeEvent } from "@/lib/stripe-event-claim";
 import { notifyRentPaymentFailed } from "@/lib/rent-failed-notify";
 import { recordStripeNsf } from "@/lib/nsf-charge-server";
@@ -112,6 +119,41 @@ async function applyPostingAddon(
     })
     .eq("id", orgId);
   return next;
+}
+
+// S855b: save one paid Vacantless subscription invoice (0342) for the sales
+// partner payout. The event's invoice may lack the payment intent on newer API
+// versions, so read it once with payments expanded (best effort). A failed
+// save throws, so the event is released and Stripe retries.
+async function saveSubscriptionPayment(
+  stripe: Stripe,
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  invoice: Stripe.Invoice,
+  sub: Stripe.Subscription,
+  orgId: string,
+) {
+  let raw = invoice as unknown as RawPaidInvoice;
+  if (!paymentIntentOfInvoice(raw) && typeof raw.id === "string") {
+    try {
+      const full = await stripe.invoices.retrieve(raw.id, { expand: ["payments"] } as unknown as Stripe.InvoiceRetrieveParams);
+      raw = full as unknown as RawPaidInvoice;
+    } catch (err) {
+      console.error("[stripe-webhook] invoice payments read failed", err instanceof Error ? err.message : err);
+    }
+  }
+  const { data: orgRow } = await admin.from("organizations").select("plan").eq("id", orgId).maybeSingle();
+  const interval =
+    (sub.items?.data ?? []).map((it) => it.price?.recurring?.interval ?? null).find((v): v is Stripe.Price.Recurring.Interval => !!v) ?? null;
+  const row = subscriptionPaymentFromInvoice({
+    invoice: raw,
+    orgId,
+    plan: (orgRow as { plan?: string | null } | null)?.plan ?? null,
+    interval,
+    addonPriceIds: postingAddonPriceIds(),
+  });
+  if (!row) return;
+  const saved = await recordSubscriptionPayment(admin, row);
+  if (!saved.ok) throw new Error(`save_failed:subscription_payment:${saved.error}`);
 }
 
 // Apply a subscription's state to its org. `ended` is the cancellation path
@@ -676,6 +718,10 @@ export async function POST(req: NextRequest) {
         if (subId) {
           const sub = await stripe.subscriptions.retrieve(subId);
           const applied = await applySubscription(admin, sub, false);
+          // S855b: keep the payment for the partner payout (0342).
+          if (applied.matched && applied.orgId) {
+            await saveSubscriptionPayment(stripe, admin, invoice, sub, applied.orgId);
+          }
           // S746b: a referred landlord's first real payment earns both sides a
           // $99 credit. Idempotent on org_invites.referral_credit_at; never throws.
           if (applied.matched && applied.orgId) {
@@ -690,6 +736,12 @@ export async function POST(req: NextRequest) {
       }
       case "charge.refunded": {
         await applyDepositRefund(admin, event.data.object as Stripe.Charge);
+        // S855b: a refunded subscription payment (no saved payment: nothing to do).
+        const refund = refundFromCharge(event.data.object as unknown as Parameters<typeof refundFromCharge>[0]);
+        if (refund) {
+          const r = await recordSubscriptionRefund(admin, refund);
+          if (r.error) throw new Error(`save_failed:subscription_refund:${r.error}`);
+        }
         break;
       }
       default:

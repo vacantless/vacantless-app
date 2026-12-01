@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createContext, Script } from "node:vm";
 import ts from "typescript";
 import * as billing from "../lib/billing";
+import * as subscriptionPayments from "../lib/subscription-payments";
 import {
   isRentReconcileEvent,
   rentStatusFromEvent,
@@ -13,6 +14,10 @@ import {
 
 let passed = 0;
 let failed = 0;
+// S855b: what the route asked the payment writer to save.
+const savedPayments: Array<Record<string, unknown>> = [];
+const savedRefunds: Array<Record<string, unknown>> = [];
+let paymentSaveError: string | null = null;
 
 function ok(name: string, cond: boolean) {
   if (cond) {
@@ -244,6 +249,23 @@ function loadRoute(event: FakeEvent, admin: unknown, subscriptions: Record<strin
         // Its own suite (test-referral-credit) covers it; here it is a no-op.
         return {
           grantReferralCredit: async () => ({ granted: false, reason: "no_referral" }),
+        };
+      }
+      if (id === "@/lib/subscription-payments") {
+        return subscriptionPayments;
+      }
+      if (id === "@/lib/subscription-payments-server") {
+        // S855b: the writer itself is two plain queries; here we keep what was asked.
+        return {
+          recordSubscriptionPayment: async (_a: unknown, row: Record<string, unknown>) => {
+            if (paymentSaveError) return { ok: false, error: paymentSaveError };
+            savedPayments.push(row);
+            return { ok: true };
+          },
+          recordSubscriptionRefund: async (_a: unknown, refund: Record<string, unknown>) => {
+            savedRefunds.push(refund);
+            return { matched: true };
+          },
         };
       }
       if (id === "@/lib/stripe-event-claim") {
@@ -619,7 +641,55 @@ function runS797() {
   ok("S797b: mandate reconcile reads the session on the connected account", src.includes("stripeAccount: event.account"));
 }
 
-run().then(runS797).then(runS712).then(runS713).then(() => {
+async function runS855b() {
+  savedPayments.length = 0;
+  savedRefunds.length = 0;
+  paymentSaveError = null;
+  {
+    const { admin } = createFakeAdmin([{ id: "org_pay", plan: "free", subscription_status: "incomplete", stripe_subscription_id: "sub_pay" }]);
+    const { response } = await postEvent(
+      {
+        type: "invoice.paid",
+        data: {
+          object: {
+            id: "in_pay",
+            subscription: "sub_pay",
+            amount_paid: 7900,
+            currency: "cad",
+            payment_intent: "pi_pay",
+            status_transitions: { paid_at: 1796000000 },
+          },
+        },
+      },
+      admin,
+      { sub_pay: activeSubscription("sub_pay", "org_pay", "price_growth") },
+    );
+    const row = savedPayments[0];
+    ok("S855b: invoice.paid saves the payment for the paying org", response.status === 200 && savedPayments.length === 1 && row?.organization_id === "org_pay" && row?.stripe_invoice_id === "in_pay");
+    ok("S855b: the saved payment has the amount, intent and the plan after the update", row?.amount_paid_cents === 7900 && row?.stripe_payment_intent_id === "pi_pay" && row?.plan === "growth");
+  }
+  {
+    paymentSaveError = "boom";
+    const { admin } = createFakeAdmin([{ id: "org_fail", plan: "free", stripe_subscription_id: "sub_fail" }]);
+    const { response } = await postEvent(
+      { type: "invoice.paid", data: { object: { id: "in_fail", subscription: "sub_fail", amount_paid: 7900, payment_intent: "pi_f" } } },
+      admin,
+      { sub_fail: activeSubscription("sub_fail", "org_fail", "price_growth") },
+    );
+    ok("S855b: a failed payment save answers 500 so Stripe retries", response.status === 500);
+    paymentSaveError = null;
+  }
+  {
+    const { admin } = createFakeAdmin([]);
+    const { response } = await postEvent(
+      { type: "charge.refunded", data: { object: { id: "ch_1", payment_intent: "pi_pay", amount: 7900, amount_refunded: 7900, refunded: true } } },
+      admin,
+    );
+    ok("S855b: charge.refunded records the refund against the payment intent", response.status === 200 && savedRefunds.length === 1 && savedRefunds[0]?.paymentIntentId === "pi_pay" && savedRefunds[0]?.refundedCents === 7900);
+  }
+}
+
+run().then(runS855b).then(runS797).then(runS712).then(runS713).then(() => {
   console.log(`\nstripe-webhook: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 });
