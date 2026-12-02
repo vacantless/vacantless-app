@@ -108,17 +108,55 @@ export function vhtSuggestion(tenancies: readonly VhtTenancy[], year: number): V
   };
 }
 
-export type VhtProperty = { id?: string | null; address?: string | null; vht_declared_year?: number | null };
+export type VhtProperty = {
+  id?: string | null;
+  address?: string | null;
+  vht_declared_year?: number | null;
+  /** S856c: the owner files this one; never in the reminders. */
+  vht_owner_declares?: boolean | null;
+  archived?: boolean | null;
+};
 
-/** Rentals still to declare for `year` (the caller passes Toronto rentals only). */
-export function undeclaredFor<T extends VhtProperty>(properties: readonly T[], year: number): T[] {
-  return (properties ?? []).filter((p) => (p.vht_declared_year ?? 0) < year);
+/**
+ * S856c: the City takes one declaration per property, not per unit. Units of a
+ * building share the street address before the first comma
+ * ("506 Manning Avenue, Unit 1 (Main), Toronto" -> "506 manning avenue").
+ */
+export function vhtBuildingKey(address: string | null | undefined): string {
+  const head = String(address ?? "").split(",")[0] ?? "";
+  return head.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** "- 50 Glenrose Ave\n- 18 Shorncliffe Ave" for the reminder email. */
-export function vhtPropertyList(properties: readonly VhtProperty[]): string {
+/** The street part of the address, as written, for the email. */
+function buildingLabel(address: string | null | undefined): string {
+  return (String(address ?? "").split(",")[0] ?? "").trim() || "A rental";
+}
+
+/**
+ * Buildings still to declare for `year` (the caller passes Toronto rentals
+ * only). Archived rentals and ones the owner declares are left out. A building
+ * counts as declared when any of its units is marked for the year. One entry
+ * per building: the first unit, with how many units share it.
+ */
+export function undeclaredFor<T extends VhtProperty>(properties: readonly T[], year: number): (T & { units: number })[] {
+  const live = (properties ?? []).filter((p) => !p.archived && !p.vht_owner_declares);
+  const groups = new Map<string, T[]>();
+  for (const p of live) {
+    const k = vhtBuildingKey(p.address) || String(p.id ?? "");
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  const out: (T & { units: number })[] = [];
+  for (const units of groups.values()) {
+    if (units.some((u) => (u.vht_declared_year ?? 0) >= year)) continue;
+    out.push({ ...units[0], units: units.length });
+  }
+  return out;
+}
+
+/** "- 506 Manning Avenue: 3 units\n- 18 Shorncliffe Ave" for the reminder email. */
+export function vhtPropertyList(properties: readonly (VhtProperty & { units?: number })[]): string {
   return (properties ?? [])
-    .map((p) => `- ${(p.address ?? "").trim() || "A rental"}`)
+    .map((p) => `- ${buildingLabel(p.address)}${(p.units ?? 1) > 1 ? `: ${p.units} units` : ""}`)
     .join("\n");
 }
 

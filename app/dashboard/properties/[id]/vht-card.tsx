@@ -6,12 +6,14 @@ import { torontoDateHour } from "@/lib/health-digest";
 import { propertyIsToronto } from "@/lib/compliance-calendar";
 import { longDate } from "@/lib/keep-fresh";
 import { VHT_PAGE_URL, vhtPeriod, vhtSuggestion, type VhtTenancy } from "@/lib/vacant-home-tax";
-import { markVhtDeclared, saveVhtNumbers, undoVhtDeclared } from "./vht-actions";
+import { markVhtDeclared, saveVhtNumbers, setVhtOwnerDeclares, undoVhtDeclared } from "./vht-actions";
 
 const RESULT: Record<string, { tone: "good" | "bad"; text: string }> = {
   numbers_saved: { tone: "good", text: "Numbers saved." },
   declared: { tone: "good", text: "Marked as declared. No more reminders for this rental this year." },
   undone: { tone: "good", text: "Marked as not declared." },
+  owner_on: { tone: "good", text: "Saved. The owner declares this one, so it is left out of your reminders." },
+  owner_off: { tone: "good", text: "Saved. This rental is back in your reminders." },
   error: { tone: "bad", text: "That did not save. Try again." },
   forbidden: { tone: "bad", text: "Only someone who can edit rentals can do this." },
 };
@@ -21,6 +23,7 @@ type Row = {
   vht_customer_number?: string | null;
   vht_declared_year?: number | null;
   vht_declared_on?: string | null;
+  vht_owner_declares?: boolean | null;
 };
 
 export async function VacantHomeTaxCard({
@@ -40,16 +43,37 @@ export async function VacantHomeTaxCard({
   const [{ data }, { data: tenancies }] = await Promise.all([
     supabase
       .from("properties")
-      .select("vht_roll_number, vht_customer_number, vht_declared_year, vht_declared_on")
+      .select("vht_roll_number, vht_customer_number, vht_declared_year, vht_declared_on, vht_owner_declares")
       .eq("id", propertyId)
       .maybeSingle(),
     supabase.from("tenancies").select("start_date, end_date").eq("property_id", propertyId),
   ]);
   const row = (data ?? {}) as Row;
+  const r = result ? RESULT[result] : undefined;
+  // S856c: a client's rental whose owner files it: one line and a way back.
+  if (row.vht_owner_declares) {
+    return (
+      <div id="vacant-home-tax" className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
+        <p className="text-sm font-semibold text-gray-900">Toronto Vacant Home Tax</p>
+        <p className="mt-1 text-xs text-gray-600">The owner declares this rental, so it is left out of your reminders.</p>
+        {r && (
+          <p className={`mt-3 rounded-lg px-3 py-2 text-xs ${r.tone === "good" ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-800"}`}>
+            {r.text}
+          </p>
+        )}
+        <form action={setVhtOwnerDeclares} className="mt-2">
+          <input type="hidden" name="property_id" value={propertyId} />
+          <input type="hidden" name="on" value="0" />
+          <button type="submit" className="text-xs text-gray-600 underline">
+            I declare this one
+          </button>
+        </form>
+      </div>
+    );
+  }
   const declared = (row.vht_declared_year ?? 0) >= period.year;
   const lastYearDone = (row.vht_declared_year ?? 0) >= period.year - 1;
   const suggestion = vhtSuggestion((tenancies ?? []) as VhtTenancy[], period.year);
-  const r = result ? RESULT[result] : undefined;
 
   let status: string;
   if (declared) {
@@ -63,6 +87,7 @@ export async function VacantHomeTaxCard({
   return (
     <div id="vacant-home-tax" className="mb-4 rounded-xl border border-gray-200 bg-white p-4">
       <p className="text-sm font-semibold text-gray-900">Toronto Vacant Home Tax</p>
+      <p className="mt-1 text-xs text-gray-500">One declaration covers the whole property. Marking it here marks every unit at this address.</p>
       <p className={`mt-1 text-xs ${declared ? "text-green-800" : period.open ? "text-amber-800" : "text-gray-600"}`}>{status}</p>
       {period.open && !declared && (
         <p className="mt-2 text-xs text-gray-700">
@@ -126,6 +151,13 @@ export async function VacantHomeTaxCard({
             </button>
           </form>
         )}
+        <form action={setVhtOwnerDeclares}>
+          <input type="hidden" name="property_id" value={propertyId} />
+          <input type="hidden" name="on" value="1" />
+          <button type="submit" className="text-xs text-gray-600 underline">
+            The owner declares this one
+          </button>
+        </form>
         {declared && (
           <form action={undoVhtDeclared}>
             <input type="hidden" name="property_id" value={propertyId} />

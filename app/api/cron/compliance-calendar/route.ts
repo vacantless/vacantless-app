@@ -125,6 +125,8 @@ function toComplianceProperties(rows: readonly any[]): ComplianceCalendarPropert
     city: typeof r.city === "string" ? r.city : null,
     structure_type: typeof r.structure_type === "string" ? r.structure_type : null,
     vht_declared_year: typeof r.vht_declared_year === "number" ? r.vht_declared_year : null,
+    vht_owner_declares: r.vht_owner_declares === true,
+    archived: r.archived_at != null,
   }));
 }
 
@@ -145,7 +147,7 @@ async function loadComplianceProperties(
   // S856b: with vht_declared_year (0344) when the column is there.
   const withVht = await admin
     .from("properties")
-    .select("id, address, structure_type, vht_declared_year")
+    .select("id, address, structure_type, vht_declared_year, vht_owner_declares, archived_at")
     .eq("organization_id", orgId);
   if (!withVht.error) {
     return { properties: toComplianceProperties(withVht.data ?? []), usedFallback: false };

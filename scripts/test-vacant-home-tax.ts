@@ -8,6 +8,7 @@ import {
   vhtPropertyList,
   vhtSuggestion,
   vhtYearForReminder,
+  vhtBuildingKey,
 } from "@/lib/vacant-home-tax";
 import { dueComplianceItems, LANDLORD_CALENDAR_ITEMS, isVacantHomeTaxEventKey } from "@/lib/compliance-calendar";
 import { getNotificationEvent } from "@/lib/notifications";
@@ -45,7 +46,29 @@ const props = [
   { id: "c", address: "506 Manning Ave, Toronto, ON", vht_declared_year: null },
 ];
 ok("declared rentals skipped", undeclaredFor(props, 2026).map((x) => x.id).join() === "b,c");
-ok("list for the email", vhtPropertyList(undeclaredFor(props, 2026)) === "- 18 Shorncliffe Ave, Toronto, ON\n- 506 Manning Ave, Toronto, ON");
+ok("list for the email", vhtPropertyList(undeclaredFor(props, 2026)) === "- 18 Shorncliffe Ave\n- 506 Manning Ave");
+
+// S856c: one declaration per building; archived and owner-declared rentals left out.
+const manning = [
+  { id: "m1", address: "506 Manning Avenue, Unit 1 (Main), Toronto, ON M6G 2V7", vht_declared_year: null },
+  { id: "m2", address: "506 Manning Avenue, Unit 2 (Upper), Toronto, ON M6G 2V7", vht_declared_year: null },
+  { id: "m3", address: "506 Manning Avenue, Unit 3 (Lower), Toronto, ON M6G 2V7", vht_declared_year: null },
+  { id: "t1", address: "TEST Stripe Unit, Toronto ON", vht_declared_year: null, archived: true },
+  { id: "g", address: "50 Glenrose Ave, Unit B, Toronto, ON", vht_declared_year: null, vht_owner_declares: true },
+  { id: "s", address: "251 Manitoba St, Suite 124, Toronto, ON M8Y 0C7", vht_declared_year: null },
+];
+const pend = undeclaredFor(manning, 2026);
+ok("three Manning units are one building", pend.filter((x) => x.id.startsWith("m")).length === 1 && pend[0].units === 3, pend);
+ok("archived left out", !pend.some((x) => x.id === "t1"));
+ok("owner-declared left out", !pend.some((x) => x.id === "g"));
+ok("email shows the building once with its units", vhtPropertyList(pend) === "- 506 Manning Avenue: 3 units\n- 251 Manitoba St");
+ok("one unit marked covers the building", undeclaredFor([{ ...manning[0], vht_declared_year: 2026 }, manning[1], manning[2]], 2026).length === 0);
+ok("building key", vhtBuildingKey("506 Manning Avenue, Unit 2 (Upper), Toronto") === "506 manning avenue" && vhtBuildingKey("50 Glenrose Ave, Unit B") !== vhtBuildingKey("52 Glenrose Ave, Unit A"));
+const actions = readFileSync("app/dashboard/properties/[id]/vht-actions.ts", "utf8");
+ok("I declared marks every unit at the address", /markVhtDeclared[\s\S]*updateBuilding\(/.test(actions) && actions.includes('.in("id", ids)'));
+ok("owner switch exists", actions.includes("export async function setVhtOwnerDeclares"));
+const mig2 = readFileSync("supabase/migrations/0345_vht_owner_declares.sql", "utf8");
+ok("0345 is additive", !/drop |delete |truncate /i.test(mig2) && mig2.includes("vht_owner_declares boolean"));
 ok("numbers keep digits only", cleanVhtNumber("1904 06-2-340") === "1904062340");
 ok("blank number -> null", cleanVhtNumber("  ") === null);
 

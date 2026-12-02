@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { torontoDateHour } from "@/lib/health-digest";
-import { cleanVhtNumber, vhtPeriod } from "@/lib/vacant-home-tax";
+import { cleanVhtNumber, vhtBuildingKey, vhtPeriod } from "@/lib/vacant-home-tax";
 
 function back(id: string, r: string): string {
   return `/dashboard/properties/${id}?vht=${r}#vacant-home-tax`;
@@ -40,6 +40,35 @@ export async function saveVhtNumbers(formData: FormData) {
   );
 }
 
+/** S856c: the ids of every unit in this rental's building (same street address), this one included. */
+async function buildingIds(id: string, orgId: string): Promise<string[]> {
+  const supabase = createClient();
+  const { data } = await supabase.from("properties").select("id, address").eq("organization_id", orgId);
+  const rows = (data ?? []) as { id: string; address: string | null }[];
+  const me = rows.find((r) => r.id === id);
+  if (!me) return [id];
+  const key = vhtBuildingKey(me.address);
+  if (!key) return [id];
+  return rows.filter((r) => vhtBuildingKey(r.address) === key).map((r) => r.id);
+}
+
+async function updateBuilding(id: string, values: Record<string, unknown>, ok: string) {
+  await requireCapability("manage_properties", back(id, "forbidden"));
+  const org = await getCurrentOrg();
+  if (!org || !id) redirect("/dashboard");
+  const ids = await buildingIds(id, org.id);
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("properties")
+    .update(values)
+    .in("id", ids)
+    .eq("organization_id", org.id);
+  revalidatePath(`/dashboard/properties/${id}`);
+  redirect(back(id, error ? "error" : ok));
+}
+
+// S856c: one declaration covers the whole property, so every unit at the same
+// street address is marked together.
 export async function markVhtDeclared(formData: FormData) {
   const id = String(formData.get("property_id") ?? "");
   const today = torontoDateHour(new Date()).date;
@@ -47,12 +76,19 @@ export async function markVhtDeclared(formData: FormData) {
   const year = Number(formData.get("year"));
   // Only the year the City is taking declarations for right now.
   if (!period || !period.open || year !== period.year) redirect(back(id, "error"));
-  await update(id, { vht_declared_year: year, vht_declared_on: today }, "declared");
+  await updateBuilding(id, { vht_declared_year: year, vht_declared_on: today }, "declared");
 }
 
 export async function undoVhtDeclared(formData: FormData) {
   const id = String(formData.get("property_id") ?? "");
   const year = Number(formData.get("year"));
   if (!Number.isInteger(year)) redirect(back(id, "error"));
-  await update(id, { vht_declared_year: year - 1, vht_declared_on: null }, "undone");
+  await updateBuilding(id, { vht_declared_year: year - 1, vht_declared_on: null }, "undone");
+}
+
+// S856c: the owner files this one (a client's rental); the reminders skip it.
+export async function setVhtOwnerDeclares(formData: FormData) {
+  const id = String(formData.get("property_id") ?? "");
+  const on = String(formData.get("on") ?? "") === "1";
+  await update(id, { vht_owner_declares: on }, on ? "owner_on" : "owner_off");
 }
