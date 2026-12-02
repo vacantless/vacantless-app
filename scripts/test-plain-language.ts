@@ -110,6 +110,7 @@ const SURFACES: Surface[] = [
   { file: "app/dashboard/properties/[id]/renter-sources-card.tsx", mode: "ui" },
   // S831: the monthly report card and its actions.
   { file: "app/dashboard/properties/[id]/monthly-report-card.tsx", mode: "ui" },
+  { file: "app/dashboard/properties/[id]/vht-card.tsx", mode: "ui" },
   { file: "app/dashboard/properties/[id]/report-actions.ts", mode: "ui" },
   { file: "lib/renter-sources.ts", mode: "ui" },
   // S735: Realtor.ca through a partner agent (a request, never a tile).

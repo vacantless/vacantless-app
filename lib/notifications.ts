@@ -1099,10 +1099,10 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     label: "Vacant Home Tax: declaration due in ~2 months",
     description:
       "An early reminder (about 60 days out) to file your municipal Vacant Home Tax declaration for each residential property. Toronto's deadline is April 30; other cities differ. Goes to your team, not the tenant. Off until you turn it on.",
-    tokens: [...COMMON_TOKENS, "season_year", "dashboard_url"],
-    defaultSubject: "Vacant Home Tax declaration opens - due in about 2 months ({{season_year}})",
+    tokens: [...COMMON_TOKENS, "season_year", "vht_year", "vht_properties", "dashboard_url"],
+    defaultSubject: "Vacant Home Tax: declaration due April 30 ({{season_year}})",
     defaultBody:
-      "A heads-up so the Vacant Home Tax declaration doesn't sneak up on you.\n\nMany Ontario municipalities now require an ANNUAL vacant-home declaration for every residential property - even your principal residence. If you miss it, the city can assume the home was vacant and bill you the tax.\n\n- In Toronto, the declaration for the prior year is due April 30. Ottawa and Hamilton run their own declarations on their own dates - confirm yours.\n- File one declaration per residential property you own.\n- Keep the confirmation for your records.\n\nThis is your early (~2 months out) reminder; you'll get one more about a month before the deadline. Review your properties in your dashboard: {{dashboard_url}}",
+      "Toronto's Vacant Home Tax declaration for {{vht_year}} is due April 30. Every residential property needs one, even when it is rented. With no declaration, the City treats the home as vacant and bills the tax.\n\nNot declared yet in Vacantless:\n{{vht_properties}}\n\nOpen each rental, check the suggested status, press the link to the City's site and declare. Then press \"I declared {{vht_year}}\" so we stop reminding you. You will get one more reminder about a month before the deadline.\n\n{{dashboard_url}}",
     active: true,
   },
   {
@@ -1112,10 +1112,26 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     label: "Vacant Home Tax: declaration due in ~1 month",
     description:
       "A final reminder (about 30 days out) to file your municipal Vacant Home Tax declaration if you haven't already. Toronto's deadline is April 30; other cities differ. Goes to your team, not the tenant. Off until you turn it on.",
-    tokens: [...COMMON_TOKENS, "season_year", "dashboard_url"],
+    tokens: [...COMMON_TOKENS, "season_year", "vht_year", "vht_properties", "dashboard_url"],
     defaultSubject: "Reminder: Vacant Home Tax declaration due in about a month ({{season_year}})",
     defaultBody:
-      "A final nudge on the Vacant Home Tax declaration.\n\nIf you've already filed for each of your residential properties, you can ignore this. If not, the deadline is close - and missing it means the city can assume the home was vacant and bill you the tax.\n\n- In Toronto, the declaration for the prior year is due April 30. Confirm the date for your municipality (Ottawa and Hamilton differ).\n- File one declaration per residential property.\n- Keep the confirmation for your records.\n\nFile now and you're done for the year. Review your properties in your dashboard: {{dashboard_url}}",
+      "About a month left: Toronto's Vacant Home Tax declaration for {{vht_year}} is due April 30. With no declaration, the City treats the home as vacant and bills the tax.\n\nNot declared yet in Vacantless:\n{{vht_properties}}\n\nOpen each rental, press the link to the City's site and declare. Then press \"I declared {{vht_year}}\" on the rental.\n\n{{dashboard_url}}",
+    active: true,
+  },
+  // S856b: Toronto opens the declaration portal in early November for the year
+  // then ending (2026: Nov 2, due Apr 30 2027). One email when it opens, listing
+  // the Toronto rentals not yet declared; rentals marked declared are skipped.
+  {
+    key: "leasing.landlord_vacant_home_tax_open",
+    family: "leasing",
+    audience: "operator",
+    label: "Vacant Home Tax: declaration is open",
+    description:
+      "When Toronto opens its Vacant Home Tax declaration in November, a note listing your Toronto rentals not yet declared. Goes to your team, not the tenant. Off until you turn it on.",
+    tokens: [...COMMON_TOKENS, "season_year", "vht_year", "vht_properties", "dashboard_url"],
+    defaultSubject: "Toronto's Vacant Home Tax declaration for {{vht_year}} is open",
+    defaultBody:
+      "Toronto's Vacant Home Tax declaration for {{vht_year}} is open on the City's site. It is due April 30. Every residential property needs one, even when it is rented.\n\nNot declared yet in Vacantless:\n{{vht_properties}}\n\nOpen each rental, check the suggested status, press the link to the City's site and declare. You need the customer number and roll number from the property tax bill; save them on the rental once. Then press \"I declared {{vht_year}}\" so we stop reminding you.\n\n{{dashboard_url}}",
     active: true,
   },
   // Freehold winterization — the LANDLORD-side companion to the tenant outdoor-
@@ -1342,6 +1358,7 @@ const LEASING_OPERATOR_LANE: Readonly<Record<string, NotificationLane>> = {
   "leasing.landlord_fire_safety": "owner",
   "leasing.landlord_vacant_home_tax_60d": "owner",
   "leasing.landlord_vacant_home_tax_30d": "owner",
+  "leasing.landlord_vacant_home_tax_open": "owner",
   "leasing.landlord_winter_water_shutoff": "owner",
   "leasing.landlord_detector_eol": "owner",
   "leasing.landlord_equipment_eol": "owner",

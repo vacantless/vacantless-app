@@ -228,10 +228,10 @@ ok(
   JSON.stringify(landlordReminderEventKeys()) ===
     JSON.stringify(LANDLORD_CALENDAR_ITEMS.map((i) => i.eventKey)),
 );
-ok("landlordReminderEventKeys has 5 entries", landlordReminderEventKeys().length === 5);
+ok("landlordReminderEventKeys has 6 entries (S856b: VHT open)", landlordReminderEventKeys().length === 6);
 ok(
-  "compliance calendar has 13 scheduled touchpoints",
-  COMPLIANCE_CALENDAR_ITEMS.length + LANDLORD_CALENDAR_ITEMS.length === 13,
+  "compliance calendar has 14 scheduled touchpoints",
+  COMPLIANCE_CALENDAR_ITEMS.length + LANDLORD_CALENDAR_ITEMS.length === 14,
 );
 
 // --- property-structure / Toronto eligibility --------------------------------
@@ -256,6 +256,7 @@ function eligibleKeysFor(
         "leasing.landlord_fire_safety",
         "leasing.landlord_vacant_home_tax_30d",
         "leasing.landlord_vacant_home_tax_60d",
+        "leasing.landlord_vacant_home_tax_open",
       ].sort()),
   );
   const condoTenant = eligibleKeysFor(COMPLIANCE_CALENDAR_ITEMS, condoToronto);
@@ -334,7 +335,7 @@ function eligibleKeysFor(
 {
   // Empty log: every landlord event present, all null, count 0.
   const empty = summarizeReminderLog([]);
-  ok("summarize seeds all landlord keys when log empty", empty.length === 5);
+  ok("summarize seeds all landlord keys when log empty", empty.length === 6);
   ok("summarize all-null on empty log", empty.every((s) => s.lastSentAt === null && s.count === 0));
   ok(
     "summarize preserves landlord calendar order",
@@ -359,9 +360,9 @@ function eligibleKeysFor(
   const withExtra = summarizeReminderLog([
     { event_key: "leasing.landlord_future_item", sent_at: "2026-03-01T00:00:00Z" },
   ]);
-  ok("summarize appends unknown keys", withExtra.length === 6);
-  ok("summarize keeps known keys first", withExtra[5].eventKey === "leasing.landlord_future_item");
-  ok("summarize records the extra key's send", withExtra[5].lastSentAt === "2026-03-01T00:00:00Z");
+  ok("summarize appends unknown keys", withExtra.length === 7);
+  ok("summarize keeps known keys first", withExtra[6].eventKey === "leasing.landlord_future_item");
+  ok("summarize records the extra key's send", withExtra[6].lastSentAt === "2026-03-01T00:00:00Z");
 
   // Robustness: blank/garbage sent_at counted but never chosen as "last".
   const messy = summarizeReminderLog([

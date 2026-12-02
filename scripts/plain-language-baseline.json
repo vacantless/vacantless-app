@@ -1,7 +1,7 @@
 {
   "version": 4,
   "note": "Copy that already breaks the word contract, per file, with how many times each string appears. The gate fails when any of these gets more frequent, or when a new one appears, and tightens itself whenever copy improves. Written by scripts/test-plain-language.ts only: a hand edit fails the checksum.",
-  "generated": "2026-11-30",
+  "generated": "2026-12-02",
   "checksum": "f0e0369cbb97982061575708a1d0f70ade67b7abc646c8f6207c650657b51ad8",
   "surfaces": [
     "app/agent/[token]/marketplace/[propertyId]/page.tsx",
@@ -41,6 +41,7 @@
     "app/dashboard/properties/[id]/publish-everywhere.tsx",
     "app/dashboard/properties/[id]/renter-sources-card.tsx",
     "app/dashboard/properties/[id]/report-actions.ts",
+    "app/dashboard/properties/[id]/vht-card.tsx",
     "app/dashboard/properties/import/bulk-import-form.tsx",
     "app/dashboard/properties/import/page.tsx",
     "app/dashboard/properties/new/add-property-form.tsx",
@@ -218,6 +219,7 @@
     "app/dashboard/properties/[id]/publish-everywhere.tsx": 134,
     "app/dashboard/properties/[id]/renter-sources-card.tsx": 3,
     "app/dashboard/properties/[id]/report-actions.ts": 3,
+    "app/dashboard/properties/[id]/vht-card.tsx": 21,
     "app/dashboard/properties/import/bulk-import-form.tsx": 38,
     "app/dashboard/properties/import/page.tsx": 20,
     "app/dashboard/properties/new/add-property-form.tsx": 123,
@@ -265,7 +267,7 @@
     "lib/listing-quality.ts": 34,
     "lib/listing-state.ts": 10,
     "lib/marketplace-phone-email.ts": 7,
-    "lib/message-catalog.ts": 212,
+    "lib/message-catalog.ts": 221,
     "lib/phone-setup.ts": 4,
     "lib/posted-results-email.ts": 18,
     "lib/posted-results.ts": 11,

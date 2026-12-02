@@ -81,6 +81,7 @@ import { MarketingKitCard } from "./marketing-kit-card";
 import { PostedResultsCard } from "./posted-results-card";
 import { RenterSourcesCard } from "./renter-sources-card";
 import { MonthlyReportCard } from "./monthly-report-card";
+import { VacantHomeTaxCard } from "./vht-card";
 import { renterSourcesForRental } from "@/lib/renter-sources";
 import { postedResultsNextSteps, postedResultsSites } from "@/lib/posted-results";
 import { VideoAdCard } from "./video-ad-card";
@@ -1039,6 +1040,7 @@ export default async function PropertyDetailPage({
     pn?: string; // post-submit nonce that remounts the add-post form (form reset)
     mkt?: string; // S712: result of "Email them these steps" (Marketplace kit)
     report?: string; // S831: monthly report note / send result
+    vht?: string; // S856b: Vacant Home Tax save / declared result
     brk?: string; // S735: result of the Realtor.ca request form
     posterr?: string;
     photos?: string;
@@ -3907,6 +3909,9 @@ export default async function PropertyDetailPage({
 
       {/* S831: the monthly report (next steps note, send to me now). */}
       <MonthlyReportCard propertyId={p.id} result={searchParams.report} />
+
+      {/* S856b: Toronto Vacant Home Tax (Toronto rentals only). */}
+      <VacantHomeTaxCard propertyId={p.id} address={p.address} result={searchParams.vht} />
 
       <PhotoUploadModal
         propertyId={p.id}

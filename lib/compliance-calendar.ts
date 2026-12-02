@@ -93,6 +93,9 @@ export const LANDLORD_CALENDAR_ITEMS: readonly ComplianceCalendarItem[] = [
   // 30-day nudge ~Apr 1; each is its own event so it logs + fires independently.
   { eventKey: "leasing.landlord_vacant_home_tax_60d", anchorMonth: 4, anchorDay: 30, leadDays: 60, graceDays: 0 },
   { eventKey: "leasing.landlord_vacant_home_tax_30d", anchorMonth: 4, anchorDay: 30, leadDays: 30, graceDays: 0 },
+  // S856b: the City opens the portal in early November (2026: Nov 2) for the
+  // year then ending. One email when it opens, within 30 days.
+  { eventKey: "leasing.landlord_vacant_home_tax_open", anchorMonth: 11, anchorDay: 2, leadDays: 0, graceDays: 30 },
   // Freehold winterization (landlord-side) — shut off + drain exterior water
   // before first frost. Anchor Oct 15, opens ~Sep 24, a touch ahead of the
   // tenant outdoor-water note (Oct 20) so the landlord can plan the work.
@@ -109,6 +112,8 @@ export type ComplianceCalendarProperty = {
   address?: string | null;
   city?: string | null;
   structure_type?: string | null;
+  /** S856b: last Vacant Home Tax year declared (0344). */
+  vht_declared_year?: number | null;
 };
 
 export const FREEHOLD_ONLY_COMPLIANCE_EVENT_KEYS = [
@@ -131,7 +136,13 @@ export const ALL_PROPERTIES_COMPLIANCE_EVENT_KEYS = [
 export const TORONTO_RESIDENTIAL_COMPLIANCE_EVENT_KEYS = [
   "leasing.landlord_vacant_home_tax_60d",
   "leasing.landlord_vacant_home_tax_30d",
+  "leasing.landlord_vacant_home_tax_open",
 ] as const;
+
+/** S856b: the Vacant Home Tax reminders, which skip rentals already declared. */
+export function isVacantHomeTaxEventKey(eventKey: string): boolean {
+  return eventKey.startsWith("leasing.landlord_vacant_home_tax_");
+}
 
 const FREEHOLD_ONLY_COMPLIANCE_EVENT_KEY_SET = new Set<string>(
   FREEHOLD_ONLY_COMPLIANCE_EVENT_KEYS,
@@ -177,7 +188,7 @@ function normalizedLocationPart(value: string | null | undefined): string {
     .trim();
 }
 
-function propertyIsToronto(property: ComplianceCalendarProperty): boolean {
+export function propertyIsToronto(property: ComplianceCalendarProperty): boolean {
   const city = normalizedLocationPart(property.city);
   if (city) return city === "toronto";
 

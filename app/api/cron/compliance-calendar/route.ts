@@ -23,10 +23,13 @@ import {
   complianceApplicabilityForEventKey,
   complianceItemEligibleForProperties,
   propertyMatchesComplianceApplicability,
+  isVacantHomeTaxEventKey,
+  propertyIsToronto,
   type ComplianceCalendarItem,
   type ComplianceCalendarProperty,
   type DueComplianceItem,
 } from "@/lib/compliance-calendar";
+import { undeclaredFor, vhtPropertyList, vhtYearForReminder } from "@/lib/vacant-home-tax";
 
 // Seasonal compliance-calendar sweep — the first build-out of the send-mode axis
 // after the S341 approve_to_send keystone. On each tick it asks which SEASONAL
@@ -121,13 +124,32 @@ function toComplianceProperties(rows: readonly any[]): ComplianceCalendarPropert
     address: typeof r.address === "string" ? r.address : null,
     city: typeof r.city === "string" ? r.city : null,
     structure_type: typeof r.structure_type === "string" ? r.structure_type : null,
+    vht_declared_year: typeof r.vht_declared_year === "number" ? r.vht_declared_year : null,
   }));
+}
+
+/** S856b: the Toronto rentals a Vacant Home Tax reminder is about (not yet declared for its year). */
+function vhtPending(
+  properties: readonly ComplianceCalendarProperty[],
+  eventKey: string,
+  seasonYear: number,
+): ComplianceCalendarProperty[] {
+  const year = vhtYearForReminder(eventKey, seasonYear);
+  return undeclaredFor(properties.filter((p) => propertyIsToronto(p)), year);
 }
 
 async function loadComplianceProperties(
   admin: any,
   orgId: string,
 ): Promise<{ properties: ComplianceCalendarProperty[]; usedFallback: boolean }> {
+  // S856b: with vht_declared_year (0344) when the column is there.
+  const withVht = await admin
+    .from("properties")
+    .select("id, address, structure_type, vht_declared_year")
+    .eq("organization_id", orgId);
+  if (!withVht.error) {
+    return { properties: toComplianceProperties(withVht.data ?? []), usedFallback: false };
+  }
   const { data, error } = await admin
     .from("properties")
     .select("id, address, structure_type")
@@ -395,8 +417,12 @@ export async function GET(req: NextRequest) {
       const candidateLandlord = force
         ? allItemsForYear(todayYear, LANDLORD_CALENDAR_ITEMS)
         : dueComplianceItems(today, LANDLORD_CALENDAR_ITEMS);
-      const dueLandlord = candidateLandlord.filter((d) =>
-        complianceItemEligibleForProperties(d.item, complianceProperties),
+      const dueLandlord = candidateLandlord.filter(
+        (d) =>
+          complianceItemEligibleForProperties(d.item, complianceProperties) &&
+          // S856b: a Vacant Home Tax reminder needs a Toronto rental still to declare.
+          (!isVacantHomeTaxEventKey(d.item.eventKey) ||
+            vhtPending(complianceProperties, d.item.eventKey, d.seasonYear).length > 0),
       );
       const landlordEligibilitySkipped = candidateLandlord.length - dueLandlord.length;
       if (landlordEligibilitySkipped > 0) {
@@ -459,6 +485,11 @@ export async function GET(req: NextRequest) {
             season_year: String(d.seasonYear),
             dashboard_url: dashboardUrl,
           };
+          if (isVacantHomeTaxEventKey(d.item.eventKey)) {
+            vars.vht_year = String(vhtYearForReminder(d.item.eventKey, d.seasonYear));
+            vars.vht_properties = vhtPropertyList(vhtPending(complianceProperties, d.item.eventKey, d.seasonYear));
+            vars.dashboard_url = `${APP_URL}/dashboard/properties`;
+          }
 
           // --- Dry run: render + report, never send, never log ---------------
           if (dry) {
