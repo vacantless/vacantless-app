@@ -168,3 +168,43 @@ export function waitingSummary(names: string[], total: number): string {
   const head = total === 1 ? "1 new renter is waiting to book" : `${total} new renters are waiting to book`;
   return `${head}${list}. Their reply has your booking link, but it shows no times yet.`;
 }
+
+// S856e: the alert names each building. Noam (2026-12-03): "Does the
+// notification need to say which building has openings as it's by building?"
+// The headline counts every building together; this block shows each one, with
+// the renters waiting on it, so whoever sets viewing times knows which
+// building's calendar is short. Pure.
+export type BuildingOpenings = {
+  label: string;
+  open: number;
+  dayKeys: string[];
+  waitingNames: string[];
+};
+
+function joinNames(names: string[]): string {
+  const shown = names.map((n) => n.trim()).filter(Boolean);
+  const unnamed = names.length - shown.length;
+  const all = unnamed > 0 ? [...shown, `${unnamed} more`] : shown;
+  if (all.length === 0) return "";
+  if (all.length === 1) return all[0];
+  return `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+}
+
+export function buildingOpeningsBlock(buildings: BuildingOpenings[]): string {
+  if (buildings.length === 0) return "";
+  const lines = [...buildings]
+    .sort((a, b) => a.open - b.open || a.label.localeCompare(b.label))
+    .map((b) => {
+      const days = b.dayKeys.length;
+      const times = `${b.open} open ${b.open === 1 ? "time" : "times"}`;
+      const when =
+        b.open < 1 || days === 0
+          ? "no open times"
+          : days === 1
+            ? `only ${formatOpenDayList(b.dayKeys)} (${times})`
+            : `${formatOpenDayList(b.dayKeys)} (${times})`;
+      const waiting = joinNames(b.waitingNames);
+      return `- ${b.label}: ${when}.${waiting ? ` Waiting: ${waiting}.` : ""}`;
+    });
+  return `By building:\n${lines.join("\n")}`;
+}

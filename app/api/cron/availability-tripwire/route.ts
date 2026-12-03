@@ -16,9 +16,16 @@ import type {
   AvailabilityOverride,
   AvailabilityRule,
 } from "@/lib/booking";
-import { limitAvailabilityToWeekdays, unionBuildingWeekdays } from "@/lib/booking";
+import {
+  buildingKey,
+  buildingLabel,
+  buildingOpenWeekdays,
+  limitAvailabilityToWeekdays,
+  unionBuildingWeekdays,
+} from "@/lib/booking";
 import { loadBuildingDayScope } from "@/lib/building-days-server";
 import {
+  buildingOpeningsBlock,
   describeTripwire,
   formatOpenDayList,
   classifyTripwire,
@@ -313,13 +320,18 @@ export async function GET(req: NextRequest) {
         : new Date(nowMs - 7 * DAY_MS).toISOString();
       const { data: waitingRows } = await admin
         .from("leads")
-        .select("id, name, showings(id)")
+        .select("id, name, property_id, showings(id)")
         .eq("organization_id", org.id)
         .in("status", ["new", "replied", "contacted"])
         .gte("created_at", sinceIso)
         .order("created_at", { ascending: true })
         .limit(200);
-      const waiting = ((waitingRows ?? []) as { id: string; name: string | null; showings: { id: string }[] | null }[])
+      const waiting = ((waitingRows ?? []) as {
+        id: string;
+        name: string | null;
+        property_id: string | null;
+        showings: { id: string }[] | null;
+      }[])
         .filter((r) => !r.showings || r.showings.length === 0);
       const localHour = Number(
         new Intl.DateTimeFormat("en-CA", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(now),
@@ -334,6 +346,40 @@ export async function GET(req: NextRequest) {
       const alert = force || decision.alert || waitingAlert;
       if (waitingAlert && !decision.alert) decision.nextLastAlertOn = todayLocal;
       const waitingLine = severity === "ok" ? "" : waitingSummary(waiting.map((w) => w.name ?? ""), waiting.length);
+
+      // S856e: one line per advertised building, with the renters waiting on it.
+      stage = "building_breakdown";
+      let buildingBlock = "";
+      if (severity !== "ok") {
+        const { data: availProps, error: availPropsErr } = await admin
+          .from("properties")
+          .select("id, address, building_key")
+          .eq("organization_id", org.id)
+          .eq("status", "available")
+          .is("archived_at", null);
+        if (availPropsErr) throw new Error(`building_breakdown:${availPropsErr.message}`);
+        const groups = new Map<string, { label: string; ids: Set<string> }>();
+        for (const p of (availProps ?? []) as { id: string; address: string | null; building_key: string | null }[]) {
+          const key = p.building_key || buildingKey(p.address);
+          if (!key) continue;
+          const g = groups.get(key) ?? { label: buildingLabel(p.address), ids: new Set<string>() };
+          g.ids.add(p.id);
+          groups.set(key, g);
+        }
+        buildingBlock = buildingOpeningsBlock(
+          [...groups.entries()].map(([key, g]) => {
+            const b = limitAvailabilityToWeekdays(availability, buildingOpenWeekdays(key, buildingScope.rows));
+            return {
+              label: g.label,
+              open: countOpenBookableSlots(b, now, lookaheadDays),
+              dayKeys: openBookableDays(b, now, lookaheadDays),
+              waitingNames: waiting
+                .filter((w) => w.property_id != null && g.ids.has(w.property_id))
+                .map((w) => w.name ?? ""),
+            };
+          }),
+        );
+      }
 
       const viewingTimesUrl = `${APP_URL}/dashboard/availability`;
       const described = describeTripwire({
@@ -351,7 +397,7 @@ export async function GET(req: NextRequest) {
         availability_summary: described.summary,
         window_days: String(lookaheadDays),
         viewing_times_url: viewingTimesUrl,
-        waiting_summary: waitingLine ? `${waitingLine}\n\n` : "",
+        waiting_summary: [waitingLine, buildingBlock].filter(Boolean).map((t) => `${t}\n\n`).join(""),
       };
 
       if (dry) {
