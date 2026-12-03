@@ -485,7 +485,21 @@ export async function submitLead(formData: FormData) {
     }
   }
 
-  const { data, error } = await supabase.rpc("submit_public_lead", leadParams);
+  // S857a: submit_public_lead runs through the server's service-role client.
+  // Execute is revoked from anon and authenticated (0346), so the only way in
+  // is this action, after the S742b limits above. No key means no save.
+  const leadAdmin = createAdminClient();
+  if (!leadAdmin) {
+    redirect(
+      withTracking(
+        `/r/${propertyId}?error=1`,
+        listingPostId,
+        sourceHint,
+        utmSource,
+      ),
+    );
+  }
+  const { data, error } = await leadAdmin.rpc("submit_public_lead", leadParams);
 
   if (error) {
     redirect(
@@ -772,9 +786,24 @@ export async function joinWaitlist(formData: FormData) {
     redirect(`/r/${propertyId}?waitlist=needcontact`);
   }
 
-  const supabase = createClient();
-  // Soft no-op on any RPC error — never turn a renter's join into an error page.
-  await supabase.rpc("join_waitlist", {
+  // S857a: the same S742b limits as the inquiry form, then join_waitlist runs
+  // through the server's service-role client (execute revoked from anon and
+  // authenticated in 0346). Past the limit, answer as if it worked and save
+  // nothing: the waitlist panel has no error line, and the limits are far
+  // above any real renter's use.
+  {
+    const hdrs = headers();
+    const gate = await allowPublicSubmit(createAdminClient(), {
+      ip: clientIpFrom((n) => hdrs.get(n)),
+      propertyId,
+    });
+    if (!gate.allowed) redirect(`/r/${propertyId}?waitlist=joined`);
+  }
+
+  const waitlistAdmin = createAdminClient();
+  // Soft no-op on any RPC error or a missing key: never turn a renter's join
+  // into an error page.
+  await waitlistAdmin?.rpc("join_waitlist", {
     p_property_id: propertyId,
     p_name: name || null,
     p_email: email || null,

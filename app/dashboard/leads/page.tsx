@@ -24,6 +24,8 @@ import { isChatPlaceholder } from "@/lib/chat-leads";
 import { answeredLeadIds } from "@/lib/lead-answered";
 import { ScreenshotLeadCard } from "./screenshot-lead-card";
 import { openFollowUpDate } from "@/lib/lead-detail";
+import { cleanSearch, renterSearchOr, withSearch } from "./list-search";
+import { ListSearchBox, NoSearchMatch } from "../properties/list-search-box";
 
 export const dynamic = "force-dynamic";
 
@@ -54,18 +56,23 @@ export default async function LeadsPage({
     screenshot?: string;
     /** S840: "1" shows every renter in every group. */
     all?: string;
+    /** S857c: search by name, phone or email. */
+    q?: string;
   };
 }) {
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;
 
-  const { data } = await supabase
+  // S857c: the search runs in the database, inside the selected org only.
+  const q = cleanSearch(searchParams.q);
+  const leadsQuery = supabase
     .from("leads")
     .select(
       "id, name, email, phone, source, status, notes, created_at, next_action_at, qualified_out, qualify_out_reasons, property_id, property:properties(address, status)",
     )
-    .eq("organization_id", org.id)
+    .eq("organization_id", org.id);
+  const { data } = await (q ? leadsQuery.or(renterSearchOr(q)) : leadsQuery)
     .order("created_at", { ascending: false });
 
   // S792: a follow-up on a rented or off-market rental no longer asks for you.
@@ -79,6 +86,13 @@ export default async function LeadsPage({
     org.id,
     all.filter((l) => l.status === "new").map((l) => l.id),
   );
+  // Every chip and Show all link keeps the search (S857c).
+  const leadsHref = (
+    status: LeadStatus | null,
+    seg: PipelineSegmentKey | null,
+    scr: ScreenFilter | null,
+    property: string | null,
+  ) => withSearch(buildLeadsHref(status, seg, scr, property), q);
   const timeZone = org.booking_timezone ?? "America/Toronto";
   const today = new Date().toLocaleDateString("en-CA", { timeZone });
   const filter =
@@ -172,6 +186,14 @@ export default async function LeadsPage({
         }
       />
 
+      <ListSearchBox
+        action="/dashboard/leads"
+        q={q}
+        label="Search renters"
+        placeholder="Search a name, phone or email"
+        keep={{ status: filter, segment, screen, property: propertyId }}
+      />
+
       {propertyId && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/20 bg-brand/5 px-4 py-3 text-sm">
           <span className="text-gray-700">
@@ -181,7 +203,7 @@ export default async function LeadsPage({
             </span>
           </span>
           <Link
-            href="/dashboard/leads"
+            href={withSearch("/dashboard/leads", q)}
             className="shrink-0 font-medium text-brand hover:underline"
           >
             Show all rentals
@@ -275,7 +297,9 @@ export default async function LeadsPage({
       </details>
 
       {rows.length === 0 ? (
-        all.length === 0 ? (
+        q ? (
+          <NoSearchMatch what="renters" q={q} clearHref={buildLeadsHref(filter, segment, screen, propertyId)} />
+        ) : all.length === 0 ? (
           <EmptyState
             icon={<Icons.chat />}
             title="No inquiries yet"
@@ -308,7 +332,7 @@ export default async function LeadsPage({
  * chip keeps the active stage and vice-versa. The per-rental scope always rides
  * along — switching stage/screening chips stays within the same unit.
  */
-function leadsHref(
+function buildLeadsHref(
   status: LeadStatus | null,
   segment: PipelineSegmentKey | null,
   screen: ScreenFilter | null,

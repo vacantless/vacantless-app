@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { setSelectedOrg } from "./org-actions";
 import { Icons } from "@/components/icons";
 
@@ -187,7 +188,8 @@ export function DashboardNav({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [open, setOpen] = useState(false); // mobile menu
+  const [open, setOpen] = useState(false); // phone and tablet menu (S857c: a bottom sheet)
+  const closeMenu = useCallback(() => setOpen(false), []);
   const [accountOpen, setAccountOpen] = useState(false); // desktop org menu
   const accountRef = useRef<HTMLDivElement>(null);
   const [switching, startSwitch] = useTransition();
@@ -357,79 +359,27 @@ export function DashboardNav({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-haspopup="dialog"
         aria-label="Toggle navigation menu"
         className="rounded-lg bg-white/20 px-3 py-1.5 text-sm font-medium hover:bg-white/30 lg:hidden"
       >
         {open ? "Close" : "Menu"}
       </button>
 
-      {/* Mobile: dropdown panel (primary + account together) */}
+      {/* S857c (REVIEW-S857 quick win 7): below lg, Menu and the phone bar's
+          More open one sheet from the bottom, over the page. */}
       {open && (
-        <div className="absolute left-0 right-0 top-full z-20 border-t border-white/20 bg-brand shadow-lg lg:hidden">
-          <nav className="mx-auto flex max-w-5xl flex-col gap-1 px-6 py-3 text-sm">
-            <p className="px-3 pb-0.5 pt-1 text-xs uppercase tracking-wider text-white/60">
-              Daily work
-            </p>
-            {primary.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`rounded-lg px-3 py-2 font-medium transition ${
-                  isActive(pathname, item) ? "bg-white/25" : "hover:bg-white/15"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-            <div className="my-1 border-t border-white/15" />
-            <p className="px-3 pb-0.5 pt-1 text-xs uppercase tracking-wider text-white/60">
-              More
-            </p>
-            {userEmail && (
-              <p className="truncate px-3 pb-1 text-xs text-white/70">
-                Signed in as {userEmail}
-              </p>
-            )}
-            {isMultiOrg && (
-              <>
-                <p className="px-3 pt-1 text-xs text-white/60">
-                  Switch client
-                </p>
-                {orgs.map((o) => (
-                  <button
-                    key={o.id}
-                    type="button"
-                    disabled={switching}
-                    onClick={() => switchOrg(o.id)}
-                    className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left font-medium transition hover:bg-white/15 disabled:opacity-50 ${
-                      o.id === currentOrgId ? "bg-white/25" : ""
-                    }`}
-                  >
-                    <span className="truncate">{o.name}</span>
-                    {o.id === currentOrgId && <span aria-hidden>✓</span>}
-                  </button>
-                ))}
-                <div className="my-1 border-t border-white/15" />
-              </>
-            )}
-            {account.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`rounded-lg px-3 py-2 font-medium transition ${
-                  isActive(pathname, item) ? "bg-white/25" : "hover:bg-white/15"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
-            <form action="/auth/signout" method="post" className="mt-1">
-              <button className="w-full rounded-lg bg-white/20 px-3 py-2 text-left font-medium hover:bg-white/30">
-                Sign out
-              </button>
-            </form>
-          </nav>
-        </div>
+        <PhoneMoreSheet
+          onClose={closeMenu}
+          primary={primary}
+          account={account}
+          pathname={pathname}
+          userEmail={userEmail}
+          orgs={isMultiOrg ? orgs : []}
+          currentOrgId={currentOrgId}
+          switching={switching}
+          onSwitch={switchOrg}
+        />
       )}
 
       {/* S840: phone bottom bar (PHONE_BAR). */}
@@ -461,9 +411,9 @@ export function DashboardNav({
               <button
                 type="button"
                 aria-expanded={open}
+                aria-haspopup="dialog"
                 onClick={() => {
-                  // The menu opens under the header, so bring the header into view.
-                  if (!open) window.scrollTo({ top: 0, behavior: "smooth" });
+                  // S857c: More opens the sheet over the page; the page stays where it was.
                   setOpen((v) => !v);
                 }}
                 className={`flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
@@ -478,5 +428,185 @@ export function DashboardNav({
         </nav>
       )}
     </>
+  );
+}
+
+const SHEET_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * S857c: the phone "More" sheet. It slides up from the bottom over a dimmed
+ * page; tapping the dim, pressing Escape or tapping a link closes it. Focus
+ * stays inside while it is open and goes back to the button that opened it.
+ * The page behind is held still (the page scrolls on <html>, so locking
+ * <html> keeps the scroll spot; no jump to the top). Quick replies comes first.
+ */
+function PhoneMoreSheet({
+  onClose,
+  primary,
+  account,
+  pathname,
+  userEmail,
+  orgs,
+  currentOrgId,
+  switching,
+  onSwitch,
+}: {
+  onClose: () => void;
+  primary: NavItem[];
+  account: NavItem[];
+  pathname: string;
+  userEmail: string | null;
+  /** Empty unless the person belongs to more than one account. */
+  orgs: { id: string; name: string }[];
+  currentOrgId?: string;
+  switching: boolean;
+  onSwitch: (orgId: string) => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const root = document.documentElement;
+    const overflowBefore = root.style.overflow;
+    root.style.overflow = "hidden";
+    const frame = requestAnimationFrame(() => setShown(true));
+    panelRef.current?.querySelector<HTMLElement>("[data-sheet-close]")?.focus({ preventScroll: true });
+
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      const panel = panelRef.current;
+      if (e.key !== "Tab" || !panel) return;
+      const items = Array.from(panel.querySelectorAll<HTMLElement>(SHEET_FOCUSABLE));
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const current = document.activeElement;
+      if (!panel.contains(current)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && current === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    // A phone turned sideways into a computer-wide screen gets the top bar back.
+    const wide = window.matchMedia("(min-width: 1024px)");
+    function onWide() {
+      if (wide.matches) onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+      root.style.overflow = overflowBefore;
+      opener?.focus({ preventScroll: true });
+    };
+  }, [onClose]);
+
+  const quick = account.find((item) => item.href === "/dashboard/replies");
+  const rest = account.filter((item) => item !== quick);
+  const rowCls = (active: boolean) =>
+    `rounded-lg px-3 py-2.5 font-medium transition ${active ? "bg-brand/10 text-brand" : "hover:bg-gray-100"}`;
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 print:hidden lg:hidden">
+      <div
+        aria-hidden
+        onClick={onClose}
+        className={`absolute inset-0 bg-black/40 transition-opacity duration-200 motion-reduce:transition-none ${
+          shown ? "opacity-100" : "opacity-0"
+        }`}
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="phone-more-title"
+        className={`absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-white pb-[calc(1rem+env(safe-area-inset-bottom))] text-gray-800 shadow-2xl transition-transform duration-200 ease-out motion-reduce:transition-none ${
+          shown ? "translate-y-0" : "translate-y-full"
+        }`}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-100 bg-white px-5 py-3">
+          <h2 id="phone-more-title" className="text-base font-semibold text-gray-900">
+            More
+          </h2>
+          <button
+            type="button"
+            data-sheet-close
+            onClick={onClose}
+            className="rounded-lg px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100"
+          >
+            Close
+          </button>
+        </div>
+        <nav aria-label="More" className="flex flex-col gap-1 px-3 py-3 text-sm">
+          {quick && (
+            <Link
+              href={quick.href}
+              onClick={onClose}
+              className={`mb-1 rounded-xl border px-4 py-3 text-base font-semibold transition ${
+                isActive(pathname, quick)
+                  ? "border-brand bg-brand/10 text-brand"
+                  : "border-gray-200 bg-gray-50 text-gray-900 hover:bg-gray-100"
+              }`}
+            >
+              {quick.label}
+            </Link>
+          )}
+          <p className="px-3 pb-0.5 pt-2 text-xs uppercase tracking-wider text-gray-400">Daily work</p>
+          <div className="grid grid-cols-2 gap-1">
+            {primary.map((item) => (
+              <Link key={item.href} href={item.href} onClick={onClose} className={rowCls(isActive(pathname, item))}>
+                {item.label}
+              </Link>
+            ))}
+          </div>
+          <div className="my-1 border-t border-gray-100" />
+          <p className="px-3 pb-0.5 pt-1 text-xs uppercase tracking-wider text-gray-400">More</p>
+          {userEmail && <p className="truncate px-3 pb-1 text-xs text-gray-500">Signed in as {userEmail}</p>}
+          {orgs.length > 1 && (
+            <>
+              <p className="px-3 pt-1 text-xs text-gray-400">Switch client</p>
+              {orgs.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  disabled={switching}
+                  onClick={() => onSwitch(o.id)}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left font-medium transition hover:bg-gray-100 disabled:opacity-50 ${
+                    o.id === currentOrgId ? "bg-brand/10 text-brand" : ""
+                  }`}
+                >
+                  <span className="truncate">{o.name}</span>
+                  {o.id === currentOrgId && <span aria-hidden>✓</span>}
+                </button>
+              ))}
+              <div className="my-1 border-t border-gray-100" />
+            </>
+          )}
+          {rest.map((item) => (
+            <Link key={item.href} href={item.href} onClick={onClose} className={rowCls(isActive(pathname, item))}>
+              {item.label}
+            </Link>
+          ))}
+          <form action="/auth/signout" method="post" className="mt-1">
+            <button className="w-full rounded-lg bg-gray-100 px-3 py-2.5 text-left font-medium text-gray-700 hover:bg-gray-200">
+              Sign out
+            </button>
+          </form>
+        </nav>
+      </div>
+    </div>,
+    document.body,
   );
 }

@@ -45,7 +45,9 @@ export function SettingsTabs({
 }) {
   const shown = TABS.filter((t) => t.key === active || !hidden.includes(t.key));
   return (
-    <div className="sticky top-0 z-10 -mx-1 mt-4 bg-white/95 px-1 pt-1 backdrop-blur">
+    // S857c: top-14 / lg:top-16 is the dashboard menu's height, so the tabs
+    // stop right under the sticky menu instead of sliding beneath it.
+    <div className="sticky top-14 z-20 -mx-1 mt-4 bg-white/95 px-1 pt-1 backdrop-blur lg:top-16">
       <nav
         aria-label="Settings sections"
         className="flex gap-1 overflow-x-auto border-b border-gray-200 pb-px"

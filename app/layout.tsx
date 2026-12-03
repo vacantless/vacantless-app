@@ -8,6 +8,8 @@ import { SiteAnalytics } from "@/components/site-analytics";
 import { ShareSwRegister } from "@/components/share-sw-register";
 
 export const metadata: Metadata = {
+  // S857b: makes the link preview picture an absolute address.
+  metadataBase: new URL("https://www.vacantless.com"),
   title: "Vacantless",
   description: "Rental leasing software for landlords and property managers.",
   // S802: opened from the iPhone home screen, it runs full screen like an app.

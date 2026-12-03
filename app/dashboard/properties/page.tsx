@@ -15,6 +15,8 @@ import {
 import { Icons } from "@/components/icons";
 import { rentalRowReadiness, type ReadinessSignal } from "@/lib/rental-readiness";
 import { getCurrentOrg } from "@/lib/org";
+import { cleanSearch, rentalSearchOr, withSearch } from "../leads/list-search";
+import { ListSearchBox, NoSearchMatch } from "./list-search-box";
 import { canUseListingAiImport, freeCapLine } from "@/lib/billing";
 import { envFlagEnabled } from "@/lib/auto-listing-copy";
 import { distributionWizardEnabled } from "@/lib/stage-wizard-nav";
@@ -278,11 +280,20 @@ export default async function PropertiesPage({
     delete_blocked?: string;
     renewed?: string;
     posted?: string;
+    /** S857c: search by address, unit or building. */
+    q?: string;
   };
 }) {
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;
+
+  // S857c: the search runs in the database, inside the selected org only.
+  const q = cleanSearch(searchParams.q);
+  const propertiesQuery = supabase
+    .from("properties")
+    .select("id, address, rent_cents, beds, baths, status, description, archived_at, available_since")
+    .eq("organization_id", org.id);
 
   const [
     { data: properties },
@@ -290,10 +301,7 @@ export default async function PropertiesPage({
     { data: postRefs },
     { count: availabilityCount },
   ] = await Promise.all([
-    supabase
-      .from("properties")
-      .select("id, address, rent_cents, beds, baths, status, description, archived_at, available_since")
-      .eq("organization_id", org.id)
+    (q ? propertiesQuery.or(rentalSearchOr(q)) : propertiesQuery)
       .order("created_at", { ascending: false }),
     // S748d: counted in the database (property_rollups, migration 0271).
     // Downloading every lead and photo row stopped at the 1,000-row cap and
@@ -374,6 +382,9 @@ export default async function PropertiesPage({
   const archivedRows = allRows.filter((row) => !!row.archived_at);
   const archivedView = searchParams.view === "archived";
   const rows = archivedView ? archivedRows : activeRows;
+  // S857c: a search that finds nothing still has rentals behind it, so the
+  // list chrome stays and the Add a rental form does not open.
+  const listed = allRows.length > 0 || q !== "";
 
   // AI image import (Feature B Slice 2) is DARK: only surface the image-drop
   // path when the env flag is set AND the org's plan carries the entitlement
@@ -713,7 +724,7 @@ export default async function PropertiesPage({
       />
 
       {/* S772: the portfolio at a glance. */}
-      {!archivedView && activeRows.length > 0 && (
+      {!archivedView && !q && activeRows.length > 0 && (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white px-4 py-3 shadow-sm">
             <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
@@ -884,13 +895,23 @@ export default async function PropertiesPage({
         </p>
       )}
 
-      {allRows.length > 0 && (
+      {listed && (
+        <ListSearchBox
+          action="/dashboard/properties"
+          q={q}
+          label="Search rentals"
+          placeholder="Search an address, unit or building"
+          keep={{ view: archivedView ? "archived" : null }}
+        />
+      )}
+
+      {listed && (
         <nav
           aria-label="Rental list view"
           className="mb-4 inline-flex rounded-lg border border-gray-200 bg-white p-1 text-sm shadow-sm"
         >
           <Link
-            href="/dashboard/properties"
+            href={withSearch("/dashboard/properties", q)}
             className={`rounded-md px-3 py-1.5 font-medium ${
               archivedView
                 ? "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
@@ -900,7 +921,7 @@ export default async function PropertiesPage({
             Active
           </Link>
           <Link
-            href="/dashboard/properties?view=archived"
+            href={withSearch("/dashboard/properties?view=archived", q)}
             className={`rounded-md px-3 py-1.5 font-medium ${
               archivedView
                 ? "bg-gray-900 text-white"
@@ -1181,6 +1202,12 @@ export default async function PropertiesPage({
             {POSTING_SAFETY_PROMISE}
           </li>
         </ul>
+      ) : q ? (
+        <NoSearchMatch
+          what="rentals"
+          q={q}
+          clearHref={archivedView ? "/dashboard/properties?view=archived" : "/dashboard/properties"}
+        />
       ) : archivedView ? (
         <p className="mb-8 rounded-2xl border border-dashed border-gray-200 bg-white px-5 py-8 text-sm text-gray-500">
           No archived listings.
@@ -1201,7 +1228,7 @@ export default async function PropertiesPage({
 
       {/* Building standard policy (S275 IA Step 3): org-level defaults every
           unit inherits. S772: a quiet line under the list, not above it. */}
-      {allRows.length > 0 && !archivedView && (
+      {listed && !archivedView && (
         <p className="mb-8 text-xs text-gray-500">
           <Link href="/dashboard/properties/standard-policy" className="font-medium text-brand hover:underline">
             Building standard policy
@@ -1217,19 +1244,19 @@ export default async function PropertiesPage({
       <div id="add-rental" className="scroll-mt-4" />
       <details
         open={
-          allRows.length === 0 ||
+          !listed ||
           Boolean(searchParams.added) ||
           typeof searchParams.import === "string"
         }
         className={
-          allRows.length > 0
+          listed
             ? "mb-8 rounded-2xl border border-gray-200 bg-white shadow-sm"
             : "mb-8"
         }
       >
         <summary
           className={
-            allRows.length > 0
+            listed
               ? "flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm [&::-webkit-details-marker]:hidden"
               : "sr-only"
           }
@@ -1245,9 +1272,9 @@ export default async function PropertiesPage({
           </span>
         </summary>
         <div
-          className={allRows.length > 0 ? "border-t border-gray-100 p-5" : ""}
+          className={listed ? "border-t border-gray-100 p-5" : ""}
         >
-      {allRows.length === 0 ? <SectionHeading>Add a rental</SectionHeading> : null}
+      {!listed ? <SectionHeading>Add a rental</SectionHeading> : null}
 
       {/* Fresh-org audit #3: lead with the simple, persona-neutral path. A small
           landlord with no MLS sheet enters an address and goes; the realtor

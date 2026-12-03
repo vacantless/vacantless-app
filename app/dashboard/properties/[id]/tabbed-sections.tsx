@@ -173,11 +173,12 @@ export function TabbedSections({
 
   return (
     <div>
-      {/* Tab bar — horizontally scrollable on narrow screens. */}
+      {/* Tab bar — horizontally scrollable on narrow screens. S857c: it
+          sticks right under the dashboard menu (top-14 / lg:top-16). */}
       <div
         role="tablist"
         aria-label="Rental sections"
-        className="mb-6 flex gap-1 overflow-x-auto border-b border-gray-200"
+        className="sticky top-14 z-20 -mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-gray-200 bg-slate-50/95 px-1 backdrop-blur lg:top-16"
       >
         {panels.map((p) => {
           const { tabId, label, badge, done } = p.props;
@@ -235,7 +236,7 @@ export function TabbedSections({
             role="tabpanel"
             aria-labelledby={`tab-${tabId}`}
             hidden={!isActive}
-            className="scroll-mt-6"
+            className="scroll-mt-12"
           >
             {panelChildren}
           </div>

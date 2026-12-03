@@ -93,14 +93,25 @@ export default async function DashboardLayout({
         ["--brand-gradient" as string]: brandGradient,
       }}
     >
+      {/* S857c: globals.css sets overflow-x: hidden on html and body, which
+          makes body a scroll box of its own, and nothing sticks inside it.
+          clip cuts the sideways overflow the same way without that, so the
+          menu, the rental tabs and the settings tabs stay on screen. Browsers
+          without clip keep hidden (no sticking, nothing else changes).
+          scroll-padding-top keeps a jump to a #section from landing under
+          the menu. */}
+      <style>{`@supports (overflow: clip) { html, body { overflow-x: clip; } } html { scroll-padding-top: 5rem; }`}</style>
       {/* Soft brand wash for depth — bleeds out from behind the header. */}
       <div
         aria-hidden
         className="pointer-events-none absolute -top-24 right-0 h-72 w-72 rounded-full opacity-20 blur-3xl"
         style={{ background: brandGradient }}
       />
+      {/* S857c (REVIEW-S857 quick win 6): the menu stays on screen. It is kept
+          to 3.5rem on a phone and 4rem on a computer (min-h-14, lg:min-h-16)
+          so the sticky tab bars below sit right under it (top-14 lg:top-16). */}
       <header
-        className="relative z-30 text-white shadow-md print:hidden"
+        className="sticky top-0 z-30 text-white shadow-md print:hidden"
         style={{ background: brandGradient }}
       >
         {/* subtle top sheen so the band reads as dimensional, not flat */}
@@ -108,21 +119,22 @@ export default async function DashboardLayout({
           aria-hidden
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/25"
         />
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex min-h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 lg:min-h-16">
+          <div className="flex min-w-0 items-center gap-3">
             <VacantlessMark
               variant="white"
-              className="h-8 w-8 shrink-0 drop-shadow-sm"
+              className="h-7 w-7 shrink-0 drop-shadow-sm lg:h-8 lg:w-8"
             />
-            <div>
-              <p className="text-xs uppercase tracking-wider opacity-80">
+            {/* S857c: the name stays on one line, a size smaller on a phone. */}
+            <div className="min-w-0 [&>h1]:truncate max-lg:[&>h1]:text-base">
+              <p className="truncate text-[11px] uppercase tracking-wider opacity-80 lg:text-xs">
                 {/* S821d: a browser translator turned the brand into the word for empty. */}
                 <span translate="no" className="notranslate">Vacantless</span> · {planLabelOf(org.plan as PlanKey)}
               </p>
               <h1 translate="no" className="notranslate text-lg font-bold">{org.name}</h1>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
           {/* S802: help for the page you are on (lib/page-help.ts). */}
           <PageHelp />
           {isDemo ? (

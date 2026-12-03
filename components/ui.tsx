@@ -801,7 +801,7 @@ export function LanguageDropdown({
       className={cx(
         "flex flex-wrap items-end gap-2",
         pinned &&
-          "sticky top-4 z-20 rounded-[var(--vl-radius-md)] border border-[var(--vl-border)] bg-[var(--vl-surface-elevated)] p-2 shadow-sm",
+          "sticky top-16 lg:top-20 z-20 rounded-[var(--vl-radius-md)] border border-[var(--vl-border)] bg-[var(--vl-surface-elevated)] p-2 shadow-sm",
         className,
       )}
     >

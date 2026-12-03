@@ -1,7 +1,6 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
 import { resolveLeadNotifyEmailsPreferMemberFallback } from "@/lib/leads-notify";
@@ -134,8 +133,12 @@ export async function submitFeedback(formData: FormData) {
     redirect(`/f/${showingId}?error=not_yet`);
   }
 
-  const supabase = createClient();
-  const { data, error } = await supabase.rpc("submit_public_feedback", {
+  // S857a: submit_public_feedback runs through the server's service-role
+  // client; execute is revoked from anon and authenticated in 0346. The RPC is
+  // one row per viewing (a repeat returns already:true), so no extra limit.
+  const feedbackAdmin = createAdminClient();
+  if (!feedbackAdmin) redirect(`/f/${showingId}?error=1`);
+  const { data, error } = await feedbackAdmin.rpc("submit_public_feedback", {
     p_showing_id: showingId,
     p_rating: rating,
     p_comments: comments || null,

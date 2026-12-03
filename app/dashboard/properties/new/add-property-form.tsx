@@ -182,7 +182,7 @@ function ReadinessMeter({
 }) {
   const entries = allEntries.filter((entry) => READINESS_SHOWN.has(entry.channel));
   return (
-    <aside className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm lg:sticky lg:top-4">
+    <aside className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm lg:sticky lg:top-20">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-gray-900">

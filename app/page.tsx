@@ -30,6 +30,8 @@ export const metadata = {
     siteName: "Vacantless",
     type: "website",
   },
+  // S857b: big picture card (app/twitter-image.tsx).
+  twitter: { card: "summary_large_image" },
 };
 
 export const dynamic = "force-dynamic";
