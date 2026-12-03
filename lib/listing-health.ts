@@ -287,7 +287,9 @@ export function buildListingHealthDigest(
     .map((channel) => {
       // S775: Facebook decides when Renew opens; the email never says it is open.
       const fb = channel.channel === "facebook" && channel.reason === "stale" ? ". Facebook decides when Renew opens." : "";
-      const line = `- ${channel.address}: ${channel.channelLabel}, ${adStateLabel(channel.reason, adAgeDays(channel.lastPostedOn, nowISO))}${fb}`;
+      // S856f: a gone ad cannot be renewed; say to post it again (Noam, 2026-12-03).
+      const gone = channel.reason !== "stale" ? ". Renewing will not bring it back: post it again" : "";
+      const line = `- ${channel.address}: ${channel.channelLabel}, ${adStateLabel(channel.reason, adAgeDays(channel.lastPostedOn, nowISO))}${fb}${gone}`;
       // One unit: the button opens it, so no per-ad link. Several units: each
       // ad keeps its own rental's link.
       return oneUnit ? line : [line, `  ${distributeUrl(appUrl, channel.propertyId)}`].join("\n");
