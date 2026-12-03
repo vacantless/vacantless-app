@@ -1,4 +1,5 @@
-// S713e: the background sweeps that run every 15 minutes, in one place.
+// S713e: the background sweeps, in one place. S857d: most run every 15
+// minutes; the calendar ones in HOURLY_SWEEPS run once an hour (sweepsForTick).
 //
 // GitHub's scheduler (.github/workflows/reminders.yml) was the only 15-minute
 // timer, and on 2026-10-12/13 it ran hours apart (8:54 PM, 3:16 AM, 11:10 AM),
@@ -67,6 +68,62 @@ export const SWEEP_PATHS = [
   // S846e: one email when a robot takedown fails for good (lib/takedown-alerts).
   "/api/cron/takedown-alerts",
 ] as const;
+
+/**
+ * S857d: the calendar sweeps run once an hour, not every 15 minutes. Each one
+ * works on dates (a detector's end-of-life day, a policy's expiry, the 1st of
+ * the month from 9 am, the 8 am health email, working-hours crew reminders),
+ * stamps what it sent, and never needs a quarter-hour to land in its window:
+ * an hourly run at :00 to :14 still lands inside every hour-wide window.
+ * Everything that sends a time-sensitive message (viewing reminders, the
+ * tenant outbox, posting, checkout, sign-in lost, welcome emails, rent stop,
+ * takedown alerts, quiet replies) stays on every 15 minutes.
+ */
+export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  "/api/cron/detector-eol",
+  "/api/cron/equipment-eol",
+  "/api/cron/appliance-care",
+  "/api/cron/smart-lock-battery",
+  "/api/cron/tenancy-insurance",
+  "/api/cron/inspection-reminder",
+  "/api/cron/compliance-calendar",
+  "/api/cron/rent-increase",
+  "/api/cron/violation-followup",
+  "/api/cron/founding-trial",
+  "/api/cron/rental-report",
+  "/api/cron/account-report",
+  "/api/cron/document-retention",
+  "/api/cron/landlord-campaign",
+  "/api/cron/health-digest",
+  "/api/cron/unit-progress",
+]);
+
+export type SweepCadence = "every_15_min" | "hourly";
+
+/** How often a sweep runs. Pure. */
+export function sweepCadence(path: string): SweepCadence {
+  return HOURLY_SWEEPS.has(path) ? "hourly" : "every_15_min";
+}
+
+/**
+ * Is this the tick that runs the hourly sweeps? The database timer fires at
+ * :00, :15, :30 and :45; the hourly group rides the :00 tick (minute 0 to 14).
+ * Toronto is a whole number of hours from UTC, so the UTC minute is the
+ * Toronto minute. Pure.
+ */
+export function isHourlyTick(now: Date): boolean {
+  return now.getUTCMinutes() < 15;
+}
+
+/**
+ * The sweeps to run on this tick, in SWEEP_PATHS order. `all` (a person's
+ * manual run) runs every sweep. Running a sweep twice is safe: each one
+ * stamps what it sent. Pure.
+ */
+export function sweepsForTick(now: Date, all = false): string[] {
+  const hourly = all || isHourlyTick(now);
+  return SWEEP_PATHS.filter((p) => hourly || sweepCadence(p) === "every_15_min");
+}
 
 export type SweepResult = {
   path: string;

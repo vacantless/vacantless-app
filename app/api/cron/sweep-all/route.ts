@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  SWEEP_PATHS,
   failedPath,
+  isHourlyTick,
+  sweepsForTick,
   repeatFailures,
   summarizeSweeps,
   sweepDetails,
@@ -48,8 +49,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, reason: "cron_secret_not_configured" }, { status: 200 });
   }
   const origin = req.nextUrl.origin;
+  // S857d: the calendar sweeps run on the :00 tick only (lib/cron-sweeps.ts
+  // HOURLY_SWEEPS); ?all=1 runs every sweep (a person's manual run).
+  const now = new Date();
+  const runAll = req.nextUrl.searchParams.get("all") === "1";
+  const paths = sweepsForTick(now, runAll);
+  const group = runAll ? "all" : isHourlyTick(now) ? "every_15_min+hourly" : "every_15_min";
   const results: SweepResult[] = await Promise.all(
-    SWEEP_PATHS.map(async (path): Promise<SweepResult> => {
+    paths.map(async (path): Promise<SweepResult> => {
       const started = Date.now();
       try {
         const res = await fetch(`${origin}${path}`, {
@@ -107,6 +114,8 @@ export async function GET(req: NextRequest) {
         details: {
           ...sweepDetails(results),
           "server-node": { status: null, reason: process.version },
+          // S857d: which group ran on this tick.
+          "sweep-group": { status: null, reason: group },
           ...(summary.slow.length ? { "slow-sweeps": { status: null, reason: summary.slow.join(",").slice(0, 160) } } : {}),
         },
       });

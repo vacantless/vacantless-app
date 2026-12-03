@@ -1,6 +1,7 @@
 import { getUserByIdCached } from "./auth-email-cache";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendOrgNotification } from "./notifications-server";
+import { loadEventSettings } from "./notification-settings-batch";
 import {
   getNotificationEvent,
   isDripEnqueueEnabled,
@@ -99,19 +100,6 @@ export function smartLockBatteryLine(unit: SmartLockUnitRow): string {
   return `- ${address} - replace the smart-lock batteries (${last})`;
 }
 
-async function loadSetting(
-  client: SupabaseClient,
-  orgId: string,
-): Promise<NotificationSettingRow | null> {
-  const { data } = await client
-    .from("notification_settings")
-    .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-    .eq("organization_id", orgId)
-    .eq("event_key", SMART_LOCK_BATTERY_EVENT_KEY)
-    .maybeSingle();
-  return (data as NotificationSettingRow | null) ?? null;
-}
-
 async function operatorFallbackForOrg(
   client: SupabaseClient,
   org: OrgRow,
@@ -152,6 +140,14 @@ export async function runSmartLockBatterySweep(args: {
     };
   }
 
+  // S857d: every org's setting in ONE read (was one read per org per run),
+  // and a quiet return when no org has the reminder on: the loop below would
+  // skip every org anyway (opt-in, isDripEnqueueEnabled).
+  const settings = await loadEventSettings(args.client, [SMART_LOCK_BATTERY_EVENT_KEY], args.onlyOrg);
+  if (settings.loaded && !settings.anyEnabled()) {
+    return { ok: true, reason: "nothing_due", scanned: 0, sent: 0, skipped: 0, errors: 0, details: [] };
+  }
+
   let orgQuery = args.client
     .from("organizations")
     .select(
@@ -183,7 +179,7 @@ export async function runSmartLockBatterySweep(args: {
 
   for (const org of (orgs ?? []) as OrgRow[]) {
     try {
-      const setting = await loadSetting(args.client, org.id);
+      const setting: NotificationSettingRow | null = await settings.get(org.id, SMART_LOCK_BATTERY_EVENT_KEY);
       if (!isDripEnqueueEnabled(setting)) {
         summary.skipped++;
         continue;

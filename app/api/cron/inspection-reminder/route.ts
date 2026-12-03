@@ -2,6 +2,7 @@ import { getUserByIdCached } from "@/lib/auth-email-cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
+import { loadEventSettings } from "@/lib/notification-settings-batch";
 import {
   getNotificationEvent,
   isDripEnqueueEnabled,
@@ -145,6 +146,17 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // S857d: every org's setting for this event in ONE read (was one read per
+  // org per run), and a quiet return when no org has the event on: the loop
+  // below would skip every org anyway (opt-in, isDripEnqueueEnabled).
+  const settings = await loadEventSettings(admin, [EVENT_KEY], onlyOrg);
+  if (settings.loaded && !settings.anyEnabled()) {
+    return NextResponse.json(
+      { ok: true, reason: "nothing_due", scanned: 0, sent: 0, skipped: 0, errors: 0, details: [] } satisfies Summary,
+      { status: 200 },
+    );
+  }
+
   let orgQuery = admin
     .from("organizations")
     .select(
@@ -172,13 +184,8 @@ export async function GET(req: NextRequest) {
       // Opt-in gate (ship dark): only sweep orgs that have explicitly turned the
       // event on. Absent row => isDripEnqueueEnabled false => skip. Fetched here
       // so a quiet/opt-out org costs one cheap read, not an inspection scan.
-      const { data: settingRow } = await admin
-        .from("notification_settings")
-        .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-        .eq("organization_id", org.id)
-        .eq("event_key", EVENT_KEY)
-        .maybeSingle();
-      const setting = (settingRow as NotificationSettingRow | null) ?? null;
+      // S857d: from the one read above, not a read per org.
+      const setting: NotificationSettingRow | null = await settings.get(org.id, EVENT_KEY);
       if (!isDripEnqueueEnabled(setting)) {
         summary.skipped++;
         continue;

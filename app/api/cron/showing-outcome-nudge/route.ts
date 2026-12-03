@@ -2,6 +2,7 @@ import { getUserByIdCached } from "@/lib/auth-email-cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
+import { loadEventSettings } from "@/lib/notification-settings-batch";
 import type { NotificationEmailAction } from "@/lib/email";
 import {
   getNotificationEvent,
@@ -152,6 +153,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // S857d: every org's setting for this event in ONE read (was one read per
+  // org per run). The event is on by default, so there is no quiet return
+  // here; an org with no row still runs exactly as before.
+  const settings = await loadEventSettings(admin, [EVENT_KEY], onlyOrg);
+
   let orgQuery = admin
     .from("organizations")
     .select(
@@ -180,13 +186,8 @@ export async function GET(req: NextRequest) {
       const tz: string = org.booking_timezone || "America/Toronto";
 
       // On-by-default gate (S712): absent row => enabled; explicit off => skip.
-      const { data: settingRow } = await admin
-        .from("notification_settings")
-        .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-        .eq("organization_id", org.id)
-        .eq("event_key", EVENT_KEY)
-        .maybeSingle();
-      const setting = (settingRow as NotificationSettingRow | null) ?? null;
+      // S857d: from the one read above, not a read per org.
+      const setting: NotificationSettingRow | null = await settings.get(org.id, EVENT_KEY);
       const nudgeEnabled = isOutcomeNudgeEnabled(setting);
       const autocloseEnabled = org.showing_autoclose_enabled === true;
       // Skip only when neither pass is on. The nudge pass is on by default behind

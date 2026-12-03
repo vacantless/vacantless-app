@@ -54,8 +54,21 @@ type Summary = {
   // (pending_until set, appliance_id null, not soft-deleted) past their grace.
   pendingScanned: number;
   pendingReaped: number; // reaped (bytes + row), or "would reap" in dry mode
+  // S857d: old "stale" freshness proof rows and their no-op attempts, deleted.
+  proofsPruned?: number;
+  attemptsPruned?: number;
   details: Array<Record<string, unknown>>;
 };
+
+// S857d: the freshness sweep's "stale" proof rows older than this are deleted
+// here, in batches. verified_live (and every other result) is kept forever:
+// lib/channel-provenness, provenness-load.ts, send-live and the daily live
+// check read verified_live only, and the takedown confirm reads removed only.
+// A row the freshness sweep still uses has a fresh checked_at (it moves the
+// latest row's clock forward on every repeat), so it is never this old.
+const PROOF_RETENTION_DAYS = 30;
+const PRUNE_BATCH = 200;
+const PRUNE_MAX_BATCHES = 10;
 
 function authorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -192,6 +205,69 @@ export async function GET(req: NextRequest) {
       summary.pendingReaped++;
       summary.details.push({ org: doc.organization_id, pending_capture: doc.id, bytes_removed: rm.ok });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // S857d: proof history retention. Deletes, in batches of PRUNE_BATCH (at most
+  // PRUNE_MAX_BATCHES a run):
+  //   * distribution_verifications rows with result "stale" whose checked_at is
+  //     older than PROOF_RETENTION_DAYS, and
+  //   * the freshness sweep's own "stale -> stale" system attempts older than
+  //     that (nothing happened in them; nothing reads them: the concierge page
+  //     reads agent attempts only).
+  // ?dry=1 counts the first batch only; ?force does not change the window.
+  const cutoffIso = new Date(now.getTime() - PROOF_RETENTION_DAYS * 86_400_000).toISOString();
+  summary.proofsPruned = 0;
+  summary.attemptsPruned = 0;
+  try {
+    for (let b = 0; b < PRUNE_MAX_BATCHES; b++) {
+      let vq = admin
+        .from("distribution_verifications")
+        .select("id")
+        .eq("result", "stale")
+        .lt("checked_at", cutoffIso)
+        .limit(PRUNE_BATCH);
+      if (onlyOrg) vq = vq.eq("organization_id", onlyOrg);
+      const { data: vRows, error: vErr } = await vq;
+      if (vErr) throw new Error(`proof_prune_query:${vErr.message}`);
+      const ids = ((vRows ?? []) as { id: string }[]).map((r) => r.id);
+      if (ids.length === 0) break;
+      if (dry) {
+        summary.proofsPruned += ids.length; // "would prune" (first batch only)
+        break;
+      }
+      const { error: dErr } = await admin.from("distribution_verifications").delete().in("id", ids);
+      if (dErr) throw new Error(`proof_prune_delete:${dErr.message}`);
+      summary.proofsPruned += ids.length;
+      if (ids.length < PRUNE_BATCH) break;
+    }
+    for (let b = 0; b < PRUNE_MAX_BATCHES; b++) {
+      let aq = admin
+        .from("distribution_publish_attempts")
+        .select("id")
+        .eq("actor_type", "system")
+        .eq("status_before", "stale")
+        .eq("status_after", "stale")
+        .eq("metadata->>source", "distribution_freshness_cron")
+        .lt("started_at", cutoffIso)
+        .limit(PRUNE_BATCH);
+      if (onlyOrg) aq = aq.eq("organization_id", onlyOrg);
+      const { data: aRows, error: aErr } = await aq;
+      if (aErr) throw new Error(`attempt_prune_query:${aErr.message}`);
+      const ids = ((aRows ?? []) as { id: string }[]).map((r) => r.id);
+      if (ids.length === 0) break;
+      if (dry) {
+        summary.attemptsPruned += ids.length; // "would prune" (first batch only)
+        break;
+      }
+      const { error: dErr } = await admin.from("distribution_publish_attempts").delete().in("id", ids);
+      if (dErr) throw new Error(`attempt_prune_delete:${dErr.message}`);
+      summary.attemptsPruned += ids.length;
+      if (ids.length < PRUNE_BATCH) break;
+    }
+  } catch (e: any) {
+    summary.errors++;
+    summary.details.push({ proof_prune_error: String(e?.message ?? e) });
   }
 
   return NextResponse.json(summary, { status: 200 });

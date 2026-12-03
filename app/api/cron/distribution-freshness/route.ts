@@ -70,6 +70,7 @@ import {
   type RelistRadarSettings,
 } from "@/lib/relist-radar";
 import { closeStaleRunItems } from "@/lib/run-item-closer";
+import { isRepeatVerification, type VerificationSnapshot } from "@/lib/distribution-verification-repeat";
 
 // S748: every sweep gets the full 60 s; sweep-all waits up to 50 s for each.
 export const maxDuration = 60;
@@ -116,6 +117,8 @@ type FreshnessItemRow = {
   proof_url: string | null;
   external_url: string | null;
   attempt_count: number | null;
+  /** S857d: the item's latest proof row, compared before writing a new one. */
+  last_verification_id?: string | null;
 };
 
 type DistributionRunRow = {
@@ -2179,6 +2182,61 @@ async function recordFreshnessOutcome({
   outcome: VerifierOutcome;
   nowISO: string;
 }): Promise<void> {
+  // S857d: the same answer as this item's latest row only moves that row's
+  // clock forward (checked_at, next_check_at). A new proof row and a new
+  // publish attempt are written only when the answer changes. The run item
+  // update below is unchanged apart from keeping its two pointers.
+  const metadata = {
+    source: "distribution_freshness_cron",
+    observed_result: outcome.observedResult,
+  };
+  if (item.last_verification_id) {
+    const { data: prev } = await admin
+      .from("distribution_verifications")
+      .select(
+        "run_item_id, listing_post_id, channel, verification_type, result, external_url, failure_reason, matched_fields, checked_by, metadata",
+      )
+      .eq("id", item.last_verification_id)
+      .maybeSingle();
+    const repeat = isRepeatVerification(
+      (prev as VerificationSnapshot | null) ?? null,
+      {
+        run_item_id: item.id,
+        listing_post_id: item.listing_post_id,
+        channel: item.channel,
+        verification_type: outcome.verificationType,
+        result: outcome.result,
+        external_url: outcome.externalUrl,
+        failure_reason: outcome.failureReason,
+        matched_fields: outcome.matchedFields,
+        checked_by: null,
+        metadata,
+      },
+      item.verification_status,
+    );
+    if (repeat) {
+      const { error: touchErr } = await admin
+        .from("distribution_verifications")
+        .update({ checked_at: nowISO, next_check_at: outcome.nextRetryAt })
+        .eq("id", item.last_verification_id);
+      if (touchErr) throw new Error(`verification_touch:${touchErr.message}`);
+      const { error: sameErr } = await admin
+        .from("distribution_run_items")
+        .update({
+          verification_status: outcome.result,
+          proof_url: outcome.externalUrl ?? item.proof_url,
+          attempt_count: (item.attempt_count ?? 0) + 1,
+          next_retry_at: outcome.nextRetryAt,
+          stale_after: outcome.staleAfter,
+          last_verified_at: nowISO,
+          updated_at: nowISO,
+        })
+        .eq("id", item.id);
+      if (sameErr) throw new Error(`item_update:${sameErr.message}`);
+      return;
+    }
+  }
+
   const { data: proof, error: proofErr } = await admin
     .from("distribution_verifications")
     .insert({
@@ -2196,10 +2254,7 @@ async function recordFreshnessOutcome({
       failure_reason: outcome.failureReason,
       checked_by: null,
       next_check_at: outcome.nextRetryAt,
-      metadata: {
-        source: "distribution_freshness_cron",
-        observed_result: outcome.observedResult,
-      },
+      metadata,
     })
     .select("id")
     .single();
@@ -2434,7 +2489,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await admin
     .from("distribution_run_items")
     .select(
-      "id, organization_id, run_id, channel, mode, transport, publish_status, verification_status, stale_after, next_retry_at, listing_post_id, proof_url, external_url, attempt_count",
+      "id, organization_id, run_id, channel, mode, transport, publish_status, verification_status, stale_after, next_retry_at, listing_post_id, proof_url, external_url, attempt_count, last_verification_id",
     )
     .in("publish_status", ["live", "submitted"])
     .order("updated_at", { ascending: true })

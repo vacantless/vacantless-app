@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { envFlagEnabled } from "@/lib/auto-listing-copy";
 import { sendOrgNotification } from "@/lib/notifications-server";
+import { loadEventSettings } from "@/lib/notification-settings-batch";
 import {
   getNotificationEvent,
   isDripEnqueueEnabled,
@@ -220,6 +221,22 @@ export async function GET(req: NextRequest) {
   const dry = params.get("dry") === "1";
   const onlyOrg = params.get("org");
 
+  // S857d: every org's setting for every calendar event in ONE read (was one
+  // read per org per due item per run), and a quiet return when no org has any
+  // calendar event on: both tiers below are opt-in (isDripEnqueueEnabled), so
+  // the loop would enqueue and send nothing.
+  const settings = await loadEventSettings(
+    admin,
+    Array.from(new Set([...COMPLIANCE_CALENDAR_ITEMS, ...LANDLORD_CALENDAR_ITEMS].map((i) => i.eventKey))),
+    onlyOrg,
+  );
+  if (settings.loaded && !settings.anyEnabled()) {
+    return NextResponse.json(
+      { ok: true, reason: "nothing_due", scanned: 0, enqueued: 0, notified: 0, skipped: 0, errors: 0, details: [] } satisfies Summary,
+      { status: 200 },
+    );
+  }
+
   let orgQuery = admin
     .from("organizations")
     .select(
@@ -291,13 +308,8 @@ export async function GET(req: NextRequest) {
             summary.skipped++;
             continue;
           }
-          const { data: settingRow } = await admin
-            .from("notification_settings")
-            .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-            .eq("organization_id", org.id)
-            .eq("event_key", d.item.eventKey)
-            .maybeSingle();
-          const setting = (settingRow as NotificationSettingRow | null) ?? null;
+          // S857d: from the one read above, not a read per org per item.
+          const setting: NotificationSettingRow | null = await settings.get(org.id, d.item.eventKey);
           if (!isDripEnqueueEnabled(setting)) {
             summary.skipped++;
             continue;
@@ -443,13 +455,8 @@ export async function GET(req: NextRequest) {
           summary.skipped++;
           continue;
         }
-        const { data: row } = await admin
-          .from("notification_settings")
-          .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-          .eq("organization_id", org.id)
-          .eq("event_key", d.item.eventKey)
-          .maybeSingle();
-        const setting = (row as NotificationSettingRow | null) ?? null;
+        // S857d: from the one read above, not a read per org per item.
+        const setting: NotificationSettingRow | null = await settings.get(org.id, d.item.eventKey);
         if (!isDripEnqueueEnabled(setting)) {
           summary.skipped++;
           continue;

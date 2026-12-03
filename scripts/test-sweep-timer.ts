@@ -1,7 +1,7 @@
 // S713e: the database timer runs the same sweeps GitHub does.
 // Run: npx tsx scripts/test-sweep-timer.ts
 import { readFileSync } from "node:fs";
-import { SWEEP_PATHS, summarizeSweeps } from "../lib/cron-sweeps";
+import { HOURLY_SWEEPS, SWEEP_PATHS, summarizeSweeps } from "../lib/cron-sweeps";
 
 let passed = 0;
 let failed = 0;
@@ -48,6 +48,10 @@ ok("route refuses without a password", /status: 401/.test(route));
 ok("route asks the database to check its secret", /rpc\("sweep_trigger_secret_matches"/.test(route));
 ok("route calls each sweep with CRON_SECRET", /authorization: `Bearer \$\{cronSecret\}`/.test(route));
 ok("route caps each sweep", /AbortSignal\.timeout\(PER_SWEEP_TIMEOUT_MS\)/.test(route));
+// S857d (deliberate update): the route runs this tick's group, not the whole
+// list; the calendar sweeps ride the :00 tick (scripts/test-s857d-quiet-sweeps.ts).
+ok("route runs the tick's group (S857d)", /sweepsForTick\(now, runAll\)/.test(route) && !/SWEEP_PATHS\.map/.test(route));
+ok("every hourly sweep is a listed sweep (S857d)", [...HOURLY_SWEEPS].every((p) => (SWEEP_PATHS as readonly string[]).includes(p)));
 
 const sql = readFileSync("supabase/migrations/0245_sweep_timer_in_database.sql", "utf8");
 ok("timer every 15 minutes", /'\*\/15 \* \* \* \*'/.test(sql));

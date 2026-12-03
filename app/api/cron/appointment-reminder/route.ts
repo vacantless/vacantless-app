@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
+import { loadEventSettings } from "@/lib/notification-settings-batch";
 import {
   getNotificationEvent,
   isRepairReminderEnabled,
@@ -140,6 +141,11 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // S857d: every org's setting for this event in ONE read (was one read per
+  // org per run). The event is on by default, so there is no quiet return
+  // here; an org with no row still runs exactly as before.
+  const settings = await loadEventSettings(admin, [EVENT_KEY], onlyOrg);
+
   let orgQuery = admin
     .from("organizations")
     .select("id, name, brand_color, logo_url, mail_alias, reply_to_email, booking_timezone, sms_enabled, plan");
@@ -165,13 +171,8 @@ export async function GET(req: NextRequest) {
 
       // Default-on gate (S759n): absent row => on; only an explicit
       // enabled=false row skips the org. One cheap read before the scan.
-      const { data: settingRow } = await admin
-        .from("notification_settings")
-        .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-        .eq("organization_id", org.id)
-        .eq("event_key", EVENT_KEY)
-        .maybeSingle();
-      const setting = (settingRow as NotificationSettingRow | null) ?? null;
+      // S857d: from the one read above, not a read per org.
+      const setting: NotificationSettingRow | null = await settings.get(org.id, EVENT_KEY);
       if (!isRepairReminderEnabled(setting)) {
         summary.skipped++;
         continue;

@@ -2,6 +2,7 @@ import { getUserByIdCached } from "@/lib/auth-email-cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
+import { loadEventSettings } from "@/lib/notification-settings-batch";
 import {
   getNotificationEvent,
   isDripEnqueueEnabled,
@@ -181,6 +182,17 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  // S857d: every org's warranty and consumable settings in ONE read (was two
+  // reads per org per run), and a quiet return when no org has either on: the
+  // loop below would skip every org anyway (opt-in, isDripEnqueueEnabled).
+  const settings = await loadEventSettings(admin, [WARRANTY_EVENT, CONSUMABLE_EVENT], onlyOrg);
+  if (settings.loaded && !settings.anyEnabled()) {
+    return NextResponse.json(
+      { ok: true, reason: "nothing_due", scanned: 0, sent: 0, skipped: 0, errors: 0, details: [] } satisfies Summary,
+      { status: 200 },
+    );
+  }
+
   let orgQuery = admin
     .from("organizations")
     .select(
@@ -207,15 +219,9 @@ export async function GET(req: NextRequest) {
 
       // Which kinds has this org opted into? Each event gates independently, so a
       // landlord can want warranty nudges but not consumable ones (or vice versa).
-      const getSetting = async (eventKey: string): Promise<NotificationSettingRow | null> => {
-        const { data: settingRow } = await admin
-          .from("notification_settings")
-          .select("event_key, enabled, subject_template, body_template, recipients, accent_color")
-          .eq("organization_id", org.id)
-          .eq("event_key", eventKey)
-          .maybeSingle();
-        return (settingRow as NotificationSettingRow | null) ?? null;
-      };
+      // S857d: from the one read above, not two reads per org.
+      const getSetting = (eventKey: string): Promise<NotificationSettingRow | null> =>
+        settings.get(org.id, eventKey);
       const warrantySetting = await getSetting(WARRANTY_EVENT);
       const consumableSetting = await getSetting(CONSUMABLE_EVENT);
       const warrantyOn = isDripEnqueueEnabled(warrantySetting);
