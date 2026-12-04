@@ -472,7 +472,9 @@ export function buildSnapshotBlock(
   const sections: string[] =
     health?.status === "black"
       ? [
-          "RENTERS CAN'T BOOK: no viewing times are open, so your rental pages ask renters to wait. Add viewing times and they can pick one.",
+          health.insideNoticeOnly && (health.leadHours ?? 0) > 0
+            ? `RENTERS CAN'T BOOK: your only viewing times are less than ${health.leadHours} hours away, inside your ${health.leadHours}-hour booking notice, and none are open after that. Add more viewing times, or shorten the notice in Settings.`
+            : "RENTERS CAN'T BOOK: no viewing times are open, so your rental pages ask renters to wait. Add viewing times and they can pick one.",
           summary,
         ]
       : [summary];

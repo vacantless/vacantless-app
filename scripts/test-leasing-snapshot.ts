@@ -228,6 +228,11 @@ ok("new bucket excludes lost leads", routeSource.includes("SNAPSHOT_NEW_EXCLUDED
   ok("S740: black health leads with renters can't book", b.startsWith("RENTERS CAN'T BOOK"));
   ok("S740: green health has no such line", !buildSnapshotBlock(empty, TZ, { status: "green" } as Parameters<typeof buildSnapshotBlock>[2]).includes("CAN'T BOOK"));
   ok("S740: no em dash in the line", !b.includes("\u2014"));
+  const noticeHealth = { status: "black", insideNoticeOnly: true, leadHours: 12 } as Parameters<typeof buildSnapshotBlock>[2];
+  const nb = buildSnapshotBlock(empty, TZ, noticeHealth);
+  ok("S859: notice reason named", nb.startsWith("RENTERS CAN'T BOOK") && nb.includes("12-hour booking notice") && nb.includes("shorten the notice"));
+  ok("S859: notice line has no em dash", !nb.includes("\u2014"));
+  ok("S859: plain black keeps the old line", b.includes("no viewing times are open"));
   ok("S740: action viewing times when black", snapshotAction(empty, { status: "black" }, 3).path === "/dashboard/availability");
   ok("S740: action renew when only ads", snapshotAction(empty, { status: "green" }, 3).path === "/dashboard/properties#renew-ads");
   ok("S740: action inquiries when new leads", snapshotAction({ newLeads: [lead()] }, { status: "green" }, 3).path === "/dashboard/leads");

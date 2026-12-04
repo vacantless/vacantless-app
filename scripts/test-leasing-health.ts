@@ -336,5 +336,49 @@ ok(
   staleAlerts[0]?.message.startsWith("5 listings"),
 );
 
+// S859: only today's evening times, inside a 12-hour notice at 8 am. Renters
+// cannot book (black), and the health says the times sit inside the notice.
+{
+  const todayEveningOnly: Availability = {
+    ...emptyAvail,
+    lead_hours: 12,
+    overrides: [{ day: MON_DAY, start_minute: 1020, end_minute: 1140 }],
+  };
+  const listing = {
+    propertyId: "p1",
+    address: "833 Pillette",
+    status: "available",
+    createdAtMs: Date.parse("2026-06-01T00:00:00Z"),
+    openInquiries: 0,
+    bookedInstants: [],
+  };
+  const h = assessLeasingHealth({
+    now: MON_NOW,
+    windowDays: 7,
+    availability: todayEveningOnly,
+    lastWindowChangeMs: null,
+    listings: [listing],
+  });
+  ok("S859: today-only inside notice is black", h.status === "black");
+  ok("S859: insideNoticeOnly is true", h.insideNoticeOnly === true);
+  ok("S859: leadHours carried", h.leadHours === 12);
+  const h0 = assessLeasingHealth({
+    now: MON_NOW,
+    windowDays: 7,
+    availability: { ...todayEveningOnly, lead_hours: 0 },
+    lastWindowChangeMs: null,
+    listings: [listing],
+  });
+  ok("S859: no notice means today is bookable", h0.status !== "black" && h0.insideNoticeOnly === false);
+  const hNone = assessLeasingHealth({
+    now: MON_NOW,
+    windowDays: 7,
+    availability: emptyAvail,
+    lastWindowChangeMs: null,
+    listings: [listing],
+  });
+  ok("S859: no times at all is not inside-notice", hNone.status === "black" && hNone.insideNoticeOnly === false);
+}
+
 console.log(`\nleasing-health: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

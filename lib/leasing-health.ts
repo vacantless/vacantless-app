@@ -55,6 +55,14 @@ export type LeasingHealth = {
   weekendAvailable: boolean;
   daysSinceLastWindowChange: number | null;
   alerts: LeasingHealthAlert[];
+  /**
+   * S859: true when no renter can book, but viewing times do exist inside the
+   * booking notice (e.g. today's 5 pm times with a 12-hour notice at 8 am).
+   * Lets the snapshot say why renters can't book.
+   */
+  insideNoticeOnly?: boolean;
+  /** S859: the booking notice in hours that the check used. */
+  leadHours?: number;
 };
 
 export const defaultLeasingHealthConfig: LeasingHealthConfig = {
@@ -252,6 +260,15 @@ export function assessLeasingHealth(input: LeasingHealthInput): LeasingHealth {
   const windowDays = clampWindowDays(input.windowDays || 7) || 7;
   const openDays = openBookableDays(input.availability, now, windowDays);
   const futureOpenDays = openDays.length;
+  const leadHours =
+    Number.isFinite(input.availability.lead_hours) && input.availability.lead_hours > 0
+      ? input.availability.lead_hours
+      : 0;
+  // S859: times that exist but sit inside the booking notice.
+  const insideNoticeOnly =
+    futureOpenDays === 0 &&
+    leadHours > 0 &&
+    openBookableDays({ ...input.availability, lead_hours: 0 }, now, windowDays).length > 0;
   const nextOpenDay = openDays[0] ?? null;
   const lastOpenDay = openDays[openDays.length - 1] ?? null;
   const tz = input.availability.timezone || "America/Toronto";
@@ -290,6 +307,8 @@ export function assessLeasingHealth(input: LeasingHealthInput): LeasingHealth {
       weekendAvailable,
       daysSinceLastWindowChange,
       alerts: [],
+      insideNoticeOnly,
+      leadHours,
     };
   }
 
@@ -438,5 +457,7 @@ export function assessLeasingHealth(input: LeasingHealthInput): LeasingHealth {
     weekendAvailable,
     daysSinceLastWindowChange,
     alerts,
+    insideNoticeOnly,
+    leadHours,
   };
 }
