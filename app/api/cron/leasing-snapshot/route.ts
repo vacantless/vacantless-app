@@ -513,7 +513,19 @@ export async function GET(req: NextRequest) {
           })
         : null;
 
-      const buckets: SnapshotBuckets = { newLeads, showingsToday, showingsWeek, noShowing };
+      // S859d: tenant notes drafted and waiting for the landlord's OK.
+      const { data: waitingRows } = await admin
+        .from("pending_tenant_messages")
+        .select("event_key, property:properties(address)")
+        .eq("organization_id", org.id)
+        .eq("status", "pending")
+        .limit(200);
+      const waitingDrafts = ((waitingRows ?? []) as any[]).map((r) => {
+        const prop = Array.isArray(r.property) ? r.property[0] : r.property;
+        return { eventKey: String(r.event_key ?? ""), propertyAddress: (prop?.address as string | null) ?? null };
+      });
+
+      const buckets: SnapshotBuckets = { newLeads, showingsToday, showingsWeek, noShowing, waitingDrafts };
       const counts = snapshotCounts(buckets);
 
       // Fire-on-data: a quiet day sends nothing. In normal mode we still stamp

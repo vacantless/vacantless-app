@@ -42,7 +42,56 @@ export type SnapshotBuckets = {
   showingsToday: SnapshotShowing[];
   showingsWeek: SnapshotShowing[];
   noShowing: SnapshotLead[];
+  /** S859d: tenant notes drafted and waiting for the landlord's OK. */
+  waitingDrafts?: SnapshotWaitingDraft[];
 };
+
+/** S859d: one drafted tenant note waiting in Messages. */
+export type SnapshotWaitingDraft = { eventKey: string; propertyAddress: string | null };
+
+const WAITING_DRAFT_LABELS: Record<string, string> = {
+  "leasing.seasonal_heat_on": "switch to heat",
+  "leasing.seasonal_ac_startup": "switch to A/C",
+  "leasing.seasonal_water_shutoff": "outdoor water off",
+  "leasing.seasonal_water_turnon": "outdoor water on",
+  "leasing.seasonal_furnace_filter": "furnace filter",
+  "leasing.seasonal_smoke_co_test": "smoke and CO alarm test",
+  "leasing.seasonal_dryer_vent": "dryer vent",
+  "leasing.seasonal_eavestrough": "eavestroughs",
+  "leasing.seasonal_winter_walkways": "winter walkways",
+  "leasing.rent_increase_tenant_notice": "rent increase notice",
+};
+
+/** The building part of an address: "506 Manning Avenue, Unit 1 (Main), Toronto" -> "506 Manning Avenue". */
+function buildingOf(address: string | null): string {
+  const a = (address ?? "").trim();
+  if (!a) return "";
+  return a.split(",")[0].trim();
+}
+
+/**
+ * S859d: the one line that tells the landlord tenant notes are waiting, e.g.
+ * "3 tenant notes (switch to heat: 506 Manning Avenue)". Null when none. Pure.
+ */
+export function waitingDraftsLine(drafts: readonly SnapshotWaitingDraft[] | undefined): string | null {
+  const list = drafts ?? [];
+  if (list.length === 0) return null;
+  const byLabel = new Map<string, Set<string>>();
+  for (const d of list) {
+    const label = WAITING_DRAFT_LABELS[d.eventKey] ?? "tenant note";
+    const set = byLabel.get(label) ?? new Set<string>();
+    const b = buildingOf(d.propertyAddress);
+    if (b) set.add(b);
+    byLabel.set(label, set);
+  }
+  const parts = [...byLabel.entries()].map(([label, buildings]) => {
+    const where = [...buildings].slice(0, 3).join(", ");
+    const more = buildings.size > 3 ? ` and ${buildings.size - 3} more` : "";
+    return where ? `${label}: ${where}${more}` : label;
+  });
+  const noun = list.length === 1 ? "tenant note" : "tenant notes";
+  return `WAITING FOR YOUR OK: ${list.length} ${noun} (${parts.join("; ")}). Nothing goes to tenants until you approve it in Messages.`;
+}
 
 // Per-section cap so a runaway day can't produce a 10,000-line email; the
 // overflow shows as "…and N more".
@@ -224,6 +273,7 @@ export function snapshotHasContent(
   void health;
   return (
     (listingHealth?.adCount ?? 0) > 0 ||
+    (b.waitingDrafts?.length ?? 0) > 0 ||
     b.newLeads.length > 0 ||
     b.showingsToday.length > 0 ||
     b.showingsWeek.length > 0 ||
@@ -478,6 +528,9 @@ export function buildSnapshotBlock(
           summary,
         ]
       : [summary];
+  // S859d: drafted tenant notes waiting for the landlord lead the email.
+  const waiting = waitingDraftsLine(b.waitingDrafts);
+  if (waiting) sections.splice(health?.status === "black" ? 1 : 0, 0, waiting);
   if (b.newLeads.length > 0) {
     sections.push(capped("NEW IN THE LAST 24 HOURS", b.newLeads.map((l) => leadLines(l, tz, false))));
   }
@@ -499,11 +552,13 @@ export function buildSnapshotBlock(
  * ads when that is the only work, else the inquiries. Pure.
  */
 export function snapshotAction(
-  b: Pick<SnapshotBuckets, "newLeads">,
+  b: Pick<SnapshotBuckets, "newLeads" | "waitingDrafts">,
   health: Pick<LeasingHealth, "status"> | null | undefined,
   adCount: number,
 ): { label: string; path: string } {
   if (health?.status === "black") return { label: "Add viewing times", path: "/dashboard/availability" };
+  // S859d: tenant notes waiting come before ads and renters on a quiet day.
+  if ((b.waitingDrafts?.length ?? 0) > 0 && b.newLeads.length === 0) return { label: "Open Messages", path: "/dashboard/messages" };
   if (b.newLeads.length === 0 && adCount > 0) return { label: "See your old ads", path: "/dashboard/properties#renew-ads" };
   return { label: "Open your renters", path: "/dashboard/leads" };
 }

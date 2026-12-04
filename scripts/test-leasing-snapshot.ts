@@ -8,6 +8,7 @@ import {
   snapshotAction,
   snapshotCounts,
   snapshotHasContent,
+  waitingDraftsLine,
   formatSnapshotTime,
   snapshotDateLabel,
   localDateString,
@@ -233,6 +234,29 @@ ok("new bucket excludes lost leads", routeSource.includes("SNAPSHOT_NEW_EXCLUDED
   ok("S859: notice reason named", nb.startsWith("RENTERS CAN'T BOOK") && nb.includes("12-hour booking notice") && nb.includes("shorten the notice"));
   ok("S859: notice line has no em dash", !nb.includes("\u2014"));
   ok("S859: plain black keeps the old line", b.includes("no viewing times are open"));
+  // S859d: tenant notes waiting for the landlord's OK.
+  const drafts = [
+    { eventKey: "leasing.seasonal_heat_on", propertyAddress: "506 Manning Avenue, Unit 1 (Main), Toronto, ON" },
+    { eventKey: "leasing.seasonal_heat_on", propertyAddress: "506 Manning Avenue, Unit 3 (Lower), Toronto, ON" },
+    { eventKey: "leasing.seasonal_water_shutoff", propertyAddress: "506 Manning Avenue, Unit 3 (Lower), Toronto, ON" },
+  ];
+  const line = waitingDraftsLine(drafts) ?? "";
+  ok("S859d: counts every waiting note", line.includes("3 tenant notes"));
+  ok("S859d: groups by note and building", line.includes("switch to heat: 506 Manning Avenue") && line.includes("outdoor water off: 506 Manning Avenue"));
+  ok("S859d: says nothing goes until approved", line.includes("Nothing goes to tenants until you approve"));
+  ok("S859d: no line when none waiting", waitingDraftsLine([]) === null && waitingDraftsLine(undefined) === null);
+  ok("S859d: one note reads singular", (waitingDraftsLine([drafts[0]]) ?? "").includes("1 tenant note ("));
+  ok("S859d: waiting drafts alone make the snapshot send", snapshotHasContent({ ...empty, waitingDrafts: drafts }, null, null));
+  ok("S859d: nothing waiting, empty day stays quiet", !snapshotHasContent({ ...empty, waitingDrafts: [] }, null, null));
+  const wb = buildSnapshotBlock({ ...empty, waitingDrafts: drafts }, TZ, { status: "green" } as Parameters<typeof buildSnapshotBlock>[2]);
+  ok("S859d: waiting line leads the email", wb.startsWith("WAITING FOR YOUR OK"));
+  const bb = buildSnapshotBlock({ ...empty, waitingDrafts: drafts }, TZ, blackHealth);
+  ok("S859d: can't-book still leads, waiting second", bb.startsWith("RENTERS CAN'T BOOK") && bb.indexOf("WAITING FOR YOUR OK") > 0);
+  ok("S859d: button opens Messages on a quiet day", snapshotAction({ newLeads: [], waitingDrafts: drafts }, { status: "green" }, 3).path === "/dashboard/messages");
+  ok("S859d: new renters still win the button", snapshotAction({ newLeads: [lead()], waitingDrafts: drafts }, { status: "green" }, 0).path === "/dashboard/leads");
+  ok("S859d: no em dash in the line", !line.includes("\u2014"));
+  const route = readFileSync("app/api/cron/leasing-snapshot/route.ts", "utf8");
+  ok("S859d: cron reads pending drafts", route.includes('from("pending_tenant_messages")') && route.includes('.eq("status", "pending")'));
   ok("S740: action viewing times when black", snapshotAction(empty, { status: "black" }, 3).path === "/dashboard/availability");
   ok("S740: action renew when only ads", snapshotAction(empty, { status: "green" }, 3).path === "/dashboard/properties#renew-ads");
   ok("S740: action inquiries when new leads", snapshotAction({ newLeads: [lead()] }, { status: "green" }, 3).path === "/dashboard/leads");

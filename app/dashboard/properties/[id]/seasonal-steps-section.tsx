@@ -41,9 +41,9 @@ export function SeasonalStepsSection({
       <p className="text-sm text-gray-600">
         Write how each job is done in this unit, once. Each season, the note to the tenant
         carries your steps and photos. A new tenant gets the same help. You check every note
-        before it goes. Turn each note on in{" "}
-        <Link href="/dashboard/messages" className="font-medium underline">
-          Messages
+        before it goes, on the Messages page. Turn each note on in{" "}
+        <Link href="/dashboard/automations/every-message" className="font-medium underline">
+          Every message we send
         </Link>
         .
       </p>
