@@ -1,0 +1,37 @@
+// S859b: hero proof bar, two buttons, contact as a text link.
+// Run: npx tsx scripts/test-s859b-hero-proof.ts
+import { readFileSync } from "node:fs";
+import { PROOF } from "../lib/proof-stats";
+
+let passed = 0;
+let failed = 0;
+function ok(name: string, cond: boolean) {
+  if (cond) passed++;
+  else {
+    failed++;
+    console.error(`FAIL: ${name}`);
+  }
+}
+
+const home = readFileSync("app/page.tsx", "utf8");
+const heroStart = home.indexOf("function Hero()");
+const heroEnd = home.indexOf("const HERO_PROOF");
+const hero = home.slice(heroStart, heroEnd);
+const bar = home.slice(heroEnd, home.indexOf("const STOP_DOING"));
+
+ok("hero renders the proof bar", hero.includes("<HeroProofBar />"));
+ok("second hero paragraph is gone", !home.includes("Press Set Live and your ad goes up"));
+ok("Start free is the main button", hero.includes("<PrimaryButton href=\"/signup\">{SIGNUP_LABEL}</PrimaryButton>"));
+ok("Talk to our team is not a button in the hero", !/<SecondaryButton href=\{CONTACT_HREF\}/.test(hero));
+ok("Talk to our team stays as a text link", /<a href=\{CONTACT_HREF\}/.test(hero) && hero.includes("{CONTACT_LABEL}"));
+ok("live account comes before the contact link", hero.indexOf("See a live account") < hero.indexOf("{CONTACT_LABEL}"));
+ok("live account is still a plain link", /<a\s+href="https:\/\/app\.vacantless\.com\/demo"/.test(hero));
+ok("bar reads the figures from PROOF", bar.includes("PROOF.inquiries") && bar.includes("PROOF.viewings") && bar.includes("PROOF.withinHour"));
+ok("no hard-coded figures in the bar", !bar.includes(String(PROOF.inquiries)) && !bar.includes(String(PROOF.viewings)));
+ok("bar keeps the honest label", bar.includes("Your results will vary") && bar.includes("Windsor"));
+ok("9 in 10 is of renters who booked", bar.includes("of renters who booked"));
+ok("works-with line names, no logos", bar.includes("Works with Kijiji, Rentals.ca, Zumper, Facebook Marketplace, Stripe and Rotessa.") && !/<img|<Image/.test(bar));
+ok("no em dash in the hero or bar", !(hero + bar).includes("—"));
+
+console.log(`\ns859b-hero-proof: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

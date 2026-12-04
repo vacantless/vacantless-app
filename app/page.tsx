@@ -5,7 +5,7 @@ import { VendorCostTable } from "@/components/vendor-cost-table";
 import { SavingsBand } from "@/components/savings-band";
 import { MarketingHeader } from "@/components/marketing-chrome";
 import { OPERATOR_LINE } from "@/lib/operator-line";
-import { LEASING_PROOF_STATS, POSTING_PROOF } from "@/lib/proof-stats";
+import { LEASING_PROOF_STATS, POSTING_PROOF, PROOF } from "@/lib/proof-stats";
 import { TIERS, FREE_RENTAL_POSTING_LINE, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, POSTING_ADDON, EXTRA_RENTAL } from "@/lib/billing";
 import { HOW_TO_COUNT_WORD } from "@/lib/how-to-videos";
 import type { ReactNode } from "react";
@@ -160,20 +160,13 @@ function Hero() {
             <span className="block">Fill the vacancy.{" "}</span>
             <span className="block">Then the rental runs itself.</span>
           </h1>
-          <p className="mb-[18px] max-w-[34rem] text-[clamp(1.1rem,1.8vw,1.32rem)] font-semibold leading-[1.4] text-[#203029]">
+          <p className="mb-[26px] max-w-[34rem] text-[clamp(1.1rem,1.8vw,1.32rem)] font-semibold leading-[1.4] text-[#203029]">
             Ads posted and kept up, every renter answered and booked, then rent, repairs, notices and taxes on any paid plan.
           </p>
-          <p className="mb-[26px] max-w-[34rem] text-[clamp(1.02rem,1.6vw,1.16rem)] leading-[1.55] text-[#384a42]">
-            Press Set Live and your ad goes up on the rental sites. Every renter
-            gets a reply in seconds and books a viewing from your hours. Your
-            crew updates each turnover from a link. After move-in, rent,
-            repairs, rent increases and LTB notices run from the same place.
-          </p>
-          <div className="mb-3.5 flex flex-wrap items-center gap-3">
+          {/* S859b (REVIEW-S857-UI-DESIGN item 4a): two buttons, Start free
+              then See a live account; Talk to our team is a text link. */}
+          <div className="mb-2 flex flex-wrap items-center gap-3">
             <PrimaryButton href="/signup">{SIGNUP_LABEL}</PrimaryButton>
-            <SecondaryButton href={CONTACT_HREF}>
-              {CONTACT_LABEL}
-            </SecondaryButton>
             {process.env.DEMO_ACCOUNT_EMAIL ? (
               /* S800d: a plain link. A Next Link is prefetched on the app host, and a
                  prefetch of /demo signed every visitor in to the demo. */
@@ -185,6 +178,11 @@ function Hero() {
               </a>
             ) : null}
           </div>
+          <p className="mb-3.5 text-[0.9rem]">
+            <a href={CONTACT_HREF} className="font-semibold text-[#15211d] underline underline-offset-2 hover:text-[var(--color-accent-strong)]">
+              {CONTACT_LABEL}
+            </a>
+          </p>
           <p className="max-w-[34rem] text-[0.86rem] font-semibold leading-snug text-[#59655f]">
             <span className="text-[var(--color-accent-strong)]">Free for one rental.</span>{" "}
             Paid plans from CA$29 a month. No card to start. Cancel any time.
@@ -197,7 +195,46 @@ function Hero() {
         </div>
         <ProductPreview />
       </div>
+      <HeroProofBar />
     </section>
+  );
+}
+
+/* S859b (REVIEW-S857-UI-DESIGN item 4c, 4d): the true figures in the first
+   screen, with the same honest label as LeasingProof, then the names of the
+   services it works with (text, no logos). Figures come from lib/proof-stats. */
+const HERO_PROOF: readonly { value: string; label: string }[] = [
+  { value: String(PROOF.inquiries), label: "renter inquiries" },
+  { value: String(PROOF.viewings), label: "viewings booked" },
+  { value: PROOF.withinHour, label: "of renters who booked did it within an hour" },
+];
+const WORKS_WITH_LINE =
+  "Works with Kijiji, Rentals.ca, Zumper, Facebook Marketplace, Stripe and Rotessa.";
+
+function HeroProofBar() {
+  return (
+    <div className="border-t border-[#d9e1dc] bg-white/70">
+      <div className="mx-auto w-[min(1120px,calc(100%-32px))] py-6">
+        <ul className="grid list-none grid-cols-3 gap-3 p-0 sm:gap-6">
+          {HERO_PROOF.map((s) => (
+            <li key={s.label}>
+              <b className="block text-[clamp(1.35rem,3vw,2rem)] font-extrabold leading-none text-[#15211d]">
+                {s.value}
+              </b>
+              <span className="mt-1.5 block text-[0.8rem] leading-snug text-[#59655f] sm:text-[0.9rem]">
+                {s.label}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-[0.78rem] leading-snug text-[#59655f]">
+          On our own rentals in Windsor, Ontario, since May 2026. Your results will vary.
+        </p>
+        <p className="mt-1 text-[0.86rem] font-semibold leading-snug text-[#384a42]">
+          {WORKS_WITH_LINE}
+        </p>
+      </div>
+    </div>
   );
 }
 
