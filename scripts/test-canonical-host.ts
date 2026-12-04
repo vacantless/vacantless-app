@@ -52,6 +52,8 @@ const CANONICAL_PAGES: [string, string][] = [
   ["app/page.tsx", "/"],
   ["app/about/page.tsx", "/about"],
   ["app/compare/showinghero/page.tsx", "/compare/showinghero"],
+  ["app/compare/singlekey/page.tsx", "/compare/singlekey"],
+  ["app/compare/tenantcloud/page.tsx", "/compare/tenantcloud"],
   ["app/data-deletion/page.tsx", "/data-deletion"],
   ["app/how-to/page.tsx", "/how-to"],
   ["app/legal/trade-terms/page.tsx", "/legal/trade-terms"],

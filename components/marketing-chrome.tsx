@@ -132,6 +132,12 @@ export function MarketingFooter() {
           <Link href="/compare/showinghero" className="hover:text-[#15211d]">
             Vacantless vs ShowingHero
           </Link>
+          <Link href="/compare/singlekey" className="hover:text-[#15211d]">
+            Vacantless vs SingleKey
+          </Link>
+          <Link href="/compare/tenantcloud" className="hover:text-[#15211d]">
+            Vacantless vs TenantCloud
+          </Link>
           <Link href="/fix" className="hover:text-[#15211d]">
             Landlord problems, fixed
           </Link>

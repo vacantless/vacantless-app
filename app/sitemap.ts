@@ -20,6 +20,8 @@ const MARKETING_PAGES: MetadataRoute.Sitemap = [
   { url: `${WWW}/realtors`, changeFrequency: "monthly", priority: 0.8 },
   { url: `${WWW}/partners`, changeFrequency: "monthly", priority: 0.5 },
   { url: `${WWW}/compare/showinghero`, changeFrequency: "monthly", priority: 0.8 },
+  { url: `${WWW}/compare/singlekey`, changeFrequency: "monthly", priority: 0.8 },
+  { url: `${WWW}/compare/tenantcloud`, changeFrequency: "monthly", priority: 0.8 },
   { url: `${WWW}/how-to`, changeFrequency: "monthly", priority: 0.7 },
   { url: `${WWW}/tools/rent-increase`, changeFrequency: "monthly", priority: 0.9 },
   { url: `${WWW}/tools/standard-lease`, changeFrequency: "monthly", priority: 0.9 },
