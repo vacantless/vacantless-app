@@ -32,7 +32,7 @@ const nav = readFileSync("app/dashboard/dashboard-nav.tsx", "utf8");
 ok("bar only below lg", /aria-label="Daily work"[\s\S]{0,200}lg:hidden/.test(nav));
 ok("bar not printed", /aria-label="Daily work"[\s\S]{0,300}print:hidden/.test(nav));
 ok("bar clears the iPhone home line", nav.includes("pb-[env(safe-area-inset-bottom)]"));
-ok("fifth place is More, opening the menu", /setOpen\(\(v\) => !v\);[\s\S]{0,400}\{open \? "Close" : "More"\}/.test(nav));
+ok("fifth place is More, opening the menu", /setOpen\(\(v\) => !v\);[\s\S]{0,900}\{open \? "Close" : "More"\}/.test(nav));
 
 const layout = readFileSync("app/dashboard/layout.tsx", "utf8");
 ok("page leaves room for the bar on phones only", layout.includes("pb-28 pt-8 lg:pb-8"));

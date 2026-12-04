@@ -6,6 +6,104 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { setSelectedOrg } from "./org-actions";
 import { Icons } from "@/components/icons";
+import { badgeText, countSpoken, NO_COUNTS, titleWithCount, tabTotal, type NavCounts } from "@/lib/nav-counts";
+
+// S858a (REVIEW-S857 quick win 2): numbers on the menu. Asked after the page
+// shows, again on each page change at most every 20 seconds, and when the tab
+// comes back into view. No page waits on them (lib/nav-counts.ts).
+const COUNTS_MIN_GAP_MS = 20_000;
+
+function useNavCounts(pathname: string): NavCounts {
+  const [counts, setCounts] = useState<NavCounts>(NO_COUNTS);
+  const lastAt = useRef(0);
+  const load = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastAt.current < COUNTS_MIN_GAP_MS) return;
+    lastAt.current = now;
+    try {
+      const res = await fetch("/api/nav-counts", { cache: "no-store" });
+      if (!res.ok) return;
+      const j = (await res.json()) as Partial<NavCounts>;
+      setCounts({
+        renters: Number(j.renters) || 0,
+        viewings: Number(j.viewings) || 0,
+        repairs: Number(j.repairs) || 0,
+        urgentRepairs: Number(j.urgentRepairs) || 0,
+      });
+    } catch {
+      /* no numbers this time; the menu works the same */
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [pathname, load]);
+  useEffect(() => {
+    function onShow() {
+      if (document.visibilityState === "visible") void load();
+    }
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, [load]);
+  return counts;
+}
+
+/** Keeps "(3) " at the front of the tab title, even after a page sets its own. */
+function useTitleCount(total: number) {
+  useEffect(() => {
+    const apply = () => {
+      const next = titleWithCount(document.title, total);
+      if (next !== document.title) document.title = next;
+    };
+    apply();
+    const obs = new MutationObserver(apply);
+    obs.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => {
+      obs.disconnect();
+      const clean = titleWithCount(document.title, 0);
+      if (clean !== document.title) document.title = clean;
+    };
+  }, [total]);
+}
+
+type CountKind = "renters" | "viewings" | "repairs";
+const COUNT_KIND: Record<string, CountKind> = {
+  "/dashboard/leads": "renters",
+  "/dashboard/showings": "viewings",
+  "/dashboard/maintenance": "repairs",
+};
+
+function countFor(href: string, c: NavCounts): { n: number; urgent: boolean; spoken: string } {
+  const kind = COUNT_KIND[href];
+  if (!kind) return { n: 0, urgent: false, spoken: "" };
+  return {
+    n: c[kind],
+    urgent: kind === "repairs" && c.urgentRepairs > 0,
+    spoken: countSpoken(kind, c[kind], c.urgentRepairs),
+  };
+}
+
+/** The small number beside a menu word. Red only for an urgent repair. */
+function CountBadge({ n, urgent, spoken, variant }: { n: number; urgent: boolean; spoken: string; variant: "bar" | "phone" | "sheet" }) {
+  const text = badgeText(n);
+  if (!text) return null;
+  const tone = urgent
+    ? "bg-red-600 text-white"
+    : variant === "bar"
+      ? "bg-white text-gray-900"
+      : "bg-brand text-white";
+  const place =
+    variant === "phone"
+      ? "absolute -right-2.5 -top-1.5 min-w-[1.125rem] px-1 text-[10px] leading-[1.125rem] ring-2 ring-white"
+      : "ml-1.5 min-w-[1.25rem] px-1.5 text-[11px] leading-5";
+  return (
+    <>
+      <span aria-hidden className={`inline-block rounded-full text-center font-bold tabular-nums ${tone} ${place}`}>
+        {text}
+      </span>
+      <span className="sr-only">, {spoken}</span>
+    </>
+  );
+}
 
 // ============================================================================
 // Dashboard navigation - IA v2 (S427).
@@ -193,6 +291,8 @@ export function DashboardNav({
   const [accountOpen, setAccountOpen] = useState(false); // desktop org menu
   const accountRef = useRef<HTMLDivElement>(null);
   const [switching, startSwitch] = useTransition();
+  const counts = useNavCounts(pathname);
+  useTitleCount(tabTotal(counts, postLeaseEnabled));
 
   // A real agent belongs to more than one org — only then does any switcher /
   // agent-book surface appear. Single-org users see the nav exactly as before.
@@ -265,6 +365,7 @@ export function DashboardNav({
             className={linkCls(isActive(pathname, item))}
           >
             {item.label}
+            <CountBadge {...countFor(item.href, counts)} variant="bar" />
           </Link>
         ))}
 
@@ -379,6 +480,7 @@ export function DashboardNav({
           currentOrgId={currentOrgId}
           switching={switching}
           onSwitch={switchOrg}
+          counts={counts}
         />
       )}
 
@@ -401,7 +503,10 @@ export function DashboardNav({
                       active ? "text-brand" : "hover:text-gray-900"
                     }`}
                   >
-                    <Icon className="h-5 w-5" />
+                    <span className="relative">
+                      <Icon className="h-5 w-5" />
+                      <CountBadge {...countFor(item.href, counts)} variant="phone" />
+                    </span>
                     {item.label}
                   </Link>
                 </li>
@@ -420,7 +525,12 @@ export function DashboardNav({
                   open ? "text-brand" : "hover:text-gray-900"
                 }`}
               >
-                <span aria-hidden className="text-lg leading-5">{open ? "×" : "⋯"}</span>
+                <span className="relative">
+                  <span aria-hidden className="text-lg leading-5">{open ? "×" : "⋯"}</span>
+                  {!open && postLeaseEnabled && (
+                    <CountBadge {...countFor("/dashboard/maintenance", counts)} variant="phone" />
+                  )}
+                </span>
                 {open ? "Close" : "More"}
               </button>
             </li>
@@ -450,8 +560,11 @@ function PhoneMoreSheet({
   currentOrgId,
   switching,
   onSwitch,
+  counts,
 }: {
   onClose: () => void;
+  /** S858a: the menu numbers; Repairs shows its count here on a phone. */
+  counts: NavCounts;
   primary: NavItem[];
   account: NavItem[];
   pathname: string;
@@ -568,6 +681,7 @@ function PhoneMoreSheet({
             {primary.map((item) => (
               <Link key={item.href} href={item.href} onClick={onClose} className={rowCls(isActive(pathname, item))}>
                 {item.label}
+                <CountBadge {...countFor(item.href, counts)} variant="sheet" />
               </Link>
             ))}
           </div>
