@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import type { FunnelPage } from "@/lib/stranger-funnel";
 
 // S800 (REVIEW-S799 item 8): counts one visit to this page (app/api/funnel/visit).
 // Same host as the page, so no cross-site request and no extra cookie rules.
@@ -8,7 +9,7 @@ import { useEffect } from "react";
 // view (app/api/funnel/seen), so we can see how far down people get. It waits
 // for the visit call first, because that call sets the browser id. Sections
 // are sent in small batches, and once more when the page is left.
-export function VisitBeacon({ page, sections }: { page: "home" | "signup"; sections?: readonly string[] }) {
+export function VisitBeacon({ page, sections }: { page: FunnelPage; sections?: readonly string[] }) {
   useEffect(() => {
     let stop = () => {};
     let gone = false;

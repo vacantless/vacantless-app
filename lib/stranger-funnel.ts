@@ -6,6 +6,7 @@
 // ============================================================================
 
 import type { AccountCounts } from "@/lib/new-account-watch";
+import { TOOL_FUNNEL_PAGES, type ToolFunnelPage } from "@/lib/tool-next-step";
 
 export const FUNNEL_DAYS = 30;
 
@@ -76,8 +77,12 @@ export function cleanVisitor(v: string | null | undefined): string | null {
   return UUID_RE.test(s) ? s : null;
 }
 
-export function cleanPage(v: unknown): "home" | "signup" | null {
-  return v === "home" || v === "signup" ? v : null;
+export type FunnelPage = "home" | "signup" | ToolFunnelPage;
+
+/** S858b: the free form pages and their downloads count too (lib/tool-next-step). */
+export function cleanPage(v: unknown): FunnelPage | null {
+  if (v === "home" || v === "signup") return v;
+  return typeof v === "string" && TOOL_FUNNEL_PAGES.includes(v) ? (v as ToolFunnelPage) : null;
 }
 
 /** Crawlers and link previews are not people. */

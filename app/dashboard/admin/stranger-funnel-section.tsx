@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadOutsideAccounts } from "@/lib/account-counts-server";
+import { toolReach } from "@/lib/tool-next-step";
 import {
   FUNNEL_DAYS,
   SECTION_COUNT_STARTED,
@@ -36,6 +37,8 @@ export async function StrangerFunnelSection({ admin }: { admin: SupabaseClient |
     accounts,
   });
   const drop = biggestDrop(steps);
+  // S858b: the free Board form pages and their downloads.
+  const tools = toolReach(rows);
 
   return (
     <section className="space-y-3">
@@ -68,6 +71,31 @@ export async function StrangerFunnelSection({ admin }: { admin: SupabaseClient |
         </tbody>
       </table>
       {drop && <p className="text-xs text-slate-600">{drop}</p>}
+
+      {/* S858b: do the free Board form pages bring anyone? */}
+      <h2 className="pt-3 text-sm font-semibold text-slate-700">Free form pages, last {FUNNEL_DAYS} days</h2>
+      <p className="text-xs text-slate-500">
+        Browsers that opened each page, and how many downloaded the filled form. Counting started Dec 4, 2026.
+        Standard Lease downloads are not counted.
+      </p>
+      <table className="w-full max-w-xl text-sm">
+        <thead>
+          <tr className="text-left text-xs text-slate-500">
+            <th className="py-1 font-medium">Page</th>
+            <th className="py-1 text-right font-medium">Opened</th>
+            <th className="py-1 text-right font-medium">Downloaded</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tools.map((t) => (
+            <tr key={t.key} className="border-t border-slate-100">
+              <td className="py-1.5 text-slate-800">{t.label}</td>
+              <td className="py-1.5 text-right font-semibold tabular-nums text-slate-900">{t.visitors}</td>
+              <td className="py-1.5 text-right tabular-nums text-slate-600">{t.key === "lease" ? "" : t.downloads}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
 
       {/* S835i: how far down the homepage people get. */}
       <h2 className="pt-3 text-sm font-semibold text-slate-700">How far down the homepage, last {FUNNEL_DAYS} days</h2>

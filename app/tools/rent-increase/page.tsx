@@ -1,3 +1,4 @@
+import { VisitBeacon } from "@/components/visit-beacon";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mergeGuidelineRows } from "@/lib/guideline-server";
 import { ONTARIO_GUIDELINE } from "@/lib/rent-increase";
@@ -186,6 +187,7 @@ export default async function RentIncreaseToolPage() {
         />
       </main>
       <MarketingFooter />
+      <VisitBeacon page="tool_n1" />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { VisitBeacon } from "@/components/visit-beacon";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LEASE_TOOL_PATH, LEASE_TOOL_SIGNUP_HREF } from "@/lib/standard-lease-tool";
@@ -262,6 +263,7 @@ export default function StandardLeaseToolPage() {
         />
       </main>
       <MarketingFooter />
+      <VisitBeacon page="tool_lease" />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { VisitBeacon } from "@/components/visit-beacon";
 import { N8Tool } from "@/components/n8-tool";
 import {
   MarketingCta,
@@ -141,6 +142,7 @@ export default function N8ToolPage() {
         />
       </main>
       <MarketingFooter />
+      <VisitBeacon page="tool_n8" />
     </div>
   );
 }

@@ -7,6 +7,8 @@
 // a different number on the form.
 
 import { useMemo, useState } from "react";
+import { ToolDone } from "@/components/tool-done";
+import { countToolDownload } from "@/lib/tool-next-step";
 import Link from "next/link";
 import {
   centsToDollars,
@@ -34,6 +36,7 @@ const button =
   "inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-[0.95rem] font-bold transition";
 
 export function RentIncreaseTool({ guideline, today }: Props) {
+  const [downloaded, setDownloaded] = useState(false); // S858b
   const [rent, setRent] = useState("");
   const [start, setStart] = useState("");
   const [exempt, setExempt] = useState(false);
@@ -257,6 +260,11 @@ export function RentIncreaseTool({ guideline, today }: Props) {
             aria-disabled={!canFill}
             target="_blank"
             rel="noopener"
+            onClick={() => {
+              if (!canFill) return;
+              setDownloaded(true);
+              countToolDownload("n1");
+            }}
           >
             Download the filled N1 (PDF)
           </a>
@@ -270,6 +278,7 @@ export function RentIncreaseTool({ guideline, today }: Props) {
             Print a review copy
           </a>
         </div>
+        {downloaded && <ToolDone tool="n1" signupHref={TOOL_SIGNUP_HREF} />}
         {!canFill && (
           <p className="mt-2 text-[0.82rem] text-[#59655f]">
             {result && result.exempt && result.newRentCents == null

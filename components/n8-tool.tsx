@@ -5,6 +5,8 @@
 // a route that recomputes everything on the server from the same inputs.
 
 import { useMemo, useState } from "react";
+import { ToolDone } from "@/components/tool-done";
+import { countToolDownload } from "@/lib/tool-next-step";
 import Link from "next/link";
 import { SERVICE_METHODS, longDate, moneyToCents } from "@/lib/n4-tool";
 import {
@@ -26,6 +28,7 @@ const label = "mb-1 block text-[0.86rem] font-bold text-[#384a42]";
 const button = "inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-[0.95rem] font-bold transition";
 
 export function N8Tool({ today }: { today: string }) {
+  const [downloaded, setDownloaded] = useState(false); // S858b
   const [rent, setRent] = useState("");
   const [served, setServed] = useState(today);
   const [method, setMethod] = useState<N12ServiceMethod>("hand");
@@ -230,10 +233,16 @@ export function N8Tool({ today }: { today: string }) {
             aria-disabled={!canFill}
             target="_blank"
             rel="noopener"
+            onClick={() => {
+              if (!canFill) return;
+              setDownloaded(true);
+              countToolDownload("n8");
+            }}
           >
             Download the filled N8 (PDF)
           </a>
         </div>
+        {downloaded && <ToolDone tool="n8" signupHref={N8_TOOL_SIGNUP_HREF} />}
         {!canFill && (
           <ul className="mt-2 grid gap-0.5 text-[0.82rem] text-[#59655f]">
             {result ? result.problems.map((p) => <li key={p.code}>{p.text}</li>) : <li>Finish step 1 to turn on the download.</li>}
