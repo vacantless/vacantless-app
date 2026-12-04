@@ -193,6 +193,9 @@ function Hero() {
             Made for Canada: Kijiji, Rentals.ca, Zumper and Ontario&apos;s LTB forms.
           </p>
         </div>
+        {/* S859f: on phones the figures come before the product preview, so a
+            visitor sees the proof without scrolling past the mock screens. */}
+        <HeroProofBar inline />
         <ProductPreview />
       </div>
       <HeroProofBar />
@@ -211,10 +214,16 @@ const HERO_PROOF: readonly { value: string; label: string }[] = [
 const WORKS_WITH_LINE =
   "Works with Kijiji, Rentals.ca, Zumper, Facebook Marketplace, Stripe and Rotessa.";
 
-function HeroProofBar() {
+function HeroProofBar({ inline = false }: { inline?: boolean }) {
   return (
-    <div className="border-t border-[#d9e1dc] bg-white/70">
-      <div className="mx-auto w-[min(1120px,calc(100%-32px))] py-6">
+    <div
+      className={
+        inline
+          ? "-mt-4 rounded-lg border border-[#d9e1dc] bg-white/70 lg:hidden"
+          : "hidden border-t border-[#d9e1dc] bg-white/70 lg:block"
+      }
+    >
+      <div className={inline ? "px-4 py-5" : "mx-auto w-[min(1120px,calc(100%-32px))] py-6"}>
         <ul className="grid list-none grid-cols-3 gap-3 p-0 sm:gap-6">
           {HERO_PROOF.map((s) => (
             <li key={s.label}>
