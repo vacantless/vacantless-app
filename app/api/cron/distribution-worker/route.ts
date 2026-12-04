@@ -40,6 +40,7 @@ import { isRobotPostedChannel, robotNextStep } from "@/lib/posting-lanes";
 import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-posting-access";
 import { standingApprovalApplies, standingApprovalAudit, STANDING_APPROVAL_SOURCE } from "@/lib/posting-autopilot";
 import { triggerPostNow } from "@/lib/post-now";
+import { shouldNudgePostNow, NUDGE_UNTIL_MINUTES } from "@/lib/robot-heartbeat";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
 import {
   daysParked,
@@ -93,6 +94,8 @@ type Summary = {
   postNow?: boolean;
   /** S681: how many stuck-backlog alerts this invocation actually delivered. */
   sweptAlerts: number;
+  /** S859g: an approved post waited 20+ minutes, so the robot was asked to run again. */
+  postNowNudge?: boolean;
   /**
    * S681: why the sweep did nothing, when it did nothing. The first version
    * returned a bare 0 on error, so a swallowed PostgREST failure looked exactly
@@ -357,6 +360,30 @@ export async function GET(req: NextRequest) {
   const sweep = await runStuckSweep(admin);
   base.sweptAlerts = sweep.alerted;
   if (sweep.skipped) base.sweepSkipped = sweep.skipped;
+
+  // S859g: a post-now request can be lost, and the scheduled run is up to 3
+  // hours away. Ask again for an approval that has waited 20 to 50 minutes.
+  // The window keeps an item stuck for another reason (signed out) from
+  // starting a run every 15 minutes.
+  try {
+    const since = new Date(Date.now() - NUDGE_UNTIL_MINUTES * 60_000).toISOString();
+    const { data: waiting } = await admin
+      .from("distribution_run_items")
+      .select("operator_submit_approved_at")
+      .eq("mode", "concierge")
+      .eq("publish_status", "needs_operator")
+      .is("concierge_claimed_by", null)
+      .gte("operator_submit_approved_at", since)
+      .limit(50);
+    const approvedAt = ((waiting ?? []) as { operator_submit_approved_at: string | null }[])
+      .map((r) => r.operator_submit_approved_at)
+      .filter((x): x is string => !!x);
+    if (shouldNudgePostNow(approvedAt, new Date())) {
+      base.postNowNudge = await triggerPostNow();
+    }
+  } catch {
+    // Best effort: the scheduled run is the fallback.
+  }
 
   // Env dark gate (posting only).
   if (!envFlagEnabled(process.env.DISTRIBUTION_WORKER_ENABLED)) {

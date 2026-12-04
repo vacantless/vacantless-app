@@ -20,6 +20,7 @@ import {
   type HealthInput,
   type ProxyStatus,
 } from "@/lib/health-digest";
+import { HOME_LANE_CHANNELS } from "@/lib/robot-heartbeat";
 
 // S720: the daily health email to Noam (lib/health-digest.ts says why).
 // Called every 15 minutes by /api/cron/sweep-all; sends once a day, the first
@@ -223,8 +224,33 @@ export async function GET(req: NextRequest) {
     portalCounts.set(k, cur);
   }
 
+  // S859g: the home computer's last check-in and the Rentals.ca posts waiting for it.
+  const [beatRes, homeWaitRes] = await Promise.all([
+    admin.from("worker_heartbeats").select("last_seen_at").eq("runner", "home").maybeSingle(),
+    admin
+      .from("distribution_run_items")
+      .select("channel, operator_submit_approved_at")
+      .eq("mode", "concierge")
+      .eq("publish_status", "needs_operator")
+      .is("concierge_claimed_by", null)
+      .in("channel", [...HOME_LANE_CHANNELS])
+      .not("operator_submit_approved_at", "is", null)
+      .limit(100),
+  ]);
+  const homeRunner = beatRes.error || homeWaitRes.error
+    ? { checked: false, lastSeenAt: null, waiting: [] }
+    : {
+        checked: true,
+        lastSeenAt: (beatRes.data as { last_seen_at: string } | null)?.last_seen_at ?? null,
+        waiting: ((homeWaitRes.data ?? []) as { channel: string; operator_submit_approved_at: string }[]).map((r) => ({
+          channel: r.channel,
+          approvedAt: r.operator_submit_approved_at,
+        })),
+      };
+
   const input: HealthInput = {
     now,
+    homeRunner,
     sweeps: (sweepsRes.data ?? []) as HealthInput["sweeps"],
     lastSweepAt: (lastSweepRes.data as { ran_at: string } | null)?.ran_at ?? null,
     appErrors: appErrRes.error ? null : ((appErrRes.data ?? []) as { path: string | null }[]),
