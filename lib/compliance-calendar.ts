@@ -57,6 +57,8 @@ export type ComplianceCalendarItem = {
 // glance still catches them. Extend by adding a row here AND registering the
 // matching event in lib/notifications.ts — no cron/UI changes needed.
 export const COMPLIANCE_CALENDAR_ITEMS: readonly ComplianceCalendarItem[] = [
+  // S859c: heating season starts (Toronto requires heat from Sept 15) — switch to heat.
+  { eventKey: "leasing.seasonal_heat_on", anchorMonth: 9, anchorDay: 25, leadDays: 14, graceDays: 14 },
   // Heating season begins — change the furnace filter.
   { eventKey: "leasing.seasonal_furnace_filter", anchorMonth: 10, anchorDay: 1, leadDays: 14, graceDays: 7 },
   // Before first frost — winterize the outdoor faucets.
@@ -129,6 +131,7 @@ export const FREEHOLD_ONLY_COMPLIANCE_EVENT_KEYS = [
   "leasing.seasonal_eavestrough",
   "leasing.seasonal_winter_walkways",
   "leasing.seasonal_ac_startup",
+  "leasing.seasonal_heat_on",
 ] as const;
 
 export const ALL_PROPERTIES_COMPLIANCE_EVENT_KEYS = [

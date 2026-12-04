@@ -996,6 +996,22 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     active: true,
   },
   {
+    // S859c: the fall switch from off (or A/C) to heat, with the rental's own
+    // steps and photos added by the compliance-calendar cron when saved.
+    key: "leasing.seasonal_heat_on",
+    family: "leasing",
+    audience: "tenant",
+    sendMode: "approve_to_send",
+    label: "Seasonal: switch to heat",
+    description:
+      "As the heating season starts, an optional note asking the tenant to switch the thermostat to heat, with your own steps and photos for that unit if you saved them - drafted for you to review and send, never sent automatically. A courtesy note, not a legal notice. Off until you turn it on.",
+    tokens: [...COMMON_TOKENS, "tenant_first_name", "season_year"],
+    defaultSubject: "Switching to heat for the season - {{property_address}}",
+    defaultBody:
+      "Hi {{tenant_first_name}},\n\nWith cooler weather coming, it's time to switch the heating on at {{property_address}}. Please set the thermostat to heat. If the heat doesn't come on, or the unit stays cold, please let us know and we'll arrange a service.\n\nThanks,\n{{org_name}}",
+    active: true,
+  },
+  {
     key: "leasing.seasonal_ac_startup",
     family: "leasing",
     audience: "tenant",

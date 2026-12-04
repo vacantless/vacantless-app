@@ -31,6 +31,8 @@ import {
   type DueComplianceItem,
 } from "@/lib/compliance-calendar";
 import { undeclaredFor, vhtPropertyList, vhtYearForReminder } from "@/lib/vacant-home-tax";
+import { appendRentalSteps, isSeasonalStepEventKey, STEP_PHOTO_LINK_SECONDS } from "@/lib/seasonal-steps";
+import { createDocumentDownloadUrls } from "@/lib/documents-server";
 
 // Seasonal compliance-calendar sweep — the first build-out of the send-mode axis
 // after the S341 approve_to_send keystone. On each tick it asks which SEASONAL
@@ -331,6 +333,43 @@ export async function GET(req: NextRequest) {
             property: one(r.property),
           })) as TenancyRow[];
 
+          // S859c: this org's own per-rental steps and photos for seasonal notes,
+          // read once. Photo links are minted only for a note being drafted.
+          const stepsByKey = new Map<string, { steps: string | null; photoPaths: string[] }>();
+          if (enabledDue.some(({ d }) => isSeasonalStepEventKey(d.item.eventKey))) {
+            const { data: stepRows } = await admin
+              .from("property_seasonal_steps")
+              .select("property_id, event_key, steps, photo_document_ids")
+              .eq("organization_id", org.id);
+            const rows = (stepRows ?? []) as Array<{
+              property_id: string;
+              event_key: string;
+              steps: string | null;
+              photo_document_ids: string[] | null;
+            }>;
+            const docIds = Array.from(new Set(rows.flatMap((r) => r.photo_document_ids ?? [])));
+            const pathById = new Map<string, string>();
+            if (docIds.length > 0) {
+              const { data: docRows } = await admin
+                .from("documents")
+                .select("id, storage_path")
+                .eq("organization_id", org.id)
+                .in("id", docIds)
+                .is("deleted_at", null);
+              for (const r of (docRows ?? []) as Array<{ id: string; storage_path: string }>) {
+                pathById.set(r.id, r.storage_path);
+              }
+            }
+            for (const r of rows) {
+              stepsByKey.set(`${r.property_id}|${r.event_key}`, {
+                steps: r.steps,
+                photoPaths: (r.photo_document_ids ?? [])
+                  .map((id) => pathById.get(id))
+                  .filter((x): x is string => !!x),
+              });
+            }
+          }
+
           for (const { d, setting } of enabledDue) {
             const event = getNotificationEvent(d.item.eventKey)!;
             const applicability = complianceApplicabilityForEventKey(d.item.eventKey);
@@ -360,6 +399,18 @@ export async function GET(req: NextRequest) {
                 season_year: String(d.seasonYear),
               };
               const rendered = renderNotification(event, setting, vars);
+              // S859c: add this rental's own steps and photo links, if saved.
+              const own = t.property_id ? stepsByKey.get(`${t.property_id}|${d.item.eventKey}`) : undefined;
+              if (own && (own.steps || own.photoPaths.length > 0)) {
+                let photoUrls: string[] = [];
+                if (own.photoPaths.length > 0 && !dry) {
+                  const signed = await createDocumentDownloadUrls(admin, own.photoPaths, STEP_PHOTO_LINK_SECONDS);
+                  if (signed.ok) photoUrls = signed.urls.map((u) => u.signedUrl).filter((u): u is string => !!u);
+                } else if (dry) {
+                  photoUrls = own.photoPaths.map((p) => `[photo ${p.split("/").pop()}]`);
+                }
+                rendered.body = appendRentalSteps(rendered.body, own.steps, photoUrls);
+              }
               const dedupe = seasonalDedupeKey(d.item.eventKey, t.id, d.seasonYear);
 
               if (dry) {

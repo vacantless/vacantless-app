@@ -230,8 +230,8 @@ ok(
 );
 ok("landlordReminderEventKeys has 6 entries (S856b: VHT open)", landlordReminderEventKeys().length === 6);
 ok(
-  "compliance calendar has 14 scheduled touchpoints",
-  COMPLIANCE_CALENDAR_ITEMS.length + LANDLORD_CALENDAR_ITEMS.length === 14,
+  "compliance calendar has 15 scheduled touchpoints (S859c: heat on)",
+  COMPLIANCE_CALENDAR_ITEMS.length + LANDLORD_CALENDAR_ITEMS.length === 15,
 );
 
 // --- property-structure / Toronto eligibility --------------------------------

@@ -269,6 +269,8 @@ import { ConfirmPublishButton } from "./confirm-publish-button";
 import { DetectorsSection, type DetectorView } from "./detectors-section";
 import { computeEolDate, detectorStatus, type DetectorType } from "@/lib/detector-eol";
 import { EquipmentSection, type EquipmentView } from "./equipment-section";
+import { SeasonalStepsSection, type SeasonalStepsView, type StepPhotoOption } from "./seasonal-steps-section";
+import { isImageMime } from "@/lib/seasonal-steps";
 import {
   computeEolDate as computeEquipmentEol,
   equipmentStatusFor,
@@ -1060,6 +1062,7 @@ export default async function PropertyDetailPage({
     tourerr?: string;
     videoerr?: string;
     docs?: string;
+    steps?: string;
     // Relist-over-active-tenancy confirmation (S447 Codex P2).
     relist?: string;
     relisted?: string;
@@ -1184,6 +1187,11 @@ export default async function PropertyDetailPage({
     )
     .eq("property_id", params.id)
     .order("created_at", { ascending: true }));
+  // S859c: this rental's own steps and photos for the seasonal tenant notes.
+  const seasonalStepsEarly = early(supabase
+    .from("property_seasonal_steps")
+    .select("event_key, steps, photo_document_ids")
+    .eq("property_id", params.id));
   const applianceRowsEarly = early(supabase
     .from("unit_appliances")
     .select(
@@ -1642,6 +1650,12 @@ export default async function PropertyDetailPage({
   // + each one's computed end-of-life date + status (against the org-local
   // "today", using the per-type lead window). Shaped here so the section
   // component stays presentational. RLS scopes the read.
+  const { data: seasonalStepRows } = await seasonalStepsEarly;
+  const seasonalStepViews: SeasonalStepsView[] = ((seasonalStepRows ?? []) as Array<{
+    event_key: string;
+    steps: string | null;
+    photo_document_ids: string[] | null;
+  }>).map((r) => ({ eventKey: r.event_key, steps: r.steps, photoDocumentIds: r.photo_document_ids ?? [] }));
   const { data: equipmentRows } = await equipmentRowsEarly;
   const equipmentViews: EquipmentView[] = ((equipmentRows ?? []) as any[]).map((r) => {
     const input = {
@@ -1770,8 +1784,12 @@ export default async function PropertyDetailPage({
   }
 
   let propertyDocuments: PropertyDocumentView[] = [];
+  let stepPhotoOptions: StepPhotoOption[] = [];
   if (canManagePropertyDocuments) {
     const propertyDocRows = await propertyDocsEarly;
+    stepPhotoOptions = propertyDocRows
+      .filter((d) => isImageMime(d.mime_type))
+      .map((d) => ({ id: d.id, title: d.title }));
 
     const workOrderIds = Array.from(
       new Set(
@@ -5645,6 +5663,24 @@ export default async function PropertyDetailPage({
         done={equipmentViews.length > 0 && equipmentAttention === 0}
       >
         <EquipmentSection propertyId={p.id} equipment={equipmentViews} />
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        id="seasonal-steps"
+        title="Seasonal steps for tenants"
+        status={
+          seasonalStepViews.length === 0
+            ? "None saved"
+            : `${seasonalStepViews.length} saved`
+        }
+        done={seasonalStepViews.length > 0}
+      >
+        <SeasonalStepsSection
+          propertyId={p.id}
+          saved={seasonalStepViews}
+          photos={stepPhotoOptions}
+          flash={searchParams.steps ?? null}
+        />
       </CollapsibleSection>
 
       <CollapsibleSection
