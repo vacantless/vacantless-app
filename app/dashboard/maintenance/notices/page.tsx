@@ -136,7 +136,9 @@ export default async function BuildingNoticesPage({
         "id, rent_cents, property:properties!inner(address, building_key), tenants(id, name, email, phone, sms_opt_out)",
       )
       .eq("organization_id", org.id)
-      .eq("property.building_key", selectedBuildingKey);
+      .eq("property.building_key", selectedBuildingKey)
+      // S859e: tenants who live there now or are moving in, not past tenants.
+      .in("status", ["active", "upcoming"]);
 
     const tenancies: BuildingTenancy[] = ((tenData ?? []) as unknown as {
       id: string;

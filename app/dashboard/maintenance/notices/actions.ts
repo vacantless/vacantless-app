@@ -75,7 +75,9 @@ export async function sendBuildingNotice(formData: FormData) {
     .select(
       "id, rent_cents, property:properties!inner(address, building_key), tenants(id, name, email, phone, sms_opt_out)",
     )
-    .eq("property.building_key", buildingKey);
+    .eq("property.building_key", buildingKey)
+    // S859e: tenants who live there now or are moving in, not past tenants.
+    .in("status", ["active", "upcoming"]);
 
   const tenancies: BuildingTenancy[] = ((tenData ?? []) as unknown as {
     id: string;

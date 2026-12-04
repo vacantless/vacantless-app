@@ -1289,6 +1289,9 @@ export default async function MaintenancePage({
             <Link href="/dashboard/maintenance/who-handles-what" className={SECONDARY_ACTION_CLASS}>
               Who handles what
             </Link>
+            <Link href="/dashboard/maintenance/yearly" className={SECONDARY_ACTION_CLASS}>
+              Yearly visits
+            </Link>
             <Link href="/dashboard/maintenance/notices" className={SECONDARY_ACTION_CLASS}>
               Building notices
             </Link>
@@ -1686,7 +1689,7 @@ export default async function MaintenancePage({
               : null;
             return (
               <Card key={o.id}>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div id={`wo-${o.id}`} className="flex scroll-mt-20 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-gray-900">{o.title}</h3>

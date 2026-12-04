@@ -33,6 +33,7 @@ import {
 import { undeclaredFor, vhtPropertyList, vhtYearForReminder } from "@/lib/vacant-home-tax";
 import { appendRentalSteps, isSeasonalStepEventKey, STEP_PHOTO_LINK_SECONDS } from "@/lib/seasonal-steps";
 import { createDocumentDownloadUrls } from "@/lib/documents-server";
+import { runServiceVisitTier, type ServiceVisitTierResult } from "@/lib/service-visits-server";
 
 // Seasonal compliance-calendar sweep — the first build-out of the send-mode axis
 // after the S341 approve_to_send keystone. On each tick it asks which SEASONAL
@@ -95,6 +96,7 @@ type Summary = {
   skipped: number; // (org,item) pairs skipped — event off / no due items / already sent
   errors: number;
   details: Array<Record<string, unknown>>;
+  service_visits?: ServiceVisitTierResult; // S859e
 };
 
 function authorized(req: NextRequest): boolean {
@@ -223,6 +225,16 @@ export async function GET(req: NextRequest) {
   const dry = params.get("dry") === "1";
   const onlyOrg = params.get("org");
 
+  // S859e: yearly service visits (furnace, A/C) open their repair job here.
+  // Runs before the calendar's quiet return: a landlord who set up a visit has
+  // opted in by doing so, whatever the calendar settings say.
+  const serviceVisits = await runServiceVisitTier(admin, {
+    nowMs: Date.now(),
+    dry,
+    onlyOrg,
+    appUrl: APP_URL,
+  });
+
   // S857d: every org's setting for every calendar event in ONE read (was one
   // read per org per due item per run), and a quiet return when no org has any
   // calendar event on: both tiers below are opt-in (isDripEnqueueEnabled), so
@@ -234,7 +246,7 @@ export async function GET(req: NextRequest) {
   );
   if (settings.loaded && !settings.anyEnabled()) {
     return NextResponse.json(
-      { ok: true, reason: "nothing_due", scanned: 0, enqueued: 0, notified: 0, skipped: 0, errors: 0, details: [] } satisfies Summary,
+      { ok: true, reason: "nothing_due", scanned: 0, enqueued: 0, notified: 0, skipped: 0, errors: 0, details: [], service_visits: serviceVisits } satisfies Summary,
       { status: 200 },
     );
   }
@@ -250,13 +262,13 @@ export async function GET(req: NextRequest) {
 
   if (orgErr) {
     return NextResponse.json(
-      { ok: false, reason: `org_query_error:${orgErr.message}`, scanned: 0, enqueued: 0, notified: 0, skipped: 0, errors: 1, details: [] } satisfies Summary,
+      { ok: false, reason: `org_query_error:${orgErr.message}`, scanned: 0, enqueued: 0, notified: 0, skipped: 0, errors: 1, details: [], service_visits: serviceVisits } satisfies Summary,
       { status: 200 },
     );
   }
 
   const nowMs = Date.now();
-  const summary: Summary = { ok: true, scanned: (orgs ?? []).length, enqueued: 0, notified: 0, skipped: 0, errors: 0, details: [] };
+  const summary: Summary = { ok: true, scanned: (orgs ?? []).length, enqueued: 0, notified: 0, skipped: 0, errors: 0, details: [], service_visits: serviceVisits };
 
   for (const org of (orgs ?? []) as any[]) {
     // Per-org isolation: one org's thrown error must not abort the sweep.

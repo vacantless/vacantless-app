@@ -1073,6 +1073,21 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
   // reminders, not emergencies). Tokens: {{org_name}} {{season_year}}
   // {{dashboard_url}} + the common {{property_address}} (renders generically here).
   {
+    // S859e: a yearly service visit (furnace, A/C) is coming up; the job is
+    // already open. On by default: the landlord set the visit up himself.
+    key: "leasing.landlord_service_visit_due",
+    family: "leasing",
+    audience: "operator",
+    label: "Yearly service visit: job opened",
+    description:
+      "When a yearly visit you set up under Repairs is a month away, we open the repair job for your trade and email you. Goes to your team, not the tenant.",
+    tokens: [...COMMON_TOKENS, "visit_label", "building", "trade_name", "due_month", "job_url"],
+    defaultSubject: "{{visit_label}} at {{building}}: time to book it",
+    defaultBody:
+      "Your yearly {{visit_label}} at {{building}} is due in {{due_month}}.\n\nWe opened the repair job for {{trade_name}}. Send it to them so they can pick a date, then send the tenants the building notice from the job.\n\nOpen the job: {{job_url}}",
+    active: true,
+  },
+  {
     key: "leasing.landlord_furnace_service",
     family: "leasing",
     audience: "operator",
@@ -1371,6 +1386,7 @@ const LEASING_OPERATOR_LANE: Readonly<Record<string, NotificationLane>> = {
   // owner — landlord / property-owner compliance, assets, rent increases
   "leasing.rent_increase": "owner",
   "leasing.landlord_furnace_service": "owner",
+  "leasing.landlord_service_visit_due": "owner",
   "leasing.landlord_fire_safety": "owner",
   "leasing.landlord_vacant_home_tax_60d": "owner",
   "leasing.landlord_vacant_home_tax_30d": "owner",
