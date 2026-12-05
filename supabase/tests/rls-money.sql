@@ -208,8 +208,9 @@ end $$;
 
 -- ------------------------------------------------- 6. two-step sign-in holds --
 reset role;
-insert into auth.mfa_factors (user_id, factor_type, status)
-values ('aaaaaaaa-0000-4000-8000-000000000001', 'totp', 'verified');
+-- Real auth.mfa_factors has no default id and needs both dates (CI run #3).
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
+values (gen_random_uuid(), 'aaaaaaaa-0000-4000-8000-000000000001', 'rls-test', 'totp', 'verified', now(), now());
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}';
 do $$
