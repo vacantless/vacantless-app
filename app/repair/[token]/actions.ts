@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveScheduleToken, recomputeCombinedAvailability } from "@/lib/visit-units-server";
 import { timeStrToMinutes } from "@/lib/booking";
 import {
   validateDayWindow,
@@ -15,9 +16,9 @@ import {
 // ============================================================================
 // Public tenant pick-your-times submit (repair-scheduling Slice 3). The person
 // opening the link has NO Vacantless session — the token IS the credential. We
-// look the appointment up by tenant_access_token using the service-role admin
-// client (an anon caller can't satisfy RLS) and only ever touch THAT one row's
-// tenant_availability. Non-destructive: the worst a token holder can do is set
+// look the appointment (or, S864, one unit of a building visit) up by its token
+// using the service-role admin client (an anon caller can't satisfy RLS) and only
+// ever touch THAT one row's times. Non-destructive: the worst a token holder can do is set
 // availability windows on their own appointment, which a logged-in operator then
 // reconciles + confirms. No PII is written (date + minute windows only).
 // ============================================================================
@@ -34,18 +35,11 @@ export async function submitTenantAvailability(formData: FormData) {
   const admin = createAdminClient();
   if (!admin) redirect(path(token, "error"));
 
-  const { data: row } = await admin
-    .from("work_order_appointments")
-    .select("id, supplier_windows, token_expires_at, status")
-    .eq("tenant_access_token", token)
-    .maybeSingle();
-  if (!row) redirect(path(token, "invalid"));
-  const r = row as {
-    id: string;
-    supplier_windows: unknown;
-    token_expires_at: string | null;
-    status: string;
-  };
+  // S864: the token is either a single-unit job's appointment link or one unit's
+  // link on a building-wide visit (work_order_appointment_units).
+  const view = await resolveScheduleToken(admin, token);
+  if (!view) redirect(path(token, "invalid"));
+  const r = { supplier_windows: view.supplier_windows, token_expires_at: view.token_expires_at };
   if (isTenantScheduleLinkExpired(r.token_expires_at)) redirect(path(token, "expired"));
 
   // Build availability from the supplier windows the tenant ticked, plus an
@@ -73,11 +67,22 @@ export async function submitTenantAvailability(formData: FormData) {
 
   if (availability.length === 0) redirect(path(token, "empty"));
 
-  const { error } = await admin
-    .from("work_order_appointments")
-    .update({ tenant_availability: availability, updated_at: new Date().toISOString() })
-    .eq("id", r.id);
-  if (error) redirect(path(token, "error"));
+  const nowIso = new Date().toISOString();
+  if (view.kind === "unit" && view.unitId) {
+    const { error } = await admin
+      .from("work_order_appointment_units")
+      .update({ availability, answered_at: nowIso, updated_at: nowIso })
+      .eq("id", view.unitId);
+    if (error) redirect(path(token, "error"));
+    // The job's shared list becomes the times every answered unit can do.
+    await recomputeCombinedAvailability(admin, view.appointmentId);
+  } else {
+    const { error } = await admin
+      .from("work_order_appointments")
+      .update({ tenant_availability: availability, updated_at: nowIso })
+      .eq("id", view.appointmentId);
+    if (error) redirect(path(token, "error"));
+  }
 
   redirect(path(token, "submitted"));
 }

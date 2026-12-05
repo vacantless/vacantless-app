@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { loadVisitUnits } from "@/lib/visit-units-server";
+import { primaryTenant } from "@/lib/visit-units";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
 import { loadEventSettings } from "@/lib/notification-settings-batch";
@@ -224,12 +226,33 @@ export async function GET(req: NextRequest) {
           const prop = one<{ address: string | null }>((wo as any)?.property);
           const address = prop?.address?.trim() || "your unit";
           const ten = one<NonNullable<NonNullable<ApptRow["work_order"]>["tenancy"]>>((wo as any)?.tenancy);
-          const tenants = ten?.tenants ?? [];
-          const primary =
-            tenants.find((t) => t.is_primary) ?? tenants.find((t) => (t.email ?? "").trim() || (t.phone ?? "").trim()) ?? tenants[0] ?? null;
-          const tenantEmail = (primary?.email ?? "").trim() || null;
-          const tenantPhone = (primary?.phone ?? "").trim() || null;
-          const tenantName = primary?.name ?? null;
+          // Who to remind: the job's own tenancy's primary tenant; or, on a
+          // building-wide visit (S864), each unit's primary tenant with that
+          // unit's own address.
+          type Recipient = { name: string | null; email: string | null; phone: string | null; address: string };
+          const recipients: Recipient[] = [];
+          if (ten) {
+            const primary = primaryTenant(ten.tenants ?? []);
+            if (primary) {
+              recipients.push({
+                name: primary.name ?? null,
+                email: (primary.email ?? "").trim() || null,
+                phone: (primary.phone ?? "").trim() || null,
+                address,
+              });
+            }
+          } else {
+            for (const u of await loadVisitUnits(admin, row.id)) {
+              const primary = primaryTenant(u.tenants);
+              if (!primary) continue;
+              recipients.push({
+                name: primary.name ?? null,
+                email: (primary.email ?? "").trim() || null,
+                phone: (primary.phone ?? "").trim() || null,
+                address: u.address?.trim() || address,
+              });
+            }
+          }
           const jobTitle = (wo?.title ?? "").trim() || "your repair";
           const windowLabel = formatDayWindow({ date, start_minute: startMin, end_minute: endMin });
 
@@ -254,33 +277,41 @@ export async function GET(req: NextRequest) {
           let didSomething = false;
 
           // Email
-          if (emailKind && tenantEmail) {
+          const emailTo = recipients.filter((r) => !!r.email);
+          if (emailKind && emailTo.length > 0) {
             const leadWord = emailKind === "sameday" ? "today" : "tomorrow";
-            const vars: Record<string, string> = {
-              org_name: org.name ?? "",
-              property_address: address,
-              tenant_first_name: firstName(tenantName),
-              job_title: jobTitle,
-              appointment_window: windowLabel,
-              reminder_lead: leadWord,
-            };
-            if (dry) {
-              summary.sent++;
-              summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, dry: true, to: tenantEmail, window: windowLabel, vars });
-            } else {
-              await sendOrgNotification({
-                client: admin,
-                org: {
-                  id: org.id,
-                  name: org.name,
-                  brand_color: org.brand_color,
-                  logo_url: org.logo_url,
-                  reply_to_email: org.reply_to_email,
-                },
-                eventKey: EVENT_KEY,
-                vars,
-                audienceEmail: tenantEmail,
-              });
+            for (const r of emailTo) {
+              const vars: Record<string, string> = {
+                org_name: org.name ?? "",
+                property_address: r.address,
+                tenant_first_name: firstName(r.name),
+                job_title: jobTitle,
+                appointment_window: windowLabel,
+                reminder_lead: leadWord,
+              };
+              if (dry) {
+                summary.sent++;
+                summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, dry: true, to: r.email, window: windowLabel, vars });
+              } else {
+                await sendOrgNotification({
+                  client: admin,
+                  org: {
+                    id: org.id,
+                    name: org.name,
+                    brand_color: org.brand_color,
+                    logo_url: org.logo_url,
+                    reply_to_email: org.reply_to_email,
+                  },
+                  eventKey: EVENT_KEY,
+                  vars,
+                  audienceEmail: r.email as string,
+                });
+                summary.sent++;
+                didSomething = true;
+                summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, to: r.email });
+              }
+            }
+            if (!dry) {
               // Stamp regardless of the substrate's send outcome (it short-circuits
               // a disabled event / missing key best-effort); we don't want to rebuild
               // this reminder on every tick for the rest of the day window.
@@ -288,23 +319,24 @@ export async function GET(req: NextRequest) {
                 .from("work_order_appointments")
                 .update({ [APPOINTMENT_REMINDER_SENT_COLUMN[emailKind]]: new Date().toISOString() })
                 .eq("id", row.id);
-              summary.sent++;
-              didSomething = true;
-              summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, to: tenantEmail });
             }
           }
 
           // SMS
-          if (smsKind && smsAllowed && tenantPhone) {
-            if (dry) {
-              summary.smsSent++;
-              summary.details.push({ org: org.id, appt: row.id, channel: "sms", kind: smsKind, dry: true, to: tenantPhone });
-            } else {
+          const smsTo = recipients.filter((r) => !!r.phone);
+          if (smsKind && smsAllowed && smsTo.length > 0) {
+            let smsStamped = false;
+            for (const r of smsTo) {
+              if (dry) {
+                summary.smsSent++;
+                summary.details.push({ org: org.id, appt: row.id, channel: "sms", kind: smsKind, dry: true, to: r.phone });
+                continue;
+              }
               const result = await sendSms({
                 organizationId: org.id,
-                to: tenantPhone,
+                to: r.phone as string,
                 body: repairReminderSms(
-                  { org_name: org.name ?? null, property_address: address, when_label: windowLabel },
+                  { org_name: org.name ?? null, property_address: r.address, when_label: windowLabel },
                   smsKind,
                 ),
               });
@@ -315,13 +347,16 @@ export async function GET(req: NextRequest) {
                   summary.details.push({ org: org.id, appt: row.id, channel: "sms", kind: smsKind, error: result.reason });
                 }
               } else {
-                await admin
-                  .from("work_order_appointments")
-                  .update({ [APPOINTMENT_REMINDER_SMS_SENT_COLUMN[smsKind]]: new Date().toISOString() })
-                  .eq("id", row.id);
+                if (!smsStamped) {
+                  await admin
+                    .from("work_order_appointments")
+                    .update({ [APPOINTMENT_REMINDER_SMS_SENT_COLUMN[smsKind]]: new Date().toISOString() })
+                    .eq("id", row.id);
+                  smsStamped = true;
+                }
                 summary.smsSent++;
                 didSomething = true;
-                summary.details.push({ org: org.id, appt: row.id, channel: "sms", kind: smsKind, to: tenantPhone });
+                summary.details.push({ org: org.id, appt: row.id, channel: "sms", kind: smsKind, to: r.phone });
               }
             }
           }

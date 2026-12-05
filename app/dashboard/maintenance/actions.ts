@@ -53,6 +53,8 @@ import {
   MAX_PHOTOS_PER_WORK_ORDER,
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
+import { ensureVisitUnits, visitRecipients } from "@/lib/visit-units-server";
+import { splitAddressUnit } from "@/lib/address-unit";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
 import {
@@ -1536,35 +1538,49 @@ export async function rememberSupplierWindows(formData: FormData) {
 
 // S759: the tenants of the job's own tenancy (Agile keeps no tenancies here, so
 // this never reaches a Buildium tenant). Best-effort; never blocks the save.
-type JobTenants = { title: string; address: string | null; tenants: { name: string | null; email: string }[] };
+// S864: a building-wide job (building_key, no unit) reaches the tenants of every
+// rented unit in the building, each told their own unit's address.
+type JobTenant = { name: string | null; email: string; address: string | null };
+type JobTenants = { title: string; address: string | null; tenants: JobTenant[] };
 async function tenantsForWorkOrder(
   supabase: ReturnType<typeof createClient>,
   workOrderId: string,
+  building?: { orgId: string; appointmentId: string },
 ): Promise<JobTenants | null> {
   const { data } = await supabase
     .from("work_orders")
-    .select("title, tenancy_id, property:properties(address), tenancy:tenancies(tenants(name, email))")
+    .select("title, tenancy_id, property_id, building_key, property:properties(address), tenancy:tenancies(tenants(name, email))")
     .eq("id", workOrderId)
     .maybeSingle();
   if (!data) return null;
   const row = data as unknown as {
     title: string | null;
     tenancy_id: string | null;
+    property_id: string | null;
+    building_key: string | null;
     property: { address: string | null } | null;
     tenancy: { tenants: { name: string | null; email: string | null }[] | null } | null;
   };
+  const title = row.title ?? "the repair";
+  if (!row.tenancy_id && !row.property_id && row.building_key && building) {
+    const units = await ensureVisitUnits(supabase as any, building.orgId, building.appointmentId, row.building_key);
+    const tenants = visitRecipients(units).map((r) => ({ name: r.name, email: r.email, address: r.address }));
+    const street = splitAddressUnit(units[0]?.address ?? null).street;
+    return { title, address: street, tenants };
+  }
   if (!row.tenancy_id) return null;
+  const address = row.property?.address ?? null;
   const tenants = (row.tenancy?.tenants ?? [])
     .filter((t) => !!t.email && /@/.test(t.email as string))
-    .map((t) => ({ name: t.name, email: (t.email as string).trim() }));
-  return { title: row.title ?? "the repair", address: row.property?.address ?? null, tenants };
+    .map((t) => ({ name: t.name, email: (t.email as string).trim(), address }));
+  return { title, address, tenants };
 }
 
 async function emailJobTenants(
   org: NonNullable<Awaited<ReturnType<typeof getCurrentOrg>>>,
   job: JobTenants,
   subject: string,
-  body: (firstName: string) => string,
+  body: (firstName: string, address: string | null) => string,
   cta?: { url: string; label: string },
 ): Promise<number> {
   let sent = 0;
@@ -1578,7 +1594,7 @@ async function emailJobTenants(
       logo_url: org.logo_url,
       reply_to_email: org.reply_to_email,
       subject,
-      body: body(first),
+      body: body(first, t.address ?? job.address),
       cta_url: cta?.url ?? null,
       cta_label: cta?.label ?? null,
     });
@@ -1631,11 +1647,11 @@ export async function confirmAppointment(formData: FormData) {
 
   // S759: tell the tenant the booked time (the pick-your-times page promises it).
   let told = 0;
-  const job = await tenantsForWorkOrder(supabase, workOrderId);
+  const job = await tenantsForWorkOrder(supabase, workOrderId, { orgId: org.id, appointmentId: appt.id });
   if (job && job.tenants.length > 0) {
     const when = `${visitDateLabel(v.value.date)}, between ${minutesToLabel(v.value.start_minute)} and ${minutesToLabel(v.value.end_minute)}`;
-    told = await emailJobTenants(org, job, "Your repair visit is booked", (first) =>
-      `Hi ${first},\n\nThe visit for ${job.title}${job.address ? ` at ${job.address}` : ""} is booked for ${when}.\n\nIf that time no longer works, reply to this email.`,
+    told = await emailJobTenants(org, job, "Your repair visit is booked", (first, address) =>
+      `Hi ${first},\n\nThe visit for ${job.title}${address ? ` at ${address}` : ""} is booked for ${when}.\n\nIf that time no longer works, reply to this email.`,
     );
   }
 
@@ -1733,13 +1749,88 @@ export async function emailTenantLink(formData: FormData) {
     org,
     job,
     "When can you be home for the repair?",
-    (first) =>
-      `Hi ${first},\n\nWe're arranging ${job.title}${job.address ? ` at ${job.address}` : ""}. Pick the times you can be home and we'll match them with the technician, then confirm the visit by email.`,
+    (first, address) =>
+      `Hi ${first},\n\nWe're arranging ${job.title}${address ? ` at ${address}` : ""}. Pick the times you can be home and we'll match them with the technician, then confirm the visit by email.`,
     { url: `${APP_URL}/repair/${token}`, label: "Pick my times" },
   );
 
   revalidatePath(BASE);
   redirect(`${BASE}?sched=${sent > 0 ? "link_emailed" : "email_failed"}#sched-${workOrderId}`);
+}
+
+// S864 (ownership item 4): one visit, several units. On a building-wide job,
+// email each rented unit's tenants their OWN pick-your-times link (one row per
+// unit in work_order_appointment_units). Units that already answered are not
+// emailed again. When a unit answers, the job's tenant list becomes the times
+// every answered unit can do (lib/visit-units). Units are matched by building_key.
+export async function emailBuildingUnits(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+
+  const workOrderId = s(formData, "work_order_id");
+  const { data: wo } = await supabase
+    .from("work_orders")
+    .select("id, title, property_id, building_key")
+    .eq("id", workOrderId)
+    .maybeSingle();
+  const w = wo as { id: string; title: string | null; property_id: string | null; building_key: string | null } | null;
+  if (!w || w.property_id || !w.building_key) redirect(`${BASE}?sched=not_building#sched-${workOrderId}`);
+
+  const appt = await loadOrCreateAppointment(supabase, org.id, workOrderId);
+  if (!appt) redirect(`${BASE}?sched=notfound`);
+
+  const units = await ensureVisitUnits(supabase as any, org.id, appt.id, w!.building_key as string);
+  if (units.length === 0) redirect(`${BASE}?sched=no_units#sched-${workOrderId}`);
+
+  const title = (w!.title ?? "").trim() || "a visit";
+  let sent = 0;
+  for (const u of units) {
+    if (u.answered_at) continue;
+    const recipients = visitRecipients([u]);
+    if (recipients.length === 0) continue;
+    let token = u.access_token;
+    let expires = u.token_expires_at;
+    if (!token || !expires || Date.parse(expires) < Date.now()) {
+      token = randomBytes(24).toString("base64url");
+      expires = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    }
+    let unitSent = 0;
+    for (const r of recipients) {
+      const first = (r.name ?? "").trim().split(/\s+/)[0] || "there";
+      const res = await sendTenantMessageEmail({
+        tenant_email: r.email,
+        tenant_name: r.name,
+        org_name: org.name,
+        brand_color: org.brand_color,
+        logo_url: org.logo_url,
+        reply_to_email: org.reply_to_email,
+        subject: "When can you be home for the visit?",
+        body:
+          `Hi ${first},\n\nWe're arranging ${title}${r.address ? ` at ${r.address}` : ""}. ` +
+          `The technician will do every unit in the building on the same visit. ` +
+          `Pick the times you can be home and we'll find one that suits everyone, then confirm the visit by email.`,
+        cta_url: `${APP_URL}/repair/${token}`,
+        cta_label: "Pick my times",
+      });
+      if (res.sent) unitSent++;
+    }
+    const nowIso = new Date().toISOString();
+    await supabase
+      .from("work_order_appointment_units")
+      .update({
+        access_token: token,
+        token_expires_at: expires,
+        ...(unitSent > 0 ? { link_sent_at: nowIso } : {}),
+        updated_at: nowIso,
+      })
+      .eq("id", u.id);
+    sent += unitSent;
+  }
+
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=${sent > 0 ? "units_emailed" : "no_unit_email"}#sched-${workOrderId}`);
 }
 
 // S776 (0281): the account's Emergency phone, where emergency texts go and the
