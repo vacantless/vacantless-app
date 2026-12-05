@@ -224,22 +224,25 @@ export default async function TenantSchedulePage(
 
                 <fieldset>
                   <legend className="text-sm font-medium text-gray-800">
-                    {supplier.length > 0 ? "Or add another time you’re free (optional)" : "A time you’re free"}
+                    {supplier.length > 0 ? "Or add times you’re free (optional)" : "Times you’re free"}
                   </legend>
-                  <div className="mt-3 flex flex-wrap items-end gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600">Date</label>
-                      <input type="date" name="custom_date" className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="mt-3 flex flex-wrap items-end gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600">Date</label>
+                        <input type="date" name={`custom_date_${i}`} className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600">From</label>
+                        <input type="time" name={`custom_start_${i}`} className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-gray-600">To</label>
+                        <input type="time" name={`custom_end_${i}`} className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600">From</label>
-                      <input type="time" name="custom_start" className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-600">To</label>
-                      <input type="time" name="custom_end" className="mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm" />
-                    </div>
-                  </div>
+                  ))}
+                  <p className="mt-2 text-xs text-gray-500">If you can only be home part of a day above, add those hours here (up to three).</p>
                 </fieldset>
 
                 {row.kind === "unit" ? (

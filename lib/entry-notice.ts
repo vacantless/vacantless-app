@@ -154,6 +154,10 @@ export function daysThatWorkLine(units: ReadonlyArray<{ answered_at: string | nu
     const label = new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
     return from > NOTICE_EARLIEST_MINUTE ? `${label} (from ${estimateLabel(from).replace("about ", "")})` : label;
   });
+  const waiting = units.length - answered.length;
+  if (waiting > 0) {
+    return `Days that work for the units that have answered so far (${answered.length} of ${units.length}): ${parts.join(", ")}.`;
+  }
   return `Days that work for every unit: ${parts.join(", ")}.`;
 }
 

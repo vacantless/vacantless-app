@@ -178,6 +178,7 @@ const d2 = { answered_at: T, availability: [W("2026-12-14", 480, 600), W("2026-1
 const line = daysThatWorkLine([d1, d2, { answered_at: null, availability: [] }]);
 ok("days line only common days", !!line && line.includes("Dec 14") && !line.includes("Dec 15") && !line.includes("Dec 16"));
 ok("days line keeps latest earliest start", !!line && line.includes("from 9:30 AM"));
+ok("days line says when a unit has not answered", !!line && line.startsWith("Days that work for the units that have answered so far (2 of 3)"));
 ok("days line none", daysThatWorkLine([d2, { answered_at: T, availability: [W("2026-12-20", 480, 600)] }]) === null);
 ok("estimate label", estimateLabel(540) === "about 9:00 AM" && estimateLabel(null) === "");
 
@@ -196,6 +197,16 @@ ok("trade email access lines", tv.body.includes("tenant home") && tv.body.includ
 ok("trade email must reach + note + scope + notes", tv.body.includes("must reach this unit") && tv.body.includes("note: dog") && tv.body.includes("Job: Ductless") && tv.body.includes("Thermostat"));
 ok("trade email one visit", tv.body.includes("One visit for all units"));
 ok("trade email has no codes", !/code|lockbox|password/i.test(tv.body));
+
+// Keystone asks "does Monday or Tuesday work?": day-long trade windows
+const mon = W("2026-12-14", 480, 1020), tue = W("2026-12-15", 480, 1020);
+const uA = { answered_at: T, availability: [W("2026-12-14", 480, 1020)] }; // home all Monday
+const uB = { answered_at: T, availability: [W("2026-12-14", 570, 720), W("2026-12-15", 780, 1020)] }; // Mon 9:30-12, Tue 1-5
+ok("Mon: A whole, B part", unitFit(uA, mon) === "whole" && unitFit(uB, mon) === "part");
+ok("Tue: A not home, B part", unitFit(uA, tue) === "no" && unitFit(uB, tue) === "part");
+ok("days line for Keystone", daysThatWorkLine([uA, uB]) === "Days that work for every unit: Mon, Dec 14 (from 9:30 AM).");
+const ract = readFileSync("app/repair/[token]/actions.ts", "utf8");
+ok("tenant can add up to three free-time rows", ract.includes('["", "_1", "_2", "_3"]'));
 
 // --- status + lines
 ok("status answered", unitStatus({ answered_at: T, link_sent_at: null, has_email: false }) === "answered");

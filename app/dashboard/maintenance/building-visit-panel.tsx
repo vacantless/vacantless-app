@@ -5,7 +5,7 @@ import {
   saveVisitUnits,
   confirmAppointment,
 } from "./actions";
-import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, type DayWindow } from "@/lib/repair-scheduling";
+import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, matchSupplierWindows, type DayWindow } from "@/lib/repair-scheduling";
 import { unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
 import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine } from "@/lib/entry-notice";
 
@@ -169,6 +169,9 @@ export function BuildingVisitPanel({
                     return (
                       <li key={u.id} className={FIT_TONE[fit]}>
                         {u.address ?? "Unit"}: {UNIT_FIT_LABEL[fit]}
+                        {fit === "part"
+                          ? ` (${(matchSupplierWindows([w], u.windows)[0]?.covered ?? []).map((c) => formatWindowClock(c.start_minute, c.end_minute)).join(", ")})`
+                          : ""}
                         {fit !== "whole" && access === "entry_ok" ? " (OK to enter if out)" : ""}
                         {u.must_access ? " · must reach" : ""}
                       </li>

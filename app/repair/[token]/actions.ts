@@ -48,22 +48,21 @@ export async function submitTenantAvailability(formData: FormData) {
   const checkedKeys = formData.getAll("win").map((v) => String(v));
   const picked = pickWindowsByKeys(supplier, checkedKeys);
 
-  const customDate = String(formData.get("custom_date") ?? "").trim();
-  const customStart = timeStrToMinutes(String(formData.get("custom_start") ?? ""));
-  const customEnd = timeStrToMinutes(String(formData.get("custom_end") ?? ""));
-  const hasCustom = customDate !== "" || customStart != null || customEnd != null;
-
+  // S864: up to three "times I'm free" rows (custom_date_1..3); the old single
+  // row (custom_date) is still read. A malformed row with valid ticks or other
+  // valid rows is skipped; a malformed row with nothing else valid is an error.
   let availability = picked;
-  if (hasCustom) {
-    const v = validateDayWindow({
-      date: customDate,
-      start_minute: customStart ?? -1,
-      end_minute: customEnd ?? -1,
-    });
-    if (v.ok) availability = dedupeWindows([...picked, v.value]);
-    else if (picked.length === 0) redirect(path(token, "badtime"));
-    // a malformed custom row with valid ticks just saves the ticks
+  let badRow = false;
+  for (const suffix of ["", "_1", "_2", "_3"]) {
+    const customDate = String(formData.get(`custom_date${suffix}`) ?? "").trim();
+    const customStart = timeStrToMinutes(String(formData.get(`custom_start${suffix}`) ?? ""));
+    const customEnd = timeStrToMinutes(String(formData.get(`custom_end${suffix}`) ?? ""));
+    if (customDate === "" && customStart == null && customEnd == null) continue;
+    const v = validateDayWindow({ date: customDate, start_minute: customStart ?? -1, end_minute: customEnd ?? -1 });
+    if (v.ok) availability = dedupeWindows([...availability, v.value]);
+    else badRow = true;
   }
+  if (availability.length === 0 && badRow) redirect(path(token, "badtime"));
 
   if (availability.length === 0) redirect(path(token, "empty"));
 
