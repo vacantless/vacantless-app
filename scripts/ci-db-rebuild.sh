@@ -21,7 +21,7 @@ cd "$(dirname "$0")/.."
 PSQL=(psql -X -q -v ON_ERROR_STOP=1)
 
 echo "== 1. platform baseline (what production has that no migration creates)"
-"${PSQL[@]}" "$ADMIN_URL" -f supabase/ci/platform-baseline.sql
+"${PSQL[@]}" "$DB_URL" -f supabase/ci/platform-baseline.sql
 
 held=" $(grep -v '^#' supabase/ci/held-migrations.txt | awk 'NF {print $1}' | tr '\n' ' ') "
 echo "== 2. migrations from zero (held: ${held})"

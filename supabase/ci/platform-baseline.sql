@@ -4,7 +4,9 @@
 -- migration folder does not cover. This file brings a fresh local database to
 -- production's starting point, BEFORE supabase/migrations are applied. It is
 -- used by .github/workflows/db.yml and would be needed in any from-zero rebuild.
--- Run as a superuser (supabase_admin locally). Read from production 2026-12-04.
+-- Run as postgres, as production's own objects are (supabase_admin cannot:
+-- Supabase refuses an admin-owned event trigger on a postgres-owned function).
+-- Read from production 2026-12-04.
 --
 -- 1. Default privileges. In production, tables that postgres creates in public
 --    give anon, authenticated and service_role only TRUNCATE, REFERENCES,
@@ -20,8 +22,7 @@ alter default privileges for role postgres in schema public revoke all on functi
 -- 2. The dashboard's "turn on row security for new tables" event trigger.
 --    Production has it (owner postgres); migration 0298 revokes it from the
 --    public roles, so the rebuild fails without it. Body copied verbatim.
---    Made by the superuser (a local Supabase may already have one it owns),
---    then handed to postgres as in production.
+--    Function and event trigger are both owned by postgres, as in production.
 drop event trigger if exists ensure_rls;
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()
  RETURNS event_trigger
@@ -52,7 +53,6 @@ BEGIN
   END LOOP;
 END;
 $function$;
-alter function public.rls_auto_enable() owner to postgres;
 revoke all on function public.rls_auto_enable() from public, anon, authenticated, service_role;
 
 create event trigger ensure_rls on ddl_command_end
