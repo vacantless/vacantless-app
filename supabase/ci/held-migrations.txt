@@ -1,0 +1,5 @@
+# Migration files that are in the folder on purpose but NOT applied to production.
+# scripts/ci-db-rebuild.sh skips them so the rebuilt database matches production.
+# One file name per line; text after the name is a note. Remove a line the day
+# the file is applied to production.
+0226_properties_question_sheet.sql  held since S691 (2026-09-07); the code reads it dark-safe (lib/question-sheet-load.ts)

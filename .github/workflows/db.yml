@@ -1,0 +1,37 @@
+# S860 (REVIEW-S857-TECHNICAL items 4 and 5): prove the migration folder
+# rebuilds the database from zero, and run the money and privacy rules that
+# live in Postgres (row security, Stripe/Rotessa link lock, two-step sign-in,
+# token functions) against it. Local Supabase on the runner only: no secrets,
+# never production.
+name: db
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rebuild-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start an empty local Supabase (Postgres 17, no migrations)
+        run: |
+          mkdir -p /tmp/sb && cd /tmp/sb
+          supabase init
+          sed -i 's/^major_version = .*/major_version = 17/' supabase/config.toml
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,realtime,postgres-meta,supavisor
+
+      - name: Rebuild from supabase/migrations and run the SQL tests
+        run: bash scripts/ci-db-rebuild.sh
