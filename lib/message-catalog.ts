@@ -17,7 +17,7 @@ export type MessageGroup =
   | "vacantless"
   | "others";
 
-export type MessageChannel = "email" | "text" | "call";
+export type MessageChannel = "email" | "text" | "call" | "alert";
 
 /** Org switches this page may turn on or off by itself (plain booleans, no side effects). */
 export const MESSAGE_ORG_SWITCHES = [
@@ -57,7 +57,7 @@ export type CatalogMessage = {
   /** Texts go only when the account has texting on. */
   textNeedsTexting?: boolean;
   /** Where the code sends it, for the completeness test. */
-  code: { send?: string[]; sms?: string[]; notify?: string[]; voice?: string[] };
+  code: { send?: string[]; sms?: string[]; notify?: string[]; voice?: string[]; push?: string[] };
 };
 
 export const MESSAGE_GROUPS: { group: MessageGroup; label: string; hint: string }[] = [
@@ -402,6 +402,47 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     control: { type: "always" },
     code: { sms: ["lib/incident-notify-server.ts"] },
   },
+  // S861e: phone and computer alerts (web push), turned on per device on My settings.
+  {
+    id: "you-alert-renter",
+    group: "you",
+    goesTo: "Each teammate who turned alerts on, on each device they chose.",
+    title: "Alert: a renter writes",
+    when: "With the new-inquiry and renter-reply emails. Off when that email is off.",
+    channels: ["alert"],
+    control: { type: "elsewhere", href: "/dashboard/me#alerts", label: "My settings, Phone and computer alerts" },
+    code: { push: ["lib/notifications-server.ts"] },
+  },
+  {
+    id: "you-alert-viewing",
+    group: "you",
+    goesTo: "Each teammate who turned alerts on, on each device they chose.",
+    title: "Alert: a viewing is booked or cancelled",
+    when: "With the viewing booked, cancelled and agent-cannot-make-it emails. Off when that email is off.",
+    channels: ["alert"],
+    control: { type: "elsewhere", href: "/dashboard/me#alerts", label: "My settings, Phone and computer alerts" },
+    code: { push: ["lib/notifications-server.ts"] },
+  },
+  {
+    id: "you-alert-emergency",
+    group: "you",
+    goesTo: "Each teammate who turned alerts on, on each device they chose.",
+    title: "Alert: emergency repair",
+    when: "Right after a tenant reports an emergency, beside the emergency text and email.",
+    channels: ["alert"],
+    control: { type: "elsewhere", href: "/dashboard/me#alerts", label: "My settings, Phone and computer alerts" },
+    code: { push: ["lib/incident-notify-server.ts"] },
+  },
+  {
+    id: "you-alert-rent-failed",
+    group: "you",
+    goesTo: "Account owners who turned alerts on, on each device they chose.",
+    title: "Alert: a rent payment failed",
+    when: "Right after a tenant's rent debit is refused, beside the email.",
+    channels: ["alert"],
+    control: { type: "elsewhere", href: "/dashboard/me#alerts", label: "My settings, Phone and computer alerts" },
+    code: { push: ["lib/rent-failed-notify.ts"] },
+  },
   {
     id: "you-incident-report",
     group: "you",
@@ -674,7 +715,9 @@ export function eventGroup(e: { key: string; audience: "operator" | "tenant" | "
 }
 
 export function channelLabel(channels: MessageChannel[]): string {
-  const words = channels.map((c) => (c === "email" ? "Email" : c === "text" ? "Text" : "Call"));
+  const words = channels.map((c) =>
+    c === "email" ? "Email" : c === "text" ? "Text" : c === "call" ? "Call" : "Phone or computer alert",
+  );
   return words.join(" and ");
 }
 

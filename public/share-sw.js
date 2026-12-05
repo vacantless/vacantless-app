@@ -46,3 +46,47 @@ self.addEventListener("fetch", (event) => {
     })(),
   );
 });
+
+// S861e: phone and computer alerts (lib/push-server.ts sends them). The same
+// worker as the share above: one worker per site, so a second file would
+// replace this one. Shows the alert; a tap opens the page it names, reusing an
+// open Vacantless window when there is one.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: "Vacantless", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Vacantless";
+  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/dashboard";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      tag: data.tag || undefined,
+      renotify: Boolean(data.tag),
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const path = (event.notification.data && event.notification.data.url) || "/dashboard";
+  const target = new URL(path, self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && "focus" in w) {
+          await w.focus();
+          if ("navigate" in w) return w.navigate(target).catch(() => self.clients.openWindow(target));
+          return;
+        }
+      }
+      return self.clients.openWindow(target);
+    })(),
+  );
+});

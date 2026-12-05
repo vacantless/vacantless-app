@@ -39,9 +39,9 @@ function walk(dir: string, out: string[] = []): string[] {
 const files = [...walk("app"), ...walk("lib")];
 const src = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
 
-const listed = { send: new Set<string>(), sms: new Set<string>(), notify: new Set<string>(), voice: new Set<string>() };
+const listed = { send: new Set<string>(), sms: new Set<string>(), notify: new Set<string>(), voice: new Set<string>(), push: new Set<string>() };
 for (const m of CATALOG_MESSAGES) {
-  for (const k of ["send", "sms", "notify", "voice"] as const) for (const v of m.code[k] ?? []) listed[k].add(v);
+  for (const k of ["send", "sms", "notify", "voice", "push"] as const) for (const v of m.code[k] ?? []) listed[k].add(v);
 }
 
 ok("catalog has no problems", catalogProblems().length === 0, catalogProblems());
@@ -91,6 +91,13 @@ ok("no listed direct email is gone", staleNotify.length === 0, staleNotify);
 const voiceFiles = files.filter((f) => /<Say>/.test(src.get(f) ?? ""));
 const missingVoice = voiceFiles.filter((f) => !listed.voice.has(f));
 ok("every call answer is listed", missingVoice.length === 0, missingVoice);
+
+// S861e: every file that sends a phone alert has a row.
+const pushFiles = files.filter((f) => f !== "lib/push-server.ts" && /\bpushToOrg\(/.test(src.get(f) ?? ""));
+ok("found the alert senders", pushFiles.length >= 3, pushFiles);
+ok("every alert sender is listed", pushFiles.every((f) => listed.push.has(f)), pushFiles.filter((f) => !listed.push.has(f)));
+ok("no listed alert sender is gone", [...listed.push].every((f) => pushFiles.includes(f)), [...listed.push].filter((f) => !pushFiles.includes(f)));
+ok("alert channel label", channelLabel(["alert"]) === "Phone or computer alert");
 
 // S824g: the two texts the first list missed are on it.
 ok("times-opened text listed", listed.sms.has("lib/availability-reopen-sms.ts"));

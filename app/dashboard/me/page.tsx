@@ -12,6 +12,7 @@ import { RENTAL_SHAPE_LABEL, RENTAL_SHAPE_TYPES } from "@/lib/showing-agents";
 import type { AssignedView } from "@/lib/dashboard-assigned";
 import { updateMyCoverage, updateMyDashboardDefaults } from "./actions";
 import { TwoStepCard } from "./two-step-card";
+import { PushAlertsCard } from "./push-alerts-card";
 import { isRentCollectionActive } from "@/lib/rent-status";
 import { twoStepPitch } from "@/lib/two-step";
 
@@ -126,6 +127,7 @@ export default async function MySettingsPage(
             </Link>
           </div>
         </div>
+        <PushAlertsCard />
         <TwoStepCard pitch={twoStepPitch(collectsRent)} />
         {hasLinkedAgent ? (
           <>

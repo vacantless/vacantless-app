@@ -39,6 +39,8 @@ import {
   type NotificationTokenVars,
 } from "./notifications";
 import { sendNotificationEmail, type NotificationEmailAction } from "./email";
+import { pushKindForEvent, pushPayloadFromEmail } from "./push";
+import { pushToOrg } from "./push-server";
 
 // The org branding the branded shell needs. Callers already hold these (the
 // operator action from getCurrentOrg; the trade action from its admin org read),
@@ -144,10 +146,25 @@ export async function sendOrgNotification(
       alwaysInclude: args.alwaysInclude,
       laneRecipients,
     });
-    if (recipients.length === 0)
-      return { delivered: false, sentCount: 0, attempted: 0, skipped: "no_recipients", recipients: [] };
-
     const rendered = args.renderedOverride ?? renderNotification(event, setting, args.vars);
+
+    // S861e: the same event as a phone alert, to the account's members who turned
+    // alerts on for this kind. Its own on/off is this event's switch above plus
+    // each person's choices on My settings. Never changes the email's result.
+    const pushKind = event.audience === "operator" ? pushKindForEvent(event.key) : null;
+    const pushed = pushKind
+      ? pushToOrg(
+          args.org.id,
+          pushKind,
+          pushPayloadFromEmail({ kind: pushKind, subject: rendered.subject, body: rendered.body, url: args.action?.url ?? args.actions?.[0]?.url ?? null }),
+        ).catch(() => undefined)
+      : Promise.resolve(undefined);
+
+    if (recipients.length === 0) {
+      await pushed;
+      return { delivered: false, sentCount: 0, attempted: 0, skipped: "no_recipients", recipients: [] };
+    }
+
     const accent = resolveNotificationAccent(event, setting);
 
     const results = await Promise.allSettled(
@@ -168,6 +185,7 @@ export async function sendOrgNotification(
       ),
     );
 
+    await pushed;
     const sentCount = results.filter(
       (r) => r.status === "fulfilled" && r.value?.sent === true,
     ).length;

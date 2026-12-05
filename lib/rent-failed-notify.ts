@@ -9,6 +9,8 @@ import { sendNotificationEmail } from "@/lib/email";
 import { getUserByIdCached } from "@/lib/auth-email-cache";
 import { formatRentCents } from "@/lib/tenancy";
 import { rentFailedEmail, type RentRail } from "@/lib/rent-failed";
+import { pushPayloadFromEmail } from "@/lib/push";
+import { pushToOrg } from "@/lib/push-server";
 
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com").replace(/\/+$/, "");
 
@@ -71,6 +73,18 @@ export async function notifyRentPaymentFailed(
       }).catch(() => ({ sent: false }));
       if (res.sent) sent++;
     }
+    // S861e: and a phone alert to account owners who turned this kind on.
+    await pushToOrg(
+      t.organization_id,
+      "rent_failed",
+      pushPayloadFromEmail({
+        kind: "rent_failed",
+        subject: mail.subject,
+        body: mail.body,
+        url: `/dashboard/tenancies/${t.id}#${rail === "rotessa" ? "nsf-charges" : "rent-collection"}`,
+      }),
+      { roles: ["owner_admin"], admin },
+    ).catch(() => undefined);
     if (sent === 0) console.error("[rent-failed] no owner email went out for tenancy", tenancyId);
     return { sent };
   } catch (e) {

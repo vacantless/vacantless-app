@@ -14,7 +14,9 @@ import {
 } from "@/lib/feature-entitlements";
 import { sendIncidentReportNotification } from "@/lib/email";
 import { loadExtraRecipients, withExtras } from "@/lib/message-recipients-server";
-import { emergencyAlertText, emergencyTextTarget, type EmergencyKind } from "@/lib/tenant-emergency";
+import { EMERGENCY_LABELS, emergencyAlertText, emergencyTextTarget, type EmergencyKind } from "@/lib/tenant-emergency";
+import { pushPayload } from "@/lib/push";
+import { pushToOrg } from "@/lib/push-server";
 import { normalizePhoneE164, sendSms } from "@/lib/sms";
 import { orgOwnSmsNumber } from "@/lib/org-sms-numbers";
 import { canUseRenterSms } from "@/lib/billing";
@@ -81,6 +83,20 @@ export async function notifyOperatorsOfNewReport(
   const textSent = emergencyKind
     ? textEmergency(admin, org, emergencyKind, r).catch(() => undefined)
     : Promise.resolve(undefined);
+  // S861e: and a phone alert to members who turned emergency alerts on.
+  const pushed = emergencyKind
+    ? pushToOrg(
+        organizationId,
+        "emergency",
+        pushPayload({
+          kind: "emergency",
+          title: `Emergency: ${EMERGENCY_LABELS[emergencyKind]}`,
+          body: `${r.property?.address ?? "A rental"}. ${(r.reporter_name ?? "").trim() || "Your tenant"} just reported it.`,
+          url: "/dashboard/maintenance#reports",
+        }),
+        { admin },
+      ).catch(() => undefined)
+    : Promise.resolve(undefined);
 
   // Members of the org -> resolve each one's auth email.
   const { data: memberRows } = await admin
@@ -98,7 +114,11 @@ export async function notifyOperatorsOfNewReport(
     resolveIncidentNotifyEmails(members, [org.reply_to_email, org.public_contact_email]).slice(0, MAX_NOTIFY_RECIPIENTS),
     await loadExtraRecipients(admin, organizationId, "you-incident-report"),
   );
-  if (recipients.length === 0) return;
+  if (recipients.length === 0) {
+    await textSent;
+    await pushed;
+    return;
+  }
 
   await Promise.allSettled(
     recipients.map((to) =>
@@ -117,6 +137,7 @@ export async function notifyOperatorsOfNewReport(
     ),
   );
   await textSent;
+  await pushed;
 }
 
 // S776: text the landlord about an emergency from the account's texting number.
