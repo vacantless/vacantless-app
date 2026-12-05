@@ -5193,6 +5193,21 @@ function parseBoundedIntOrNull(raw: string, min: number, max: number): number | 
   return n;
 }
 
+/**
+ * S863 (0354): the battery fields on a detector or the filter fields on
+ * equipment, from the form. Text is trimmed to 40, the count bound to 1..20.
+ */
+function supplyFields(formData: FormData, kind: "battery" | "filter"): Record<string, string | number | null> {
+  const text = String(formData.get(kind === "battery" ? "battery_type" : "filter_size") ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
+  const count = parseBoundedIntOrNull(String(formData.get(kind === "battery" ? "battery_count" : "filter_count") ?? ""), 1, 20);
+  return kind === "battery"
+    ? { battery_type: text || null, battery_count: count }
+    : { filter_size: text || null, filter_count: count };
+}
+
 export async function addDetector(formData: FormData) {
   await requireCapability("manage_properties", "/dashboard/properties?forbidden=1");
   const propertyId = String(formData.get("property_id") ?? "");
@@ -5215,6 +5230,7 @@ export async function addDetector(formData: FormData) {
     service_life_years: parseBoundedIntOrNull(String(formData.get("service_life_years") ?? ""), 1, 30),
     quantity: quantityRaw ?? 1,
     notes: String(formData.get("notes") ?? "").trim() || null,
+    ...supplyFields(formData, "battery"),
   });
 
   revalidatePath(`/dashboard/properties/${propertyId}`);
@@ -5246,6 +5262,7 @@ export async function updateDetector(formData: FormData) {
       service_life_years: parseBoundedIntOrNull(String(formData.get("service_life_years") ?? ""), 1, 30),
       quantity: quantityRaw ?? 1,
       notes: String(formData.get("notes") ?? "").trim() || null,
+      ...supplyFields(formData, "battery"),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
@@ -5307,6 +5324,7 @@ export async function addEquipment(formData: FormData) {
     service_life_years: parseBoundedIntOrNull(String(formData.get("service_life_years") ?? ""), 1, 40),
     quantity: quantityRaw ?? 1,
     notes: String(formData.get("notes") ?? "").trim() || null,
+    ...supplyFields(formData, "filter"),
   });
 
   revalidatePath(`/dashboard/properties/${propertyId}`);
@@ -5338,6 +5356,7 @@ export async function updateEquipment(formData: FormData) {
       service_life_years: parseBoundedIntOrNull(String(formData.get("service_life_years") ?? ""), 1, 40),
       quantity: quantityRaw ?? 1,
       notes: String(formData.get("notes") ?? "").trim() || null,
+      ...supplyFields(formData, "filter"),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);

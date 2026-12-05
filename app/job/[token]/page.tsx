@@ -111,6 +111,16 @@ export default async function TradeJobPage(
     );
   }
 
+  // S863 (0354): how the building works, re-derived from the token in the
+  // database. Best-effort: an error (or a deploy before 0354) shows nothing.
+  let buildingNotes: { label: string; body: string }[] = [];
+  try {
+    const { data: notesData } = await supabase.rpc("get_building_notes_for_dispatch", { p_token: params.token });
+    if (Array.isArray(notesData)) buildingNotes = notesData as { label: string; body: string }[];
+  } catch {
+    buildingNotes = [];
+  }
+
   const isTerminal =
     c.dispatch_status === "completed" ||
     c.dispatch_status === "declined" ||
@@ -201,6 +211,20 @@ export default async function TradeJobPage(
             </div>
           ) : null}
         </div>
+
+        {buildingNotes.length > 0 && !isTerminal ? (
+          <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">How the building works</p>
+            <ul className="mt-2 space-y-1.5 text-sm text-gray-800">
+              {buildingNotes.map((n, i) => (
+                <li key={i}>
+                  <span className="font-semibold">{n.label}:</span>{" "}
+                  <span className="whitespace-pre-line">{n.body}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {/* Terminal states: a closing line, no actions. */}
         {isTerminal ? (

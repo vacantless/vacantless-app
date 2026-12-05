@@ -1177,14 +1177,14 @@ export default async function PropertyDetailPage(
   const detectorRowsEarly = early(supabase
     .from("unit_detectors")
     .select(
-      "id, detector_type, location, install_date, install_year, service_life_years, quantity, notes",
+      "id, detector_type, location, install_date, install_year, service_life_years, quantity, notes, battery_type, battery_count",
     )
     .eq("property_id", params.id)
     .order("created_at", { ascending: true }));
   const equipmentRowsEarly = early(supabase
     .from("unit_equipment")
     .select(
-      "id, equipment_type, location, install_date, install_year, service_life_years, quantity, notes",
+      "id, equipment_type, location, install_date, install_year, service_life_years, quantity, notes, filter_size, filter_count",
     )
     .eq("property_id", params.id)
     .order("created_at", { ascending: true }));
@@ -1639,6 +1639,8 @@ export default async function PropertyDetailPage(
       service_life_years: r.service_life_years ?? null,
       quantity: r.quantity ?? 1,
       notes: r.notes ?? null,
+      battery_type: r.battery_type ?? null,
+      battery_count: r.battery_count ?? null,
       eolDate,
       status: detectorStatus(eolDate, detectorToday),
     };
@@ -1674,6 +1676,8 @@ export default async function PropertyDetailPage(
       service_life_years: r.service_life_years ?? null,
       quantity: r.quantity ?? 1,
       notes: r.notes ?? null,
+      filter_size: r.filter_size ?? null,
+      filter_count: r.filter_count ?? null,
       eolDate: computeEquipmentEol(input),
       status: equipmentStatusFor(input, detectorToday),
     };

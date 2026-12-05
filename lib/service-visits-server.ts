@@ -14,6 +14,8 @@ import { resolveLeadNotifyEmails } from "@/lib/leads-notify";
 import type { NotifyMember } from "@/lib/incident-reports";
 import { localDateString } from "@/lib/leasing-snapshot";
 import { buildBuildingOptions, buildingLabelFor } from "@/lib/building-notices";
+import { buyListForJob } from "@/lib/building-book";
+import { loadBuyListsByBuilding } from "@/lib/building-book-server";
 import { isVisitJobDue, MONTH_NAMES, visitJobDescription, visitJobTitle } from "@/lib/service-visits";
 
 export const SERVICE_VISIT_EVENT_KEY = "leasing.landlord_service_visit_due";
@@ -94,6 +96,8 @@ export async function runServiceVisitTier(
         .eq("organization_id", orgId);
       const propRows = (props ?? []) as { id: string; address: string; building_key: string | null }[];
       const options = buildBuildingOptions(propRows);
+      // S863: what to buy before the visit, per building (empty when unknown).
+      const buyBy = await loadBuyListsByBuilding(admin, orgId, propRows);
 
       const tradeIds = Array.from(new Set(due.map((v) => v.trade_contact_id).filter((x): x is string => !!x)));
       const tradeNames = new Map<string, string>();
@@ -113,7 +117,13 @@ export async function runServiceVisitTier(
         const building = buildingLabelFor(options, v.building_key);
         const unitCount = propRows.filter((p) => p.building_key === v.building_key).length;
         const title = visitJobTitle(v.label, v.due_month);
-        const description = visitJobDescription({ label: v.label, buildingLabel: building, unitCount, notes: v.notes });
+        const buyText = buyListForJob(buyBy.get(v.building_key)?.lines ?? []);
+        const description = [
+          visitJobDescription({ label: v.label, buildingLabel: building, unitCount, notes: v.notes }),
+          buyText,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
 
         if (opts.dry) {
           out.opened++;

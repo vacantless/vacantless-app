@@ -6,6 +6,7 @@ import { Icons } from "@/components/icons";
 import { buildBuildingOptions, buildingLabelFor } from "@/lib/building-notices";
 import { MONTH_NAMES, SERVICE_VISIT_SUGGESTIONS, isVisitJobDue } from "@/lib/service-visits";
 import { localDateString } from "@/lib/leasing-snapshot";
+import { loadBuyListsByBuilding } from "@/lib/building-book-server";
 import { addServiceVisit, removeServiceVisit, setServiceVisitActive } from "./actions";
 
 // S859e: yearly service visits per building (migration 0350). About a month
@@ -74,6 +75,12 @@ export default async function YearlyVisitsPage(props: { searchParams: Promise<{ 
   const trades = (tradeData ?? []) as { id: string; name: string; trade_type: string | null }[];
   const tradeName = new Map(trades.map((t) => [t.id, t.name]));
   const visits = (visitData ?? []) as VisitRow[];
+  // S863: the buy-before-the-visit list per building (detector batteries, furnace filters).
+  const buyBy = await loadBuyListsByBuilding(
+    supabase,
+    org.id,
+    (propData ?? []) as { id: string; building_key: string | null }[],
+  );
   const today = localDateString(Date.now(), (org as any).booking_timezone || "America/Toronto");
   const flash = searchParams.msg ? MESSAGES[searchParams.msg] : null;
 
@@ -143,6 +150,26 @@ export default async function YearlyVisitsPage(props: { searchParams: Promise<{ 
                       </p>
                     )}
                     {v.notes && <p className="mt-1 whitespace-pre-line text-sm text-gray-500">{v.notes}</p>}
+                    {(() => {
+                      const lines = buyBy.get(v.building_key)?.lines ?? [];
+                      return lines.length > 0 ? (
+                        <div className="mt-2 rounded-md bg-gray-50 px-3 py-2 text-sm text-gray-700">
+                          <p className="font-medium text-gray-800">Buy before the visit</p>
+                          <ul className="mt-1 list-disc pl-5">
+                            {lines.map((l) => (
+                              <li key={`${l.kind}-${l.spec}`}>{l.text}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-xs text-gray-500">
+                          No buy list yet: add filter sizes and battery types to the rentals in this building.{" "}
+                          <Link className="underline" href={`/dashboard/maintenance/building-book?b=${encodeURIComponent(v.building_key)}#buy`}>
+                            Building book
+                          </Link>
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div className="flex shrink-0 gap-2">
                     <form action={setServiceVisitActive}>

@@ -22,6 +22,8 @@ export type EquipmentView = {
   service_life_years: number | null;
   quantity: number;
   notes: string | null;
+  filter_size: string | null;
+  filter_count: number | null;
   eolDate: string | null;
   status: EquipmentStatus;
 };
@@ -108,6 +110,28 @@ function EquipmentFields({ d }: { d?: EquipmentView }) {
           className={INPUT_CLS}
         />
       </div>
+      <div>
+        <label className={LABEL_CLS}>Filter size (furnace, optional)</label>
+        <input
+          name="filter_size"
+          maxLength={40}
+          defaultValue={d?.filter_size ?? ""}
+          placeholder="e.g. 16x25x1"
+          className={INPUT_CLS}
+        />
+      </div>
+      <div>
+        <label className={LABEL_CLS}>Filters it takes (optional)</label>
+        <input
+          name="filter_count"
+          type="number"
+          min={1}
+          max={20}
+          defaultValue={d?.filter_count != null ? String(d.filter_count) : ""}
+          placeholder="1"
+          className={INPUT_CLS}
+        />
+      </div>
       <div className="sm:col-span-2">
         <label className={LABEL_CLS}>Notes (optional)</label>
         <input
@@ -173,6 +197,7 @@ export function EquipmentSection({
                       {d.location ? `${d.location} · ` : ""}
                       installed {installLabel(d)}
                       {d.eolDate ? ` · end of life ${d.eolDate}` : ""}
+                      {d.filter_size ? ` · filter ${d.filter_count && d.filter_count > 1 ? `${d.filter_count} × ` : ""}${d.filter_size}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">

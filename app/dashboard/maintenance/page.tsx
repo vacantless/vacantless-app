@@ -119,6 +119,8 @@ import {
   rateTradeOnJob,
 } from "./actions";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { coverageForJob, coverageLine } from "@/lib/building-book";
+import { bookToday as bookTodayFor, loadBuildingNotes, loadCoveragePlans } from "@/lib/building-book-server";
 import { emergencyLabel, emergencyTextTarget } from "@/lib/tenant-emergency";
 import { normalizePhoneE164 } from "@/lib/sms";
 import {
@@ -1193,6 +1195,13 @@ export default async function MaintenancePage(
     new Set(browse.map((l) => l.city).filter((c): c is string => !!c)),
   ).sort((a, b) => a.localeCompare(b));
 
+  // S863 (0354): how each building works, and the service plans a job checks.
+  const [buildingNotes, coveragePlans] = await Promise.all([
+    loadBuildingNotes(supabase, org.id),
+    loadCoveragePlans(supabase, org.id),
+  ]);
+  const bookToday = bookTodayFor((org as any).booking_timezone || DEFAULT_TIME_ZONE);
+
   // S776e (0284): this account's ratings per job, and the network's averages.
   const [{ data: myRatings }, { data: scoreRows }] = await Promise.all([
     supabase
@@ -1292,6 +1301,9 @@ export default async function MaintenancePage(
             </Link>
             <Link href="/dashboard/maintenance/yearly" className={SECONDARY_ACTION_CLASS}>
               Yearly visits
+            </Link>
+            <Link href="/dashboard/maintenance/building-book" className={SECONDARY_ACTION_CLASS}>
+              Building book
             </Link>
             <Link href="/dashboard/maintenance/notices" className={SECONDARY_ACTION_CLASS}>
               Building notices
@@ -1753,6 +1765,48 @@ export default async function MaintenancePage(
                         </div>
                       )}
                     </dl>
+
+                    {/* S863: the building book on an active job: plans first, then how the building works. */}
+                    {isActiveStatus(o.status) &&
+                      (() => {
+                        const bk = effectiveBuildingKey(o, propertyBuildingMap);
+                        const plans = coverageForJob(coveragePlans, { buildingKey: bk, category: o.category }, bookToday);
+                        const notes = bk ? buildingNotes.get(bk) ?? [] : [];
+                        if (plans.length === 0 && notes.length === 0) return null;
+                        return (
+                          <div className="mt-2 space-y-2">
+                            {plans.map((pl) => (
+                              <p
+                                key={pl.id}
+                                className={`rounded-md px-3 py-2 text-xs ${pl.lapsed ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-900"}`}
+                              >
+                                <span className="font-semibold">Check this plan before you send a trade: </span>
+                                {coverageLine(pl)}
+                              </p>
+                            ))}
+                            {notes.length > 0 && (
+                              <details className="rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                                <summary className="cursor-pointer font-semibold text-gray-800">
+                                  How this building works ({notes.length})
+                                </summary>
+                                <ul className="mt-1 space-y-1">
+                                  {notes.map((n) => (
+                                    <li key={n.id}>
+                                      <span className="font-medium">{n.label}:</span> {n.body}
+                                    </li>
+                                  ))}
+                                </ul>
+                                <p className="mt-1 text-gray-500">
+                                  Your trade sees these on the job link.{" "}
+                                  <Link className="underline" href={`/dashboard/maintenance/building-book?b=${encodeURIComponent(bk ?? "")}`}>
+                                    Edit
+                                  </Link>
+                                </p>
+                              </details>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                     {/* S776e: rate the trade once the job is done. */}
                     {canRateWorkOrder(o) ? (

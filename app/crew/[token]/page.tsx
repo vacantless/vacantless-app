@@ -6,6 +6,8 @@ import { CREW_ROLE_LABEL, STAGE_DATE_LABEL, STAGE_LABEL, advertisedLine, canAddU
 import { addUnitFromCrewLink, tapStageFromCrewLink } from "./actions";
 import { drivePullLine, pullResultFromParam } from "@/lib/drive-import";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import { buildBuildingOptions } from "@/lib/building-notices";
+import { loadBuildingNotes } from "@/lib/building-book-server";
 
 // S789b: pulling photos from a Drive folder can take a little while.
 export const maxDuration = 60;
@@ -57,6 +59,17 @@ export default async function CrewPage(
 
   const cards = await unitCardsForOrg(admin, crew.organization_id);
   const buildings = canAddUnit(crew.role) ? await buildingsForOrg(admin, crew.organization_id) : [];
+  // S863 (0354): how each building works, for the crew on site.
+  const { data: bookProps } = await admin
+    .from("properties")
+    .select("id, address, building_key")
+    .eq("organization_id", crew.organization_id)
+    .is("archived_at", null);
+  const bookBuildings = buildBuildingOptions((bookProps ?? []) as { id: string; address: string; building_key: string | null }[]);
+  const bookNotes = await loadBuildingNotes(admin, crew.organization_id);
+  const howBuildingsWork = bookBuildings
+    .map((b) => ({ label: b.label, notes: bookNotes.get(b.buildingKey) ?? [] }))
+    .filter((b) => b.notes.length > 0);
   const inProgress = cards.filter((c) => c.status !== "leased");
   const rented = cards.filter((c) => c.status === "leased");
 
@@ -234,6 +247,26 @@ export default async function CrewPage(
             <input id="add-date" type="date" name="due_date" className="w-full rounded-lg border border-gray-300 px-2 py-2 text-sm" />
             <button type="submit" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800">Add the unit</button>
           </form>
+        </details>
+      )}
+
+      {howBuildingsWork.length > 0 && (
+        <details className="mt-6 rounded-2xl border border-gray-200 bg-white p-4">
+          <summary className="cursor-pointer text-sm font-medium text-gray-800">How the buildings work</summary>
+          <div className="mt-3 space-y-3">
+            {howBuildingsWork.map((b) => (
+              <div key={b.label}>
+                <p className="text-sm font-semibold text-gray-900">{b.label}</p>
+                <ul className="mt-1 space-y-1 text-sm text-gray-700">
+                  {b.notes.map((n) => (
+                    <li key={n.id}>
+                      <span className="font-medium">{n.label}:</span> <span className="whitespace-pre-line">{n.body}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         </details>
       )}
 

@@ -21,6 +21,8 @@ export type DetectorView = {
   service_life_years: number | null;
   quantity: number;
   notes: string | null;
+  battery_type: string | null;
+  battery_count: number | null;
   eolDate: string | null;
   status: DetectorStatus;
 };
@@ -109,6 +111,28 @@ function DetectorFields({ d }: { d?: DetectorView }) {
           className={INPUT_CLS}
         />
       </div>
+      <div>
+        <label className={LABEL_CLS}>Battery (optional)</label>
+        <input
+          name="battery_type"
+          maxLength={40}
+          defaultValue={d?.battery_type ?? ""}
+          placeholder="e.g. AA, 9V, sealed 10-year"
+          className={INPUT_CLS}
+        />
+      </div>
+      <div>
+        <label className={LABEL_CLS}>Batteries in each (optional)</label>
+        <input
+          name="battery_count"
+          type="number"
+          min={1}
+          max={20}
+          defaultValue={d?.battery_count != null ? String(d.battery_count) : ""}
+          placeholder="1"
+          className={INPUT_CLS}
+        />
+      </div>
       <div className="sm:col-span-2">
         <label className={LABEL_CLS}>Notes (optional)</label>
         <input
@@ -173,6 +197,7 @@ export function DetectorsSection({
                       {d.location ? `${d.location} · ` : ""}
                       installed {installLabel(d)}
                       {d.eolDate ? ` · end of life ${d.eolDate}` : ""}
+                      {d.battery_type ? ` · battery ${d.battery_count && d.battery_count > 1 ? `${d.battery_count} × ` : ""}${d.battery_type}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
