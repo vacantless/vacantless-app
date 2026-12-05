@@ -24,7 +24,7 @@ export type AskPage = {
 };
 
 export const ASK_PATH = "/ask";
-export const ASK_CHECKED = "2026-11-24";
+export const ASK_CHECKED = "2026-12-01";
 
 const LTB_SERVE: AskSource = {
   label: "Landlord and Tenant Board: How to serve documents",
@@ -352,6 +352,78 @@ export const ASK_PAGES: AskPage[] = [
       LTB_GUIDE,
     ],
     related: { href: "/fix/ltb-forms", label: "Board forms without the mistakes" },
+  },
+  {
+    slug: "tenant-water-bill-added-to-my-property-taxes",
+    question: "My tenant didn't pay the water bill. Why is it on my property taxes?",
+    answer:
+      "Ontario towns can add unpaid water charges to the taxes of the property served. That's true even when the account is in the tenant's name. So the owner ends up owing it.",
+    details: [
+      "Some towns, like Niagara Falls, now bill water to owners only.",
+      "Arrears often move to the tax roll at 60 days, plus a fee.",
+      "Ask your town how to get overdue notices on a tenant's account.",
+      "Some towns need the tenant's signed consent before they share anything.",
+      "Even then, you may only see the amount overdue, not the full account.",
+      "At move-out, make sure the town takes a final reading that day.",
+      "Ask to see a paid water bill every few months.",
+    ],
+    sources: [
+      {
+        label: "Norfolk County: Water and wastewater billing for owners and tenants",
+        url: "https://norfolkcounty.ca/living/water-wastewater/water-and-wastewater-collection-and-billing/owners-and-tenants",
+      },
+      { label: "City of Niagara Falls: Water billing FAQ for tenants", url: "https://niagarafalls.ca/pdf/water/tenant-faq.pdf" },
+    ],
+    related: { href: "/fix/late-rent", label: "Late rent, fixed" },
+  },
+  {
+    slug: "can-i-file-an-l4-after-a-missed-payment-plan",
+    question: "My tenant missed a payment on our plan. Can I file an L4?",
+    answer:
+      "Only if the plan is in an LTB order or an LTB-mediated settlement. It also needs a term letting you apply if a condition is missed. A plan you made on your own, outside the Board, doesn't qualify.",
+    details: [
+      "You must file no later than 30 days after the missed condition.",
+      "Attach a copy of the order or settlement, and the declaration.",
+      "The Board can decide an L4 without a hearing or telling the tenant.",
+      "The tenant then has 10 days to ask the Board to set it aside.",
+      "Filing that motion puts the eviction on hold until a hearing.",
+      "Go to that hearing with your payment records and a ledger.",
+      "If the Board doesn't set it aside, file the order with the Sheriff.",
+    ],
+    sources: [
+      {
+        label: "Landlord and Tenant Board: L4 instructions",
+        url: "https://tribunalsontario.ca/documents/ltb/Landlord%20Applications%20&%20Instructions/L4_Instructions.html",
+      },
+      {
+        label: "Landlord and Tenant Board: Motion to Set Aside an Ex Parte Order",
+        url: "https://tribunalsontario.ca/documents/ltb/Brochures/Motion%20to%20Set%20Aside%20an%20Ex%20Parte%20Order.html",
+      },
+    ],
+    related: { href: "/fix/ltb-forms", label: "Board forms without the mistakes" },
+  },
+  {
+    slug: "how-do-i-collect-money-the-ltb-ordered",
+    question: "The LTB ordered my tenant to pay. How do I actually collect?",
+    answer:
+      "File the LTB order with the Small Claims Court. It's then treated as a court order. From there, you can garnish wages or bank accounts, or seize property.",
+    details: [
+      "Ask in writing for payment first. Acting fast usually gets better results.",
+      "An examination hearing makes the debtor explain their finances under oath.",
+      "A judge can then order a payment schedule.",
+      "Pension, employment insurance and social assistance can't be garnished, even in a bank account.",
+      "The Wages Act limits how much of a paycheque can be taken.",
+      "A notice of garnishment lasts 6 years and can be renewed.",
+      "Each step has a court fee. Some can be filed online.",
+    ],
+    sources: [
+      {
+        label: "Ontario.ca: Guide to Small Claims Court, after judgment",
+        url: "https://ontario.ca/document/guide-procedures-small-claims-court/after-judgment",
+      },
+      { label: "Ontario.ca: File enforcement documents online", url: "https://www.ontario.ca/page/file-enforcement-documents-online" },
+    ],
+    related: { href: "/fix/late-rent", label: "Late rent, fixed" },
   },
 ];
 
