@@ -11,7 +11,7 @@ isolation enforced by Postgres RLS**. M2 adds the CRM loop.
 ```
 app/                  landing, login, signup, onboarding, dashboard, auth routes
 lib/supabase/         browser + server + middleware Supabase clients
-middleware.ts         refreshes the session, guards /dashboard + /onboarding
+proxy.ts              refreshes the session, guards /dashboard + /onboarding
 supabase/migrations/  0001_init.sql — schema, RLS policies, helper functions
 scripts/verify-rls.mjs  the M1 acceptance test (org A cannot read org B)
 ```
