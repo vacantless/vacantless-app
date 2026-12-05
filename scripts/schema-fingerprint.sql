@@ -3,6 +3,9 @@
 -- rebuilt from supabase/migrations: equal lines mean equal schemas for that part.
 -- Function bodies are compared with comments and whitespace removed, because
 -- production copies pasted through the SQL editor lost their comments.
+-- Constraint and policy text prints schema names relative to the search path;
+-- pin it to production's (supabase_admin's local one adds auth: CI run #4).
+set search_path = "$user", public, extensions;
 with parts(k, v) as (
   select 'tables (+rls flag)', c.relname || ' rls=' || c.relrowsecurity
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
