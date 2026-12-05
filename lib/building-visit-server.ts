@@ -86,6 +86,8 @@ export async function sendVisitNotices(
       access,
       valid,
       firstName: first,
+      contactName: org.name,
+      contactPhone: (org.showing_arrival_phone || org.public_contact_phone || "").trim() || null,
     });
     const recipients = u.email_notice_consent ? emailsOf(u) : [];
     let sent = 0;

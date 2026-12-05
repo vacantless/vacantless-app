@@ -108,6 +108,9 @@ export type NoticeInput = {
   access: UnitAccess;
   valid: boolean;
   firstName: string;
+  /** LTB email service: a contact name and phone must be on the notice. */
+  contactName?: string | null;
+  contactPhone?: string | null;
 };
 
 /** The email (or printed) text for one unit. Only this unit's address and
@@ -123,16 +126,17 @@ export function noticeText(n: NoticeInput): { subject: string; body: string } {
     n.access === "home"
       ? `You told us you can be home then. Thank you.`
       : n.access === "entry_ok"
-        ? `You told us it is OK for the technician to go in if you are out. You don't need to be home.`
+        ? `You told us it is OK to go in if you are out, so you don't need to be home. We or our superintendent will let the technician in.`
         : n.valid
-          ? `You don't need to be home.`
+          ? `You don't need to be home. We or our superintendent will let the technician in.`
           : `We will only go in if you are home or agree, unless it is an emergency.`;
   const subject = `${n.valid ? "Notice of entry" : "Visit"}: ${n.jobTitle}, ${dateLabel(n.date)}`;
   const body =
     `Hi ${n.firstName},\n\n${head}\n\n` +
     `What: ${n.jobTitle}\nWhen: ${when}\nWhere: your unit${where}\n\n` +
     `${accessLine}${est}\n\n` +
-    `If there is anything the technician should know (a pet, an alarm, where something is), reply to this email.\n\n${n.orgName}`;
+    `If there is anything the technician should know (a pet, an alarm, where something is), reply to this email.\n\n` +
+    `Contact: ${[n.contactName || n.orgName, n.contactPhone].filter(Boolean).join(", ")}`;
   return { subject, body };
 }
 
@@ -187,8 +191,8 @@ export function tradeVisitText(p: {
   const ordered = [...p.units].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || (a.address ?? "").localeCompare(b.address ?? ""));
   const accessText: Record<UnitAccess, string> = {
     home: "tenant home",
-    entry_ok: "tenant OK with entry while out",
-    landlord: `landlord arranges entry${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
+    entry_ok: `tenant OK if out; landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
+    landlord: `landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
   };
   const lines = ordered.map((u, i) => {
     const bits = [`${u.order ?? i + 1}. ${u.address ?? "Unit"}`];

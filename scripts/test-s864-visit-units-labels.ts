@@ -167,8 +167,10 @@ const nShort = noticeText({ ...base, access: "landlord", valid: false });
 ok("valid notice says notice of entry", nHome.body.includes("written notice of entry") && nHome.subject.startsWith("Notice of entry"));
 ok("notice has what, when, where", /What: /.test(nLand.body) && /When: .*between 8:30 AM and 12:30 PM/.test(nLand.body) && /Where: your unit at 506 Manning Ave Unit 2/.test(nLand.body));
 ok("estimate is an estimate", nLand.body.includes("about 9:00 AM") && nLand.body.includes("estimate, not a set time"));
-ok("landlord access: don't need to be home", nLand.body.includes("You don't need to be home."));
-ok("entry ok wording", nOk.body.includes("OK for the technician to go in if you are out"));
+ok("landlord access: don't need to be home, landlord lets tech in", nLand.body.includes("You don't need to be home.") && nLand.body.includes("We or our superintendent will let the technician in"));
+const nC = noticeText({ ...base, access: "landlord", valid: true, contactName: "Davis Muscovitch Rentals", contactPhone: "416-555-0100" });
+ok("email notice has contact name and phone (LTB rule)", nC.body.includes("Contact: Davis Muscovitch Rentals, 416-555-0100"));
+ok("entry ok wording", nOk.body.includes("OK to go in if you are out") && nOk.body.includes("will let the technician in"));
 ok("under 24h is not called a notice", !nShort.body.includes("notice of entry") && nShort.body.includes("only go in if you are home"));
 ok("no other unit named", !nLand.body.includes("Unit 1") && !nLand.body.includes("Lower"));
 
@@ -193,7 +195,7 @@ const tv = tradeVisitText({
   buildingNotes: ["Thermostat: Main floor, runs the basement furnace"], scope: "Ductless unit needs a ladder", landlordPhone: "416-555-0100",
 });
 ok("trade email ordered", tv.body.indexOf("1. Lower") < tv.body.indexOf("2. Unit 2") && tv.body.indexOf("2. Unit 2") < tv.body.indexOf("3. Unit 1"));
-ok("trade email access lines", tv.body.includes("tenant home") && tv.body.includes("landlord arranges entry (call 416-555-0100)") && tv.body.includes("tenant OK with entry while out"));
+ok("trade email access lines", tv.body.includes("tenant home") && tv.body.includes("landlord or super lets you in (call 416-555-0100)") && tv.body.includes("tenant OK if out; landlord or super lets you in"));
 ok("trade email must reach + note + scope + notes", tv.body.includes("must reach this unit") && tv.body.includes("note: dog") && tv.body.includes("Job: Ductless") && tv.body.includes("Thermostat"));
 ok("trade email one visit", tv.body.includes("One visit for all units"));
 ok("trade email has no codes", !/code|lockbox|password/i.test(tv.body));
