@@ -53,7 +53,9 @@ import {
   MAX_PHOTOS_PER_WORK_ORDER,
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
-import { ensureVisitUnits, visitRecipients } from "@/lib/visit-units-server";
+import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
+import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, type VisitWindow } from "@/lib/building-visit-server";
+import { classifyMove } from "@/lib/entry-notice";
 import { splitAddressUnit } from "@/lib/address-unit";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
@@ -1541,7 +1543,7 @@ export async function rememberSupplierWindows(formData: FormData) {
 // S864: a building-wide job (building_key, no unit) reaches the tenants of every
 // rented unit in the building, each told their own unit's address.
 type JobTenant = { name: string | null; email: string; address: string | null };
-type JobTenants = { title: string; address: string | null; tenants: JobTenant[] };
+type JobTenants = { title: string; address: string | null; tenants: JobTenant[]; building?: boolean };
 async function tenantsForWorkOrder(
   supabase: ReturnType<typeof createClient>,
   workOrderId: string,
@@ -1566,7 +1568,7 @@ async function tenantsForWorkOrder(
     const units = await ensureVisitUnits(supabase as any, building.orgId, building.appointmentId, row.building_key);
     const tenants = visitRecipients(units).map((r) => ({ name: r.name, email: r.email, address: r.address }));
     const street = splitAddressUnit(units[0]?.address ?? null).street;
-    return { title, address: street, tenants };
+    return { title, address: street, tenants, building: true };
   }
   if (!row.tenancy_id) return null;
   const address = row.property?.address ?? null;
@@ -1625,6 +1627,30 @@ export async function confirmAppointment(formData: FormData) {
   const appt = await loadOrCreateAppointment(supabase, org.id, workOrderId);
   if (!appt) redirect(`${BASE}?sched=notfound`);
 
+  // S864: a building-wide job books every rented unit at once (notices, log,
+  // one trade email). Confirming means the trade confirmed this time.
+  const { data: woRow } = await supabase
+    .from("work_orders")
+    .select("title, description, property_id, building_key, trade_contact_id")
+    .eq("id", workOrderId)
+    .maybeSingle();
+  const wo = woRow as {
+    title: string | null;
+    description: string | null;
+    property_id: string | null;
+    building_key: string | null;
+    trade_contact_id: string | null;
+  } | null;
+  if (wo && !wo.property_id && wo.building_key) {
+    const code = await applyBuildingTime(supabase, org, workOrderId, appt.id, wo, {
+      date: v.value.date,
+      start: v.value.start_minute,
+      end: v.value.end_minute,
+    });
+    revalidatePath(BASE);
+    redirect(`${BASE}?sched=${code}#sched-${workOrderId}`);
+  }
+
   const { error } = await supabase
     .from("work_order_appointments")
     .update({
@@ -1647,7 +1673,7 @@ export async function confirmAppointment(formData: FormData) {
 
   // S759: tell the tenant the booked time (the pick-your-times page promises it).
   let told = 0;
-  const job = await tenantsForWorkOrder(supabase, workOrderId, { orgId: org.id, appointmentId: appt.id });
+  const job = await tenantsForWorkOrder(supabase, workOrderId);
   if (job && job.tenants.length > 0) {
     const when = `${visitDateLabel(v.value.date)}, between ${minutesToLabel(v.value.start_minute)} and ${minutesToLabel(v.value.end_minute)}`;
     told = await emailJobTenants(org, job, "Your repair visit is booked", (first, address) =>
@@ -1761,8 +1787,8 @@ export async function emailTenantLink(formData: FormData) {
 // S864 (ownership item 4): one visit, several units. On a building-wide job,
 // email each rented unit's tenants their OWN pick-your-times link (one row per
 // unit in work_order_appointment_units). Units that already answered are not
-// emailed again. When a unit answers, the job's tenant list becomes the times
-// every answered unit can do (lib/visit-units). Units are matched by building_key.
+// emailed again. The job then shows, for each of the trade's windows, which units
+// are free (lib/visit-units buildingWindowMatches). Units match by building_key.
 export async function emailBuildingUnits(formData: FormData) {
   await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
   const org = await getCurrentOrg();
@@ -1810,7 +1836,7 @@ export async function emailBuildingUnits(formData: FormData) {
         body:
           `Hi ${first},\n\nWe're arranging ${title}${r.address ? ` at ${r.address}` : ""}. ` +
           `The technician will do every unit in the building on the same visit. ` +
-          `Pick the times you can be home and we'll find one that suits everyone, then confirm the visit by email.`,
+          `Pick the times you can be home and we'll fit you in, then confirm the visit by email.`,
         cta_url: `${APP_URL}/repair/${token}`,
         cta_label: "Pick my times",
       });
@@ -1831,6 +1857,267 @@ export async function emailBuildingUnits(formData: FormData) {
 
   revalidatePath(BASE);
   redirect(`${BASE}?sched=${sent > 0 ? "units_emailed" : "no_unit_email"}#sched-${workOrderId}`);
+}
+
+// ---------------------------------------------------------------------------
+// S864 building visits (after Fable's review): book, move, cancel, unit setup.
+// Rules in lib/entry-notice.ts; sending and the notice log in
+// lib/building-visit-server.ts. Every unit gets the written notice every time;
+// a move under 24 hours outside the noticed window asks each unit to say yes.
+// ---------------------------------------------------------------------------
+
+type BuildingJob = {
+  title: string | null;
+  description: string | null;
+  building_key: string | null;
+  trade_contact_id: string | null;
+};
+
+const REMINDER_RESET = {
+  reminder_1d_sent_at: null,
+  reminder_sameday_sent_at: null,
+  reminder_1d_sms_sent_at: null,
+  reminder_sameday_sms_sent_at: null,
+};
+
+async function unitLink(
+  supabase: ReturnType<typeof createClient>,
+  u: VisitUnitRow,
+): Promise<string> {
+  let token = u.access_token;
+  if (!token || !u.token_expires_at || Date.parse(u.token_expires_at) < Date.now()) {
+    token = randomBytes(24).toString("base64url");
+    await supabase
+      .from("work_order_appointment_units")
+      .update({ access_token: token, token_expires_at: new Date(Date.now() + 21 * 86_400_000).toISOString() })
+      .eq("id", u.id);
+  }
+  return `${APP_URL}/repair/${token}`;
+}
+
+async function applyBuildingTime(
+  supabase: ReturnType<typeof createClient>,
+  org: NonNullable<Awaited<ReturnType<typeof getCurrentOrg>>>,
+  workOrderId: string,
+  appointmentId: string,
+  wo: BuildingJob,
+  w: VisitWindow,
+): Promise<string> {
+  const { data: cur } = await supabase
+    .from("work_order_appointments")
+    .select("chosen_date, chosen_start_minute, chosen_end_minute, status, history")
+    .eq("id", appointmentId)
+    .maybeSingle();
+  const c = cur as {
+    chosen_date: string | null;
+    chosen_start_minute: number | null;
+    chosen_end_minute: number | null;
+    status: string;
+    history: unknown;
+  } | null;
+  const old =
+    c && c.status === "confirmed" && c.chosen_date && c.chosen_start_minute != null && c.chosen_end_minute != null
+      ? { date: c.chosen_date, start: c.chosen_start_minute, end: c.chosen_end_minute }
+      : null;
+  const nowMs = Date.now();
+  const kind = old
+    ? classifyMove({ old, next: w, nextStartMs: windowStartMs(w, org.booking_timezone), nowMs })
+    : "first";
+  if (kind === "same") return "visit_same";
+
+  const history = Array.isArray(c?.history) ? (c!.history as unknown[]) : [];
+  const nowIso = new Date(nowMs).toISOString();
+  const { error } = await supabase
+    .from("work_order_appointments")
+    .update({
+      chosen_date: w.date,
+      chosen_start_minute: w.start,
+      chosen_end_minute: w.end,
+      status: "confirmed",
+      trade_confirmed_at: nowIso,
+      history: old ? [...history, { ...old, replaced_at: nowIso }].slice(-20) : history,
+      ...REMINDER_RESET,
+      updated_at: nowIso,
+    })
+    .eq("id", appointmentId);
+  if (error) return "save_failed";
+
+  await supabase.from("work_orders").update({ scheduled_for: w.date }).eq("id", workOrderId);
+  await supabase
+    .from("work_order_dispatches")
+    .update({ scheduled_for: w.date, schedule_confirmed_at: nowIso })
+    .eq("work_order_id", workOrderId)
+    .in("dispatch_status", ["offered", "accepted", "quoted", "scheduled"]);
+
+  const units = await ensureVisitUnits(supabase as any, org.id, appointmentId, wo.building_key as string);
+  const title = (wo.title ?? "").trim() || "a visit";
+  let code: string;
+  if (kind === "inside_notice") {
+    await sendVisitMessage(supabase as any, org, appointmentId, units, "update", (u, first) => ({
+      subject: `Update: ${title}`,
+      body:
+        `Hi ${first},\n\nThe technician now expects to come between ${minutesToLabel(w.start)} and ${minutesToLabel(w.end)} on the same day. ` +
+        `That is inside the window in the notice you already have.\n\nReply to this email with any questions.`,
+    }));
+    code = "visit_moved_inside";
+  } else if (kind === "ask_units") {
+    await supabase
+      .from("work_order_appointment_units")
+      .update({ move_asked_at: nowIso, move_answer: null, updated_at: nowIso })
+      .eq("appointment_id", appointmentId);
+    const fresh = await ensureVisitUnits(supabase as any, org.id, appointmentId, wo.building_key as string);
+    const links = new Map<string, string>();
+    for (const u of fresh) links.set(u.id, await unitLink(supabase, u));
+    await sendVisitMessage(supabase as any, org, appointmentId, fresh, "move_ask", (u, first) => ({
+      subject: `Can the visit move? ${title}`,
+      body:
+        `Hi ${first},\n\nThe technician has asked to come ${visitDateLabel(w.date)}, between ${minutesToLabel(w.start)} and ${minutesToLabel(w.end)}. ` +
+        `That is less than 24 hours away, so we need your OK. Please answer Yes or No on the page below. ` +
+        `If we don't hear from you, we will only go in if you are home.`,
+      cta: { url: links.get(u.id) as string, label: "Answer yes or no" },
+    }));
+    code = "visit_moved_ask";
+  } else {
+    const r = await sendVisitNotices(supabase as any, org, appointmentId, title, w, units, kind === "first" ? "notice" : "update");
+    code = r.valid ? (r.toPrint > 0 ? "visit_booked_print" : "visit_booked") : "visit_booked_not_notice";
+  }
+
+  const tradeSent = await sendTradeVisitEmail(supabase as any, org, {
+    tradeContactId: wo.trade_contact_id,
+    jobTitle: title,
+    scope: (wo.description ?? "").trim().slice(0, 600) || null,
+    buildingKey: wo.building_key as string,
+    w,
+    units: await ensureVisitUnits(supabase as any, org.id, appointmentId, wo.building_key as string),
+  });
+  return tradeSent ? code : `${code}_notrade`;
+}
+
+async function loadBuildingJob(
+  supabase: ReturnType<typeof createClient>,
+  workOrderId: string,
+): Promise<(BuildingJob & { property_id: string | null }) | null> {
+  const { data } = await supabase
+    .from("work_orders")
+    .select("title, description, property_id, building_key, trade_contact_id")
+    .eq("id", workOrderId)
+    .maybeSingle();
+  const w = data as (BuildingJob & { property_id: string | null }) | null;
+  if (!w || w.property_id || !w.building_key) return null;
+  return w;
+}
+
+// The trade moved the visit (late, rebooked). Same rules as booking.
+export async function moveBuildingVisit(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const v = validateDayWindow({
+    date: s(formData, "date"),
+    start_minute: timeMin(formData, "start") ?? -1,
+    end_minute: timeMin(formData, "end") ?? -1,
+  });
+  if (!v.ok) redirect(`${BASE}?sched=${v.code}#sched-${workOrderId}`);
+  const wo = await loadBuildingJob(supabase, workOrderId);
+  if (!wo) redirect(`${BASE}?sched=not_building#sched-${workOrderId}`);
+  const appt = await loadOrCreateAppointment(supabase, org.id, workOrderId);
+  if (!appt) redirect(`${BASE}?sched=notfound`);
+  const code = await applyBuildingTime(supabase, org, workOrderId, appt.id, wo!, {
+    date: v.value.date,
+    start: v.value.start_minute,
+    end: v.value.end_minute,
+  });
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=${code}#sched-${workOrderId}`);
+}
+
+// The trade cancelled. Every unit is told and asked for its days again.
+export async function cancelBuildingVisit(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const wo = await loadBuildingJob(supabase, workOrderId);
+  if (!wo) redirect(`${BASE}?sched=not_building#sched-${workOrderId}`);
+  const appt = await loadOrCreateAppointment(supabase, org.id, workOrderId);
+  if (!appt) redirect(`${BASE}?sched=notfound`);
+  const { data: cur } = await supabase
+    .from("work_order_appointments")
+    .select("chosen_date, chosen_start_minute, chosen_end_minute, history")
+    .eq("id", appt.id)
+    .maybeSingle();
+  const c = cur as { chosen_date: string | null; chosen_start_minute: number | null; chosen_end_minute: number | null; history: unknown } | null;
+  if (!c?.chosen_date) redirect(`${BASE}?sched=visit_nothing#sched-${workOrderId}`);
+  const nowIso = new Date().toISOString();
+  const history = Array.isArray(c!.history) ? (c!.history as unknown[]) : [];
+  await supabase
+    .from("work_order_appointments")
+    .update({
+      chosen_date: null,
+      chosen_start_minute: null,
+      chosen_end_minute: null,
+      status: "collecting",
+      trade_confirmed_at: null,
+      history: [...history, { date: c!.chosen_date, start: c!.chosen_start_minute, end: c!.chosen_end_minute, cancelled_at: nowIso }].slice(-20),
+      ...REMINDER_RESET,
+      updated_at: nowIso,
+    })
+    .eq("id", appt.id);
+  await supabase.from("work_orders").update({ scheduled_for: null }).eq("id", workOrderId);
+  await supabase
+    .from("work_order_appointment_units")
+    .update({ answered_at: null, move_asked_at: null, move_answer: null, link_sent_at: nowIso, updated_at: nowIso })
+    .eq("appointment_id", appt.id);
+  const units = await ensureVisitUnits(supabase as any, org.id, appt.id, wo!.building_key as string);
+  const links = new Map<string, string>();
+  for (const u of units) links.set(u.id, await unitLink(supabase, u));
+  const title = (wo!.title ?? "").trim() || "the visit";
+  await sendVisitMessage(supabase as any, org, appt.id, units, "cancel", (u, first) => ({
+    subject: `Cancelled: ${title}`,
+    body:
+      `Hi ${first},\n\nThe technician cancelled the visit on ${visitDateLabel(c!.chosen_date as string)}. Nobody will come that day.\n\n` +
+      `Please pick the days and times you can be home for the new visit on the page below.`,
+    cta: { url: links.get(u.id) as string, label: "Pick my times" },
+  }));
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=visit_cancelled#sched-${workOrderId}`);
+}
+
+// Order, expected time, must-reach and email-notice consent for each unit.
+export async function saveVisitUnits(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const ids = formData.getAll("unit_id").map((x) => String(x));
+  for (const id of ids) {
+    const orderRaw = parseInt(s(formData, `order_${id}`), 10);
+    const expected = timeMin(formData, `expected_${id}`);
+    const { data: row } = await supabase
+      .from("work_order_appointment_units")
+      .update({
+        visit_order: Number.isFinite(orderRaw) && orderRaw >= 1 && orderRaw <= 50 ? orderRaw : null,
+        expected_minute: expected,
+        must_access: formData.get(`must_${id}`) === "1",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .select("tenancy_id")
+      .maybeSingle();
+    const tenancyId = (row as { tenancy_id: string | null } | null)?.tenancy_id;
+    if (tenancyId) {
+      await supabase
+        .from("tenancies")
+        .update({ email_notice_consent: formData.get(`consent_${id}`) === "1" })
+        .eq("id", tenancyId);
+    }
+  }
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=visit_units_saved#sched-${workOrderId}`);
 }
 
 // S776 (0281): the account's Emergency phone, where emergency texts go and the

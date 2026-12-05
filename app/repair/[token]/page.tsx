@@ -10,8 +10,9 @@ import {
   isTenantScheduleLinkExpired,
   type DayWindow,
 } from "@/lib/repair-scheduling";
-import { submitTenantAvailability } from "./actions";
+import { submitTenantAvailability, answerVisitMove } from "./actions";
 import { resolveScheduleToken } from "@/lib/visit-units-server";
+import { estimateLabel } from "@/lib/entry-notice";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +92,33 @@ export default async function TenantSchedulePage(
 
       <main className="mx-auto max-w-2xl px-6 py-8">
         <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
+          {row.unit?.move_asked_at && confirmed && !row.unit.move_answer ? (
+            <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4">
+              <p className="text-sm font-semibold text-gray-900">The technician asked to move the visit</p>
+              <p className="mt-1 text-sm text-gray-700">
+                New time: <span className="font-medium">{fmtFullDate(row.chosen_date as string)}</span>,{" "}
+                {formatWindowClock(row.chosen_start_minute as number, row.chosen_end_minute as number)}. Is that OK?
+              </p>
+              <div className="mt-3 flex gap-3">
+                <form action={answerVisitMove}>
+                  <input type="hidden" name="token" value={params.token} />
+                  <input type="hidden" name="answer" value="yes" />
+                  <button type="submit" className="rounded-md px-4 py-2 text-sm font-medium text-white" style={{ background: brandBg }}>Yes, that&rsquo;s OK</button>
+                </form>
+                <form action={answerVisitMove}>
+                  <input type="hidden" name="token" value={params.token} />
+                  <input type="hidden" name="answer" value="no" />
+                  <button type="submit" className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800">No</button>
+                </form>
+              </div>
+              <p className="mt-2 text-xs text-gray-600">If you say no, the technician will only come in if you are home.</p>
+            </div>
+          ) : null}
+          {status === "move_yes" || status === "move_no" ? (
+            <p className="mb-6 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+              {status === "move_yes" ? "Thanks, we've noted that the new time is OK." : "Thanks, we've noted that. The technician will only come in if you are home."}
+            </p>
+          ) : null}
           {confirmed ? (
             <>
               <h1 className="text-xl font-semibold text-gray-900">Your visit is booked</h1>
@@ -99,6 +127,11 @@ export default async function TenantSchedulePage(
                 <br />
                 {formatWindowClock(row.chosen_start_minute as number, row.chosen_end_minute as number)}
               </p>
+              {row.unit?.expected_minute != null ? (
+                <p className="mt-2 text-sm text-gray-600">
+                  The technician expects to reach your unit {estimateLabel(row.unit.expected_minute)}. That is an estimate, not a set time.
+                </p>
+              ) : null}
               <p className="mt-4 text-sm text-gray-600">
                 {orgName} has scheduled {jobTitle}
                 {address ? ` at ${address}` : ""}. You can close this page.
@@ -208,6 +241,28 @@ export default async function TenantSchedulePage(
                     </div>
                   </div>
                 </fieldset>
+
+                {row.kind === "unit" ? (
+                  <fieldset className="space-y-3">
+                    <legend className="text-sm font-medium text-gray-800">A few more things (optional)</legend>
+                    <div className="text-sm text-gray-700">
+                      <p>If you are out when the technician comes, is it OK for them to go in?</p>
+                      <div className="mt-1 flex flex-wrap gap-4">
+                        <label className="flex items-center gap-2"><input type="radio" name="entry_ok" value="yes" defaultChecked={row.unit?.entry_ok === true} /> Yes</label>
+                        <label className="flex items-center gap-2"><input type="radio" name="entry_ok" value="no" defaultChecked={row.unit?.entry_ok === false} /> No, I want to be home</label>
+                      </div>
+                      <p className="mt-1 text-xs text-gray-500">You will still get a written notice before anyone comes in.</p>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm text-gray-700">
+                      <input type="checkbox" name="heads_up" value="1" defaultChecked={!!row.unit?.heads_up} className="h-4 w-4" />
+                      I would like a heads-up before the technician comes
+                    </label>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600">Anything the technician should know (a pet, an alarm, where something is)</label>
+                      <input name="access_note" maxLength={300} defaultValue={row.unit?.access_note ?? ""} className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" />
+                    </div>
+                  </fieldset>
+                ) : null}
 
                 <button
                   type="submit"

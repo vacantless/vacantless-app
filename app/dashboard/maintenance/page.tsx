@@ -113,13 +113,13 @@ import {
   clearAppointment,
   provisionTenantLink,
   emailTenantLink,
-  emailBuildingUnits,
   updateEmergencyPhone,
   updateEmergencyCalls,
   updateEmergencyBackupPhone,
   rateTradeOnJob,
 } from "./actions";
-import { unitWindows, unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
+import { unitWindows } from "@/lib/visit-units";
+import { BuildingVisitPanel, type VisitUnitView, type NoticeLogView } from "./building-visit-panel";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { coverageForJob, coverageLine } from "@/lib/building-book";
 import { bookToday as bookTodayFor, loadBuildingNotes, loadCoveragePlans } from "@/lib/building-book-server";
@@ -194,15 +194,6 @@ type TradeRow = {
   supplier_window_rules?: unknown;
 };
 
-// S864: one unit of a building-wide visit, as the scheduling panel shows it.
-type VisitUnitView = {
-  id: string;
-  address: string | null;
-  answered_at: string | null;
-  link_sent_at: string | null;
-  windows: RsDayWindow[];
-  has_email: boolean;
-};
 
 // A per-work-order repair-scheduling record (S386, migration 0095): both sides'
 // window sets + the confirmed appointment.
@@ -364,6 +355,15 @@ const SCHED_SUCCESS: Record<string, string> = {
   link_emailed: "Emailed the tenant their link to pick times.",
   confirmed_told: "Visit confirmed and the tenant was emailed the time.",
   units_emailed: "Emailed each unit that hasn't answered its own link to pick times.",
+  visit_booked: "Booked. Every unit was emailed its written notice of entry, and the trade got one email with the units and access.",
+  visit_booked_print: "Booked. Units with email consent were emailed their notice; print the others below and post or hand them over.",
+  visit_booked_not_notice: "Booked, but it is under 24 hours away or outside 8 am to 8 pm: units got a heads-up, not a valid notice. Go in only where the tenant is home or agrees, or in an emergency.",
+  visit_moved_inside: "Moved inside the window already noticed. Every unit was told.",
+  visit_moved_ask: "Moved to under 24 hours away: every unit was asked to say yes. A unit that doesn't say yes is entry only if home.",
+  visit_cancelled: "Cancelled. Every unit was told and asked for its days again.",
+  visit_same: "That is already the booked time.",
+  visit_units_saved: "Units saved.",
+  visit_nothing: "There is no booked visit to cancel.",
 };
 const SCHED_ERROR: Record<string, string> = {
   date: "Enter a valid date.",
@@ -427,6 +427,7 @@ function SchedulingBlock({
   appt,
   isBuildingJob = false,
   visitUnits = [],
+  visitNotices = [],
   assignedTradeId,
   assignedTradeName,
   assignedTradeHasRules,
@@ -437,6 +438,7 @@ function SchedulingBlock({
   appt: ApptRow | undefined;
   isBuildingJob?: boolean;
   visitUnits?: VisitUnitView[];
+  visitNotices?: NoticeLogView[];
   assignedTradeId: string | null;
   assignedTradeName: string | null;
   assignedTradeHasRules: boolean;
@@ -523,7 +525,7 @@ function SchedulingBlock({
         </summary>
 
         <div className="mt-3 space-y-4">
-          {hasChosen && (
+          {hasChosen && !isBuildingJob && (
             <div className="flex items-center justify-between gap-2 rounded-lg bg-green-50 p-2 text-xs">
               <span>
                 <span className="font-medium text-green-800">Confirmed visit:</span>{" "}
@@ -540,59 +542,16 @@ function SchedulingBlock({
           )}
 
           {isBuildingJob ? (
-            /* S864: one visit, several units. Each rented unit gets its own link;
-               the list below is the times every unit that answered can do. */
-            <div>
-              <p className={labelCls}>Times every unit can do</p>
-              {visitUnits.length > 0 ? (
-                <>
-                  <p className="mt-1 text-xs text-gray-600">{unitAnswerLine(visitUnits)}</p>
-                  <ul className="mt-1 space-y-1">
-                    {visitUnits.map((u) => {
-                      const st = unitStatus(u);
-                      return (
-                        <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-medium text-gray-800">{u.address ?? "Unit"}</span>
-                          <span className={st === "answered" ? "text-green-700" : st === "no_email" ? "text-amber-700" : "text-gray-500"}>
-                            {UNIT_STATUS_LABEL[st]}
-                            {st === "answered" ? ` (${u.windows.length} time${u.windows.length === 1 ? "" : "s"})` : ""}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </>
-              ) : null}
-              {visitUnits.some((u) => !!u.answered_at) ? (
-                sortedTenant.length > 0 ? (
-                  <ul className="mt-2 space-y-1">
-                    {sortedTenant.map((w) => (
-                      <li key={windowKey(w)} className="text-xs">
-                        <span className="font-medium">{formatIsoDateShort(w.date)}</span>{" "}
-                        {formatWindowClock(w.start_minute, w.end_minute)}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-2 text-xs text-amber-700">
-                    No time suits every unit that answered. Ask the units to add more times, or book the trade and give the others written notice.
-                  </p>
-                )
-              ) : (
-                <p className="mt-1 text-xs text-gray-500">
-                  Ask every rented unit in the building for the times they can be home, so the trade does them all in one visit.
-                </p>
-              )}
-              <form action={emailBuildingUnits} className="mt-2">
-                <input type="hidden" name="work_order_id" value={workOrderId} />
-                <button type="submit" className="text-xs font-semibold text-brand hover:underline">
-                  {visitUnits.some((u) => !!u.link_sent_at) ? "Email the units that haven\u2019t answered" : "Email each unit a link to pick their times"}
-                </button>
-              </form>
-              <p className="mt-1 text-xs text-gray-500">
-                A unit that doesn&rsquo;t answer doesn&rsquo;t hold up the visit: give its tenants written notice at least 24 hours ahead.
-              </p>
-            </div>
+            <BuildingVisitPanel
+              workOrderId={workOrderId}
+              units={visitUnits}
+              supplier={supplier}
+              chosen={hasChosen ? { date: appt!.chosen_date as string, start: appt!.chosen_start_minute as number, end: appt!.chosen_end_minute as number } : null}
+              notices={visitNotices}
+              printHref={`/dashboard/maintenance/notices/${appt?.id ?? ""}`}
+              inputCls={inputCls}
+              labelCls={labelCls}
+            />
           ) : (
           <>
           {/* Tenant availability */}
@@ -686,9 +645,9 @@ function SchedulingBlock({
           </div>
 
           {/* Match result */}
-          {matches.length > 0 && (
+          {!isBuildingJob && matches.length > 0 && (
             <div>
-              <p className={labelCls}>{isBuildingJob ? "What works for the trade and the units" : "What works for both"}</p>
+              <p className={labelCls}>What works for both</p>
               <ul className="mt-1 space-y-2">
                 {matches.map((m) => {
                   const prefill =
@@ -711,7 +670,7 @@ function SchedulingBlock({
                       </div>
                       {m.status === "partial" && m.gaps.length > 0 && (
                         <p className="mt-1 text-amber-700">
-                          {isBuildingJob ? "Not every unit is free" : "Tenant not free"}: {gapText(m.gaps)}. Ask them to cover the gap.
+                          Tenant not free: {gapText(m.gaps)}. Ask them to cover the gap.
                         </p>
                       )}
                       {prefill && m.status !== "unavailable" && (
@@ -1104,6 +1063,7 @@ export default async function MaintenancePage(
   }
   // S864 (ownership item 4): per-unit answers on building-wide visits.
   const visitUnitsByWo = new Map<string, VisitUnitView[]>();
+  const visitNoticesByWo = new Map<string, NoticeLogView[]>();
   {
     const buildingAppts = allOrders
       .filter((o) => !o.property_id && !!o.building_key)
@@ -1113,7 +1073,7 @@ export default async function MaintenancePage(
       const woByAppt = new Map(buildingAppts.map((a) => [a.id, a.work_order_id]));
       const { data: unitData } = await supabase
         .from("work_order_appointment_units")
-        .select("id, appointment_id, availability, answered_at, link_sent_at, property:properties(address), tenancy:tenancies(tenants(email))")
+        .select("id, appointment_id, availability, answered_at, link_sent_at, entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, property:properties(address), tenancy:tenancies(email_notice_consent, tenants(email))")
         .in("appointment_id", buildingAppts.map((a) => a.id));
       for (const u of (unitData ?? []) as any[]) {
         const woId = woByAppt.get(u.appointment_id);
@@ -1129,11 +1089,37 @@ export default async function MaintenancePage(
           link_sent_at: u.link_sent_at ?? null,
           windows: unitWindows(u.availability),
           has_email: hasEmail,
+          entry_ok: u.entry_ok ?? null,
+          heads_up: !!u.heads_up,
+          access_note: u.access_note ?? null,
+          must_access: !!u.must_access,
+          visit_order: u.visit_order ?? null,
+          expected_minute: u.expected_minute ?? null,
+          move_asked_at: u.move_asked_at ?? null,
+          move_answer: u.move_answer ?? null,
+          email_notice_consent: !!ten?.email_notice_consent,
         });
         visitUnitsByWo.set(woId, list);
       }
       for (const list of visitUnitsByWo.values()) {
-        list.sort((a, b) => (a.address ?? "").localeCompare(b.address ?? "", "en", { numeric: true }));
+        list.sort(
+          (a, b) =>
+            (a.visit_order ?? 99) - (b.visit_order ?? 99) ||
+            (a.address ?? "").localeCompare(b.address ?? "", "en", { numeric: true }),
+        );
+      }
+      const { data: noticeData } = await supabase
+        .from("entry_notices")
+        .select("appointment_id, unit_id, kind, valid_notice, method, created_at")
+        .in("appointment_id", buildingAppts.map((a) => a.id))
+        .order("created_at", { ascending: true })
+        .limit(500);
+      for (const n of (noticeData ?? []) as (NoticeLogView & { appointment_id: string })[]) {
+        const woId = woByAppt.get(n.appointment_id);
+        if (!woId) continue;
+        const list = visitNoticesByWo.get(woId) ?? [];
+        list.push(n);
+        visitNoticesByWo.set(woId, list);
       }
     }
   }
@@ -1251,7 +1237,12 @@ export default async function MaintenancePage(
 
   // Repair-scheduling outcomes (S386). Success/info codes show a neutral banner;
   // the rest map to a short error line.
-  let schedFlash = searchParams.sched ? SCHED_SUCCESS[searchParams.sched] : null;
+  // S864: building-visit codes can end in _notrade (no trade email on the job).
+  const schedCode = (searchParams.sched ?? "").replace(/_notrade$/, "");
+  let schedFlash = schedCode ? SCHED_SUCCESS[schedCode] : null;
+  if (schedFlash && searchParams.sched?.endsWith("_notrade")) {
+    schedFlash += " No email went to the trade: the job has no trade with an email.";
+  }
   // S759o: say what happens next after a visit is confirmed, so the landlord
   // knows the reminders run on their own (and where to change them).
   if (schedFlash && (searchParams.sched === "confirmed" || searchParams.sched === "confirmed_told")) {
@@ -2333,6 +2324,7 @@ export default async function MaintenancePage(
                   appt={appointmentByWo.get(o.id)}
                   isBuildingJob={!o.property_id && !!o.building_key}
                   visitUnits={visitUnitsByWo.get(o.id) ?? []}
+                  visitNotices={visitNoticesByWo.get(o.id) ?? []}
                   assignedTradeId={o.trade_contact_id}
                   assignedTradeName={o.trade?.name ?? null}
                   assignedTradeHasRules={(tradeRuleCount.get(o.trade_contact_id ?? "") ?? 0) > 0}

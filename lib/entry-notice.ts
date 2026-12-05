@@ -1,0 +1,212 @@
+// ============================================================================
+// Building visits: notice of entry, access per unit, moves, the trade email
+// (S864, after Fable's review of REVIEW-S864-SCHEDULING-ENGINE). PURE.
+//
+// Rules (Ontario RTA s.26/s.27, from Fable's review, to be confirmed by a
+// paralegal before go-live):
+// - Every unit gets the written notice every time. What a tenant told us
+//   (home / OK to enter if out / no answer) changes only the wording, the
+//   trade's access line and the landlord's view. "OK to enter" is never
+//   treated as the notice and not answering is never permission.
+// - A notice is valid only if sent 24 hours or more before the window starts
+//   and the window is inside 8 am to 8 pm. A booking under 24 hours is still
+//   allowed (consent or emergency); it is logged as information, not notice.
+// - Partial availability is never access for the whole window.
+// - A move inside the noticed window needs nothing new. A move outside it,
+//   24 hours or more ahead, gets a fresh notice. Under 24 hours, each unit is
+//   asked to say yes; a unit that does not say yes is "only if home".
+// ============================================================================
+
+import { matchSupplierWindows, formatClock, type DayWindow } from "./repair-scheduling";
+import { unitWindows } from "./visit-units";
+
+export const NOTICE_EARLIEST_MINUTE = 8 * 60; // 8 am
+export const NOTICE_LATEST_MINUTE = 20 * 60; // 8 pm
+export const NOTICE_LEAD_MS = 24 * 3_600_000;
+
+export type NoticeCheck = { valid: true } | { valid: false; reason: "under_24h" | "outside_hours" };
+
+/** Whether a notice sent at nowMs for this window is a valid written notice. */
+export function noticeCheck(p: { windowStartMs: number; startMinute: number; endMinute: number; nowMs: number }): NoticeCheck {
+  if (p.startMinute < NOTICE_EARLIEST_MINUTE || p.endMinute > NOTICE_LATEST_MINUTE) {
+    return { valid: false, reason: "outside_hours" };
+  }
+  if (p.windowStartMs - p.nowMs < NOTICE_LEAD_MS) return { valid: false, reason: "under_24h" };
+  return { valid: true };
+}
+
+export const NOTICE_REASON_TEXT: Record<"under_24h" | "outside_hours", string> = {
+  under_24h: "less than 24 hours ahead, so it is not a valid notice of entry: go in only if the tenant is home or agrees, or in an emergency",
+  outside_hours: "outside 8 am to 8 pm, so it is not a valid notice of entry: go in only if the tenant is home or agrees, or in an emergency",
+};
+
+export type UnitFit = "whole" | "part" | "no" | "no_answer";
+
+/** How one unit fits one window: free the whole window, part of it, not at all,
+ * or has not answered. */
+export function unitFit(u: { answered_at: string | null; availability: unknown }, w: DayWindow): UnitFit {
+  if (!u.answered_at) return "no_answer";
+  const m = matchSupplierWindows([w], unitWindows(u.availability))[0];
+  if (!m) return "no";
+  return m.status === "available" ? "whole" : m.status === "partial" ? "part" : "no";
+}
+
+export type UnitAccess = "home" | "entry_ok" | "landlord";
+
+/** The trade's access line for one unit: tenant home for the whole window;
+ * else tenant said OK to enter while out; else the landlord arranges entry. */
+export function unitAccess(fit: UnitFit, entryOk: boolean | null): UnitAccess {
+  if (fit === "whole") return "home";
+  if (entryOk) return "entry_ok";
+  return "landlord";
+}
+
+export const UNIT_FIT_LABEL: Record<UnitFit, string> = {
+  whole: "Home the whole window",
+  part: "Home for part of it",
+  no: "Not home",
+  no_answer: "No answer",
+};
+
+export type MoveKind = "same" | "inside_notice" | "fresh_notice" | "ask_units";
+
+/** What a change of visit time needs. */
+export function classifyMove(p: {
+  old: { date: string; start: number; end: number } | null;
+  next: { date: string; start: number; end: number };
+  nextStartMs: number;
+  nowMs: number;
+}): MoveKind {
+  const o = p.old;
+  if (o && o.date === p.next.date && o.start === p.next.start && o.end === p.next.end) return "same";
+  if (o && o.date === p.next.date && p.next.start >= o.start && p.next.end <= o.end) return "inside_notice";
+  if (p.nextStartMs - p.nowMs >= NOTICE_LEAD_MS && p.next.start >= NOTICE_EARLIEST_MINUTE && p.next.end <= NOTICE_LATEST_MINUTE) {
+    return "fresh_notice";
+  }
+  return "ask_units";
+}
+
+function dateLabel(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return d.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+/** "about 9:00 AM" or "" */
+export function estimateLabel(minute: number | null): string {
+  if (minute == null) return "";
+  return `about ${formatClock(minute)}`;
+}
+
+export type NoticeInput = {
+  orgName: string;
+  jobTitle: string;
+  unitAddress: string | null;
+  date: string;
+  start: number;
+  end: number;
+  expectedMinute: number | null;
+  access: UnitAccess;
+  valid: boolean;
+  firstName: string;
+};
+
+/** The email (or printed) text for one unit. Only this unit's address and
+ * expected time; never another unit or tenant. */
+export function noticeText(n: NoticeInput): { subject: string; body: string } {
+  const where = n.unitAddress ? ` at ${n.unitAddress}` : "";
+  const when = `${dateLabel(n.date)}, between ${formatClock(n.start)} and ${formatClock(n.end)}`;
+  const est = n.expectedMinute != null ? ` The technician expects to reach your unit ${estimateLabel(n.expectedMinute)}; that is an estimate, not a set time.` : "";
+  const head = n.valid
+    ? `This is your written notice of entry.`
+    : `This is to let you know about a visit.`;
+  const accessLine =
+    n.access === "home"
+      ? `You told us you can be home then. Thank you.`
+      : n.access === "entry_ok"
+        ? `You told us it is OK for the technician to go in if you are out. You don't need to be home.`
+        : n.valid
+          ? `You don't need to be home.`
+          : `We will only go in if you are home or agree, unless it is an emergency.`;
+  const subject = `${n.valid ? "Notice of entry" : "Visit"}: ${n.jobTitle}, ${dateLabel(n.date)}`;
+  const body =
+    `Hi ${n.firstName},\n\n${head}\n\n` +
+    `What: ${n.jobTitle}\nWhen: ${when}\nWhere: your unit${where}\n\n` +
+    `${accessLine}${est}\n\n` +
+    `If there is anything the technician should know (a pet, an alarm, where something is), reply to this email.\n\n${n.orgName}`;
+  return { subject, body };
+}
+
+/** Days every answered unit can do, as one line for the landlord to send the
+ * trade. Aggregate only: no unit or tenant named. For each date that every
+ * answered unit gave, the start is the latest of the units' earliest starts. */
+export function daysThatWorkLine(units: ReadonlyArray<{ answered_at: string | null; availability: unknown }>): string | null {
+  const answered = units.filter((u) => !!u.answered_at).map((u) => unitWindows(u.availability));
+  if (answered.length === 0) return null;
+  const perUnit = answered.map((ws) => {
+    const m = new Map<string, number>();
+    for (const w of ws) m.set(w.date, Math.min(m.get(w.date) ?? 1440, w.start_minute));
+    return m;
+  });
+  const dates = [...perUnit[0].keys()].filter((d) => perUnit.every((m) => m.has(d))).sort();
+  if (dates.length === 0) return null;
+  const parts = dates.map((d) => {
+    const from = Math.max(...perUnit.map((m) => m.get(d) as number));
+    const label = new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+    return from > NOTICE_EARLIEST_MINUTE ? `${label} (from ${estimateLabel(from).replace("about ", "")})` : label;
+  });
+  return `Days that work for every unit: ${parts.join(", ")}.`;
+}
+
+export type TradeUnitLine = {
+  address: string | null;
+  order: number | null;
+  expectedMinute: number | null;
+  access: UnitAccess;
+  mustAccess: boolean;
+  note: string | null;
+};
+
+/** One consolidated email body to the trade. No lockbox or door codes: the
+ * landlord gives those on the day. */
+export function tradeVisitText(p: {
+  orgName: string;
+  jobTitle: string;
+  building: string | null;
+  date: string;
+  start: number;
+  end: number;
+  units: TradeUnitLine[];
+  buildingNotes: string[];
+  scope: string | null;
+  landlordPhone: string | null;
+}): { subject: string; body: string } {
+  const ordered = [...p.units].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || (a.address ?? "").localeCompare(b.address ?? ""));
+  const accessText: Record<UnitAccess, string> = {
+    home: "tenant home",
+    entry_ok: "tenant OK with entry while out",
+    landlord: `landlord arranges entry${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
+  };
+  const lines = ordered.map((u, i) => {
+    const bits = [`${u.order ?? i + 1}. ${u.address ?? "Unit"}`];
+    if (u.expectedMinute != null) bits.push(estimateLabel(u.expectedMinute));
+    bits.push(accessText[u.access]);
+    if (u.mustAccess) bits.push("must reach this unit");
+    if (u.note) bits.push(`note: ${u.note}`);
+    return bits.join(", ");
+  });
+  const subject = `Confirmed: ${p.jobTitle}${p.building ? `, ${p.building}` : ""}, ${dateLabel(p.date)}`;
+  const body = [
+    `Confirming ${p.jobTitle}${p.building ? ` at ${p.building}` : ""}.`,
+    `When: ${dateLabel(p.date)}, between ${formatClock(p.start)} and ${formatClock(p.end)}. One visit for all units.`,
+    ``,
+    `Units, in order:`,
+    ...lines,
+    ...(p.scope ? [``, `Job: ${p.scope}`] : []),
+    ...(p.buildingNotes.length ? [``, `How the building works:`, ...p.buildingNotes.map((n) => `- ${n}`)] : []),
+    ``,
+    `If you are running late or need to change the time, reply to this email${p.landlordPhone ? ` or call ${p.landlordPhone}` : ""}.`,
+    ``,
+    p.orgName,
+  ].join("\n");
+  return { subject, body };
+}

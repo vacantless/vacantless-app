@@ -7,7 +7,18 @@ import {
   unitAnswerLine,
   primaryTenant,
   UNIT_STATUS_LABEL,
+  unionUnitAvailability,
 } from "../lib/visit-units";
+import {
+  noticeCheck,
+  classifyMove,
+  unitFit,
+  unitAccess,
+  noticeText,
+  daysThatWorkLine,
+  tradeVisitText,
+  estimateLabel,
+} from "../lib/entry-notice";
 import {
   labelText,
   equipmentLabelToQuery,
@@ -105,6 +116,87 @@ const m = matchSupplierWindows([W("2026-12-08", 480, 600), W("2026-12-08", 600, 
 ok("matcher: morning block available", m[0].status === "available");
 ok("matcher: late block partial", m[1].status === "partial");
 
+// --- conflicting times (Noam, S864): units free at different times, no overlap
+const A = { id: "a", answered_at: T, availability: [W("2026-12-08", 480, 600)] }; // Tue 8-10
+const B = { id: "b", answered_at: T, availability: [W("2026-12-08", 780, 960)] }; // Tue 1-4
+const C = { id: "c", answered_at: T, availability: [W("2026-12-09", 480, 720)] }; // Wed 8-12
+const N = { id: "n", answered_at: null, availability: [] };
+ok("conflict: no common time", combinedUnitAvailability([A, B, C]).length === 0);
+ok(
+  "conflict: union keeps every unit's times",
+  j(unionUnitAvailability([A, B, C, N])) === j([W("2026-12-08", 480, 600), W("2026-12-08", 780, 960), W("2026-12-09", 480, 720)]),
+);
+
+// --- Fable review rules (S864): notice, access, moves, trade email
+const H = 3_600_000;
+const now = Date.UTC(2026, 11, 7, 12, 0); // reference "now"
+ok("notice valid at 24h+", noticeCheck({ windowStartMs: now + 25 * H, startMinute: 510, endMinute: 750, nowMs: now }).valid);
+ok("notice under 24h invalid", (noticeCheck({ windowStartMs: now + 5 * H, startMinute: 510, endMinute: 750, nowMs: now }) as any).reason === "under_24h");
+ok("notice before 8am invalid", (noticeCheck({ windowStartMs: now + 48 * H, startMinute: 420, endMinute: 600, nowMs: now }) as any).reason === "outside_hours");
+ok("notice past 8pm invalid", (noticeCheck({ windowStartMs: now + 48 * H, startMinute: 1080, endMinute: 1230, nowMs: now }) as any).reason === "outside_hours");
+
+// Keystone: one window 8:30-12:30, units sequenced
+const win = W("2026-12-08", 510, 750);
+const lower = { answered_at: T, availability: [W("2026-12-08", 480, 780)] }; // home whole window
+const upper = { answered_at: T, availability: [W("2026-12-08", 540, 660)] }; // part (school run)
+const mainU = { answered_at: null, availability: [] }; // no answer
+ok("whole -> home", unitFit(lower, win) === "whole" && unitAccess("whole", null) === "home");
+ok("part is NOT access", unitFit(upper, win) === "part" && unitAccess("part", null) === "landlord");
+ok("part + entry ok -> entry_ok", unitAccess("part", true) === "entry_ok");
+ok("no answer is never permission", unitFit(mainU, win) === "no_answer" && unitAccess("no_answer", null) === "landlord");
+ok("no answer with stale entry flag false", unitAccess("no_answer", false) === "landlord");
+ok("can't make it", unitFit({ answered_at: T, availability: [W("2026-12-09", 480, 720)] }, win) === "no");
+
+// Enercare single 4h window; tech arriving near the end still inside notice window
+ok("Enercare 4h, tenant whole", unitFit({ answered_at: T, availability: [W("2026-12-08", 480, 720)] }, W("2026-12-08", 480, 720)) === "whole");
+
+// Moves (trade late, rebooked)
+const old = { date: "2026-12-08", start: 510, end: 750 };
+ok("same time = same", classifyMove({ old, next: old, nextStartMs: now + 2 * H, nowMs: now }) === "same");
+ok("late inside noticed window", classifyMove({ old, next: { date: "2026-12-08", start: 660, end: 750 }, nextStartMs: now + 2 * H, nowMs: now }) === "inside_notice");
+ok("8:30 -> 11:00-1:00 same day (outside, <24h) asks units", classifyMove({ old, next: { date: "2026-12-08", start: 660, end: 780 }, nextStartMs: now + 2 * H, nowMs: now }) === "ask_units");
+ok("rebooked next week = fresh notice", classifyMove({ old, next: { date: "2026-12-15", start: 510, end: 750 }, nextStartMs: now + 170 * H, nowMs: now }) === "fresh_notice");
+ok("rebooked at 7am next week asks units", classifyMove({ old, next: { date: "2026-12-15", start: 420, end: 600 }, nextStartMs: now + 170 * H, nowMs: now }) === "ask_units");
+
+// Notice wording: every unit gets the notice; wording by access; own unit only
+const base = { orgName: "Davis Muscovitch Rentals", jobTitle: "Annual furnace maintenance", unitAddress: "506 Manning Ave Unit 2", date: "2026-12-08", start: 510, end: 750, expectedMinute: 540, firstName: "Sam" };
+const nHome = noticeText({ ...base, access: "home", valid: true });
+const nLand = noticeText({ ...base, access: "landlord", valid: true });
+const nOk = noticeText({ ...base, access: "entry_ok", valid: true });
+const nShort = noticeText({ ...base, access: "landlord", valid: false });
+ok("valid notice says notice of entry", nHome.body.includes("written notice of entry") && nHome.subject.startsWith("Notice of entry"));
+ok("notice has what, when, where", /What: /.test(nLand.body) && /When: .*between 8:30 AM and 12:30 PM/.test(nLand.body) && /Where: your unit at 506 Manning Ave Unit 2/.test(nLand.body));
+ok("estimate is an estimate", nLand.body.includes("about 9:00 AM") && nLand.body.includes("estimate, not a set time"));
+ok("landlord access: don't need to be home", nLand.body.includes("You don't need to be home."));
+ok("entry ok wording", nOk.body.includes("OK for the technician to go in if you are out"));
+ok("under 24h is not called a notice", !nShort.body.includes("notice of entry") && nShort.body.includes("only go in if you are home"));
+ok("no other unit named", !nLand.body.includes("Unit 1") && !nLand.body.includes("Lower"));
+
+// Days that work: aggregate, latest of earliest starts, no names
+const d1 = { answered_at: T, availability: [W("2026-12-14", 570, 1020), W("2026-12-15", 480, 1020)] };
+const d2 = { answered_at: T, availability: [W("2026-12-14", 480, 600), W("2026-12-16", 480, 600)] };
+const line = daysThatWorkLine([d1, d2, { answered_at: null, availability: [] }]);
+ok("days line only common days", !!line && line.includes("Dec 14") && !line.includes("Dec 15") && !line.includes("Dec 16"));
+ok("days line keeps latest earliest start", !!line && line.includes("from 9:30 AM"));
+ok("days line none", daysThatWorkLine([d2, { answered_at: T, availability: [W("2026-12-20", 480, 600)] }]) === null);
+ok("estimate label", estimateLabel(540) === "about 9:00 AM" && estimateLabel(null) === "");
+
+// Trade email: one email, ordered, access per unit, no codes
+const tv = tradeVisitText({
+  orgName: "Davis", jobTitle: "Annual furnace maintenance", building: "506 Manning Ave", date: "2026-12-08", start: 510, end: 750,
+  units: [
+    { address: "Unit 2", order: 2, expectedMinute: 540, access: "landlord", mustAccess: false, note: "dog" },
+    { address: "Lower", order: 1, expectedMinute: 510, access: "home", mustAccess: false, note: null },
+    { address: "Unit 1", order: 3, expectedMinute: null, access: "entry_ok", mustAccess: true, note: null },
+  ],
+  buildingNotes: ["Thermostat: Main floor, runs the basement furnace"], scope: "Ductless unit needs a ladder", landlordPhone: "416-555-0100",
+});
+ok("trade email ordered", tv.body.indexOf("1. Lower") < tv.body.indexOf("2. Unit 2") && tv.body.indexOf("2. Unit 2") < tv.body.indexOf("3. Unit 1"));
+ok("trade email access lines", tv.body.includes("tenant home") && tv.body.includes("landlord arranges entry (call 416-555-0100)") && tv.body.includes("tenant OK with entry while out"));
+ok("trade email must reach + note + scope + notes", tv.body.includes("must reach this unit") && tv.body.includes("note: dog") && tv.body.includes("Job: Ductless") && tv.body.includes("Thermostat"));
+ok("trade email one visit", tv.body.includes("One visit for all units"));
+ok("trade email has no codes", !/code|lockbox|password/i.test(tv.body));
+
 // --- status + lines
 ok("status answered", unitStatus({ answered_at: T, link_sent_at: null, has_email: false }) === "answered");
 ok("status no email", unitStatus({ answered_at: null, link_sent_at: null, has_email: false }) === "no_email");
@@ -164,23 +256,39 @@ const eqNew = eqSrc.slice(eqSrc.indexOf("/** S864: photo of the label"), eqSrc.i
 ok("label scan UI present", eqNew.length > 100);
 ok("no em dash in label scan UI", !eqNew.includes("\u2014"));
 const maint = readFileSync("app/dashboard/maintenance/page.tsx", "utf8");
-const blockStart = maint.indexOf("S864: one visit, several units.");
-ok("building panel present", blockStart > 0);
-ok("no em dash in building panel", !maint.slice(blockStart, blockStart + 4000).includes("—"));
+ok("building panel wired", maint.includes("<BuildingVisitPanel"));
+for (const f of ["app/dashboard/maintenance/building-visit-panel.tsx", "lib/entry-notice.ts", "lib/building-visit-server.ts"]) {
+  ok(`no em dash in ${f}`, !readFileSync(f, "utf8").includes("\u2014"));
+}
+
 
 // --- migration shape
-const mig = readFileSync("supabase/migrations/0355_visit_units_equipment_labels.sql", "utf8");
-ok("mig: table", mig.includes("create table if not exists public.work_order_appointment_units"));
-ok("mig: rls on", mig.includes("alter table public.work_order_appointment_units enable row level security"));
-ok("mig: anon revoked", mig.includes("revoke all on public.work_order_appointment_units from anon"));
-ok("mig: one row per unit", mig.includes("unique (appointment_id, property_id)"));
-ok("mig: equipment columns", /add column if not exists make/.test(mig) && /serial text/.test(mig));
+const mig0 = readFileSync("supabase/migrations/0355_building_visits.sql", "utf8") + readFileSync("supabase/migrations/0356_equipment_labels.sql", "utf8");
+ok("mig: table", mig0.includes("create table if not exists public.work_order_appointment_units"));
+ok("mig: rls on", mig0.includes("alter table public.work_order_appointment_units enable row level security"));
+ok("mig: anon revoked", mig0.includes("revoke all on public.work_order_appointment_units from anon"));
+ok("mig: one row per unit", mig0.includes("unique (appointment_id, property_id)"));
+ok("mig: equipment columns", /add column if not exists make/.test(mig0) && /serial text/.test(mig0));
 
 // --- wiring
 const act = readFileSync("app/repair/[token]/actions.ts", "utf8");
 ok("tenant submit recomputes for a unit", act.includes("recomputeCombinedAvailability(admin, view.appointmentId)"));
 const cron = readFileSync("app/api/cron/appointment-reminder/route.ts", "utf8");
 ok("reminder reaches building units", cron.includes("loadVisitUnits(admin, row.id)"));
+const srv = readFileSync("lib/visit-units-server.ts", "utf8");
+ok("stored list is the union", srv.includes("unionUnitAvailability((data"));
+const mact = readFileSync("app/dashboard/maintenance/actions.ts", "utf8");
+const panel = readFileSync("app/dashboard/maintenance/building-visit-panel.tsx", "utf8");
+ok("grid shows who is home per window", panel.includes("Who is home in each of the trade"));
+ok("cancel asks days again", mact.includes("cancelBuildingVisit") && mact.includes("answered_at: null"));
+ok("moves clear reminders", (mact.match(/\.\.\.REMINDER_RESET/g) ?? []).length >= 2);
+const bvs = readFileSync("lib/building-visit-server.ts", "utf8");
+ok("notice logged per unit", bvs.includes('from("entry_notices").insert'));
+ok("email notice only with consent", bvs.includes("u.email_notice_consent ? emailsOf(u) : []"));
+const mig = readFileSync("supabase/migrations/0355_building_visits.sql", "utf8");
+ok("mig: notice log", mig.includes("create table if not exists public.entry_notices"));
+ok("mig: consent", mig.includes("email_notice_consent"));
+ok("mig: no equipment in 0355", !mig.includes("unit_equipment"));
 
 console.log(`S864 visit units + labels: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

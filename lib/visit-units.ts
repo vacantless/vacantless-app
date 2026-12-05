@@ -4,14 +4,12 @@
 // A building-wide repair job (a furnace service, a yearly visit) has no single
 // tenancy, so before S864 nobody was asked for times. Now each rented unit in the
 // building gets its own pick-your-times link (work_order_appointment_units, 0355)
-// and keeps its own answer. This module turns those answers into ONE tenant
-// availability list (the times every unit that answered can do), which is written
-// to work_order_appointments.tenant_availability so the existing match and confirm
-// steps (lib/repair-scheduling) work unchanged.
-//
-// A unit that has not answered is left out of the overlap on purpose: in Ontario
-// a landlord can enter for a repair with 24 hours' written notice, so a silent
-// unit must not block the visit. The landlord sees who answered and who did not.
+// and keeps its own answer. The trade goes unit to unit, so units need not be
+// free at the same time: each of the trade's windows is matched against each
+// unit (buildingWindowMatches), and any window can be booked. In Ontario a
+// landlord can enter for a repair with 24 hours' written notice, so a unit that
+// is not free, or never answered, must not block the visit; the booking email is
+// its notice. The landlord sees who answered, and who is free in each window.
 // ============================================================================
 
 import {
@@ -47,6 +45,18 @@ export function combinedUnitAvailability(units: ReadonlyArray<UnitAnswer>): DayW
     acc = toWindows(intersectWindows(acc, answered[i]));
   }
   return sortWindows(acc);
+}
+
+/**
+ * Every time at least one answered unit can do (the union, merged per date).
+ * This is what is stored as the job's tenant availability on a building visit,
+ * so "fill from the supplier's saved times" still finds the dates in play even
+ * when the units' times do not overlap.
+ */
+export function unionUnitAvailability(units: ReadonlyArray<UnitAnswer>): DayWindow[] {
+  const all = units.filter((u) => !!u.answered_at).flatMap((u) => unitWindows(u.availability));
+  if (all.length === 0) return [];
+  return sortWindows(toWindows(intersectWindows(all, all)));
 }
 
 function toWindows(list: ReadonlyArray<{ date: string; start_minute: number; end_minute: number }>): DayWindow[] {

@@ -69,12 +69,23 @@ export async function submitTenantAvailability(formData: FormData) {
 
   const nowIso = new Date().toISOString();
   if (view.kind === "unit" && view.unitId) {
+    // S864: preferences, kept apart from availability and from notice.
+    const entryRaw = String(formData.get("entry_ok") ?? "");
+    const note = String(formData.get("access_note") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
     const { error } = await admin
       .from("work_order_appointment_units")
-      .update({ availability, answered_at: nowIso, updated_at: nowIso })
+      .update({
+        availability,
+        answered_at: nowIso,
+        entry_ok: entryRaw === "yes" ? true : entryRaw === "no" ? false : null,
+        heads_up: formData.get("heads_up") === "1",
+        access_note: note || null,
+        updated_at: nowIso,
+      })
       .eq("id", view.unitId);
     if (error) redirect(path(token, "error"));
-    // The job's shared list becomes the times every answered unit can do.
+    // The job's list becomes every time any answered unit can do; the repair job
+    // matches the trade's windows against each unit on its own.
     await recomputeCombinedAvailability(admin, view.appointmentId);
   } else {
     const { error } = await admin
@@ -85,4 +96,24 @@ export async function submitTenantAvailability(formData: FormData) {
   }
 
   redirect(path(token, "submitted"));
+}
+
+// S864: a unit answers whether a visit moved to under 24 hours away may go ahead
+// at the new time. Only this unit's own row; "no" means entry only if home.
+export async function answerVisitMove(formData: FormData) {
+  const token = String(formData.get("token") ?? "").trim();
+  const answer = String(formData.get("answer") ?? "");
+  if (!token) redirect("/repair/invalid?status=invalid");
+  if (answer !== "yes" && answer !== "no") redirect(path(token, "error"));
+  const admin = createAdminClient();
+  if (!admin) redirect(path(token, "error"));
+  const view = await resolveScheduleToken(admin, token);
+  if (!view || view.kind !== "unit" || !view.unitId) redirect(path(token, "invalid"));
+  if (!view.unit?.move_asked_at) redirect(path(token));
+  const { error } = await admin
+    .from("work_order_appointment_units")
+    .update({ move_answer: answer, updated_at: new Date().toISOString() })
+    .eq("id", view.unitId);
+  if (error) redirect(path(token, "error"));
+  redirect(path(token, answer === "yes" ? "move_yes" : "move_no"));
 }

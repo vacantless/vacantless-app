@@ -6,7 +6,7 @@
 // ============================================================================
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { combinedUnitAvailability, unitWindows } from "@/lib/visit-units";
+import { unionUnitAvailability, unitWindows } from "@/lib/visit-units";
 import type { DayWindow } from "@/lib/repair-scheduling";
 
 export type VisitTenant = { name: string | null; email: string | null; phone: string | null; is_primary: boolean | null };
@@ -22,11 +22,21 @@ export type VisitUnitRow = {
   access_token: string | null;
   token_expires_at: string | null;
   tenants: VisitTenant[];
+  entry_ok: boolean | null;
+  heads_up: boolean;
+  access_note: string | null;
+  must_access: boolean;
+  visit_order: number | null;
+  expected_minute: number | null;
+  move_asked_at: string | null;
+  move_answer: "yes" | "no" | null;
+  email_notice_consent: boolean;
 };
 
 const UNIT_SELECT =
   "id, property_id, tenancy_id, availability, answered_at, link_sent_at, access_token, token_expires_at, " +
-  "property:properties(address), tenancy:tenancies(tenants(name, email, phone, is_primary))";
+  "entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, " +
+  "property:properties(address), tenancy:tenancies(email_notice_consent, tenants(name, email, phone, is_primary))";
 
 function one<T>(v: unknown): T | null {
   if (Array.isArray(v)) return (v[0] ?? null) as T | null;
@@ -35,7 +45,7 @@ function one<T>(v: unknown): T | null {
 
 function shapeRow(r: any): VisitUnitRow {
   const prop = one<{ address: string | null }>(r.property);
-  const ten = one<{ tenants: VisitTenant[] | null }>(r.tenancy);
+  const ten = one<{ tenants: VisitTenant[] | null; email_notice_consent?: boolean | null }>(r.tenancy);
   return {
     id: r.id,
     property_id: r.property_id,
@@ -47,6 +57,15 @@ function shapeRow(r: any): VisitUnitRow {
     access_token: r.access_token ?? null,
     token_expires_at: r.token_expires_at ?? null,
     tenants: (ten?.tenants ?? []) as VisitTenant[],
+    entry_ok: r.entry_ok ?? null,
+    heads_up: !!r.heads_up,
+    access_note: r.access_note ?? null,
+    must_access: !!r.must_access,
+    visit_order: r.visit_order ?? null,
+    expected_minute: r.expected_minute ?? null,
+    move_asked_at: r.move_asked_at ?? null,
+    move_answer: r.move_answer ?? null,
+    email_notice_consent: !!ten?.email_notice_consent,
   };
 }
 
@@ -58,7 +77,11 @@ export async function loadVisitUnits(db: SupabaseClient, appointmentId: string):
     .eq("appointment_id", appointmentId);
   return ((data ?? []) as any[])
     .map(shapeRow)
-    .sort((a, b) => (a.address ?? "").localeCompare(b.address ?? "", "en", { numeric: true }));
+    .sort(
+      (a, b) =>
+        (a.visit_order ?? 99) - (b.visit_order ?? 99) ||
+        (a.address ?? "").localeCompare(b.address ?? "", "en", { numeric: true }),
+    );
 }
 
 /**
@@ -116,8 +139,9 @@ export async function ensureVisitUnits(
   return loadVisitUnits(db, appointmentId);
 }
 
-/** Rewrite the appointment's tenant availability as the overlap of the answered
- * units. Returns the list written. */
+/** Rewrite the appointment's tenant availability as every time at least one
+ * answered unit can do (the union). The per-unit match on the repair job reads
+ * the unit rows themselves. Returns the list written. */
 export async function recomputeCombinedAvailability(
   db: SupabaseClient,
   appointmentId: string,
@@ -126,7 +150,7 @@ export async function recomputeCombinedAvailability(
     .from("work_order_appointment_units")
     .select("availability, answered_at")
     .eq("appointment_id", appointmentId);
-  const combined = combinedUnitAvailability((data ?? []) as { availability: unknown; answered_at: string | null }[]);
+  const combined = unionUnitAvailability((data ?? []) as { availability: unknown; answered_at: string | null }[]);
   await db
     .from("work_order_appointments")
     .update({ tenant_availability: combined, updated_at: new Date().toISOString() })
@@ -170,6 +194,14 @@ export type ScheduleTokenView = {
   organization: { name: string | null; brand_color: string | null; brand_color_secondary: string | null; logo_url: string | null } | null;
   jobTitle: string | null;
   address: string | null;
+  unit: {
+    entry_ok: boolean | null;
+    heads_up: boolean;
+    access_note: string | null;
+    expected_minute: number | null;
+    move_asked_at: string | null;
+    move_answer: "yes" | "no" | null;
+  } | null;
 };
 
 const APPT_PUBLIC_SELECT =
@@ -204,12 +236,15 @@ export async function resolveScheduleToken(admin: SupabaseClient, token: string)
       organization: one(a.organization),
       jobTitle: wo?.title ?? null,
       address: prop?.address ?? null,
+      unit: null,
     };
   }
 
   const { data: unit } = await admin
     .from("work_order_appointment_units")
-    .select("id, appointment_id, availability, token_expires_at, property:properties(address)")
+    .select(
+      "id, appointment_id, availability, token_expires_at, entry_ok, heads_up, access_note, expected_minute, move_asked_at, move_answer, property:properties(address)",
+    )
     .eq("access_token", token)
     .maybeSingle();
   if (!unit) return null;
@@ -236,5 +271,13 @@ export async function resolveScheduleToken(admin: SupabaseClient, token: string)
     organization: one(a.organization),
     jobTitle: wo?.title ?? null,
     address: one<{ address: string | null }>(u.property)?.address ?? null,
+    unit: {
+      entry_ok: u.entry_ok ?? null,
+      heads_up: !!u.heads_up,
+      access_note: u.access_note ?? null,
+      expected_minute: u.expected_minute ?? null,
+      move_asked_at: u.move_asked_at ?? null,
+      move_answer: u.move_answer ?? null,
+    },
   };
 }

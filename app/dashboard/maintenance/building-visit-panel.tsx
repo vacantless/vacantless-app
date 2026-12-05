@@ -1,0 +1,244 @@
+import {
+  emailBuildingUnits,
+  moveBuildingVisit,
+  cancelBuildingVisit,
+  saveVisitUnits,
+  confirmAppointment,
+} from "./actions";
+import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, type DayWindow } from "@/lib/repair-scheduling";
+import { unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
+import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine } from "@/lib/entry-notice";
+
+// S864 (after Fable's review): one visit for every rented unit in a building.
+// Server component; every change posts to a server action. Shows each unit's
+// answer, a grid of who is home in each of the trade's windows (no ranking:
+// the landlord picks), the "days that work" line for the trade, booking,
+// move and cancel, and the notice log.
+
+export type VisitUnitView = {
+  id: string;
+  address: string | null;
+  answered_at: string | null;
+  link_sent_at: string | null;
+  windows: DayWindow[];
+  has_email: boolean;
+  entry_ok: boolean | null;
+  heads_up: boolean;
+  access_note: string | null;
+  must_access: boolean;
+  visit_order: number | null;
+  expected_minute: number | null;
+  move_asked_at: string | null;
+  move_answer: "yes" | "no" | null;
+  email_notice_consent: boolean;
+};
+
+export type NoticeLogView = {
+  unit_id: string | null;
+  kind: string;
+  valid_notice: boolean;
+  method: string;
+  created_at: string;
+};
+
+function hhmm(min: number | null): string {
+  if (min == null) return "";
+  return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+}
+
+const FIT_TONE: Record<string, string> = {
+  whole: "text-green-700",
+  part: "text-amber-700",
+  no: "text-gray-500",
+  no_answer: "text-gray-400",
+};
+
+export function BuildingVisitPanel({
+  workOrderId,
+  units,
+  supplier,
+  chosen,
+  notices,
+  printHref,
+  inputCls,
+  labelCls,
+}: {
+  workOrderId: string;
+  units: VisitUnitView[];
+  supplier: DayWindow[];
+  chosen: { date: string; start: number; end: number } | null;
+  notices: NoticeLogView[];
+  printHref: string;
+  inputCls: string;
+  labelCls: string;
+}) {
+  const answers = units.map((u) => ({ answered_at: u.answered_at, availability: u.windows }));
+  const daysLine = daysThatWorkLine(answers);
+  const addr = (id: string | null) => units.find((u) => u.id === id)?.address ?? "Unit";
+  const latestByUnit = new Map<string, NoticeLogView>();
+  for (const n of [...notices].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (n.unit_id) latestByUnit.set(n.unit_id, n);
+  }
+  const toPrint = [...latestByUnit.values()].filter((n) => n.method === "print" && (n.kind === "notice" || n.kind === "info" || n.kind === "update"));
+
+  return (
+    <div className="space-y-4">
+      {/* Units */}
+      <div>
+        <p className={labelCls}>Units in this visit</p>
+        {units.length > 0 ? (
+          <form action={saveVisitUnits} className="mt-1 space-y-2">
+            <input type="hidden" name="work_order_id" value={workOrderId} />
+            <p className="text-xs text-gray-600">{unitAnswerLine(units)}</p>
+            {units.map((u) => {
+              const st = unitStatus(u);
+              return (
+                <div key={u.id} className="rounded-lg border border-gray-100 p-2 text-xs">
+                  <input type="hidden" name="unit_id" value={u.id} />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-gray-800">{u.address ?? "Unit"}</span>
+                    <span className={st === "answered" ? "text-green-700" : st === "no_email" ? "text-amber-700" : "text-gray-500"}>
+                      {UNIT_STATUS_LABEL[st]}
+                    </span>
+                  </div>
+                  {u.answered_at ? (
+                    <p className="mt-1 text-gray-600">
+                      {u.windows.map((w) => `${formatIsoDateShort(w.date)} ${formatWindowClock(w.start_minute, w.end_minute)}`).join("; ") || "No times"}
+                      {u.entry_ok === true ? " · OK to enter if out" : u.entry_ok === false ? " · wants to be home" : ""}
+                      {u.heads_up ? " · wants a heads-up" : ""}
+                    </p>
+                  ) : null}
+                  {u.access_note ? <p className="mt-1 text-gray-600">Note: {u.access_note}</p> : null}
+                  {u.move_asked_at ? (
+                    <p className={`mt-1 ${u.move_answer === "yes" ? "text-green-700" : "text-amber-700"}`}>
+                      New time: {u.move_answer === "yes" ? "said yes" : u.move_answer === "no" ? "said no: go in only if home" : "no answer yet: go in only if home"}
+                    </p>
+                  ) : null}
+                  <div className="mt-2 flex flex-wrap items-end gap-3">
+                    <label className="block">
+                      <span className={labelCls}>Order</span>
+                      <input type="number" min={1} max={50} name={`order_${u.id}`} defaultValue={u.visit_order ?? ""} className={`${inputCls} w-16`} />
+                    </label>
+                    <label className="block">
+                      <span className={labelCls}>Expected (estimate)</span>
+                      <input type="time" name={`expected_${u.id}`} defaultValue={hhmm(u.expected_minute)} className={inputCls} />
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input type="checkbox" name={`must_${u.id}`} value="1" defaultChecked={u.must_access} /> Must reach (shared equipment)
+                    </label>
+                    <label className="flex items-center gap-1">
+                      <input type="checkbox" name={`consent_${u.id}`} value="1" defaultChecked={u.email_notice_consent} /> Tenant agreed in writing to notices by email
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+            <button type="submit" className="text-xs font-semibold text-brand hover:underline">Save units</button>
+          </form>
+        ) : (
+          <p className="mt-1 text-xs text-gray-500">Ask every rented unit for the days and times they can be home, so the trade does them all in one visit.</p>
+        )}
+        <form action={emailBuildingUnits} className="mt-2">
+          <input type="hidden" name="work_order_id" value={workOrderId} />
+          <button type="submit" className="text-xs font-semibold text-brand hover:underline">
+            {units.some((u) => !!u.link_sent_at) ? "Email the units that haven’t answered" : "Email each unit a link to pick their days and times"}
+          </button>
+        </form>
+        {daysLine ? (
+          <div className="mt-2 rounded-lg bg-gray-50 p-2 text-xs">
+            <p className="text-gray-500">To send the trade (no names, just days):</p>
+            <input readOnly value={daysLine} aria-label="Days that work" className="mt-1 w-full rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700" />
+          </div>
+        ) : null}
+      </div>
+
+      {/* Who is home in each of the trade's windows */}
+      {supplier.length > 0 && !chosen ? (
+        <div>
+          <p className={labelCls}>Who is home in each of the trade&rsquo;s windows</p>
+          <ul className="mt-1 space-y-2">
+            {sortWindows(supplier).map((w) => (
+              <li key={windowKey(w)} className="rounded-lg bg-gray-50 p-2 text-xs">
+                <p className="font-medium">
+                  {formatIsoDateShort(w.date)} {formatWindowClock(w.start_minute, w.end_minute)}
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {units.map((u) => {
+                    const fit = unitFit(u.answered_at ? { answered_at: u.answered_at, availability: u.windows } : { answered_at: null, availability: [] }, w);
+                    const access = unitAccess(fit, u.entry_ok);
+                    return (
+                      <li key={u.id} className={FIT_TONE[fit]}>
+                        {u.address ?? "Unit"}: {UNIT_FIT_LABEL[fit]}
+                        {fit !== "whole" && access === "entry_ok" ? " (OK to enter if out)" : ""}
+                        {u.must_access ? " · must reach" : ""}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <form action={confirmAppointment} className="mt-2 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="work_order_id" value={workOrderId} />
+                  <input type="hidden" name="chosen_date" value={w.date} />
+                  <input type="hidden" name="chosen_start" value={hhmm(w.start_minute)} />
+                  <input type="hidden" name="chosen_end" value={hhmm(w.end_minute)} />
+                  <button type="submit" className="text-xs font-semibold text-brand hover:underline">
+                    The trade confirmed this window: book it
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {/* Book, move or cancel */}
+      <div className="rounded-lg border border-gray-100 p-2">
+        <p className={labelCls}>{chosen ? "The trade moved the visit" : "The trade gave you a time"}</p>
+        <form action={moveBuildingVisit} className="mt-1 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="work_order_id" value={workOrderId} />
+          <div>
+            <label className={labelCls}>Date</label>
+            <input type="date" name="date" required defaultValue={chosen?.date ?? ""} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>Entry window from</label>
+            <input type="time" name="start" required defaultValue={hhmm(chosen?.start ?? null)} className={inputCls} />
+          </div>
+          <div>
+            <label className={labelCls}>To</label>
+            <input type="time" name="end" required defaultValue={hhmm(chosen?.end ?? null)} className={inputCls} />
+          </div>
+          <button type="submit" className="text-xs font-semibold text-brand hover:underline">{chosen ? "Save the new time" : "Book it"}</button>
+        </form>
+        <p className="mt-1 text-xs text-gray-500">
+          Use a wide entry window (e.g. 8:30 to 12:30) and put each unit&rsquo;s expected time above. Every unit gets a written notice; under 24 hours ahead it is only a heads-up, and a move outside the window asks each unit to say yes.
+        </p>
+        {chosen ? (
+          <form action={cancelBuildingVisit} className="mt-2">
+            <input type="hidden" name="work_order_id" value={workOrderId} />
+            <button type="submit" className="text-xs font-medium text-red-700 hover:underline">The trade cancelled: tell every unit and ask their days again</button>
+          </form>
+        ) : null}
+      </div>
+
+      {/* Notice log */}
+      {latestByUnit.size > 0 ? (
+        <div>
+          <p className={labelCls}>Notices sent</p>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {[...latestByUnit.values()].map((n) => (
+              <li key={`${n.unit_id}-${n.created_at}`} className={n.method === "print" ? "text-amber-700" : "text-gray-600"}>
+                {addr(n.unit_id)}: {n.kind === "notice" ? "notice of entry" : n.kind === "info" ? "heads-up (not a valid notice)" : n.kind === "move_ask" ? "asked to OK a new time" : n.kind}
+                {n.method === "print" ? ", print and post or hand it over" : ", emailed"} ({new Date(n.created_at).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" })})
+              </li>
+            ))}
+          </ul>
+          {toPrint.length > 0 ? (
+            <a href={printHref} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand hover:underline">
+              Print the notices to post or hand over
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
