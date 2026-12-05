@@ -20,6 +20,7 @@ import {
   type HealthInput,
   type ProxyStatus,
 } from "@/lib/health-digest";
+import type { FormCheckRow } from "@/lib/form-check-health";
 import { HOME_LANE_CHANNELS } from "@/lib/robot-heartbeat";
 
 // S720: the daily health email to Noam (lib/health-digest.ts says why).
@@ -225,7 +226,7 @@ export async function GET(req: NextRequest) {
   }
 
   // S859g: the home computer's last check-in and the Rentals.ca posts waiting for it.
-  const [beatRes, homeWaitRes] = await Promise.all([
+  const [beatRes, homeWaitRes, formRes] = await Promise.all([
     admin.from("worker_heartbeats").select("last_seen_at").eq("runner", "home").maybeSingle(),
     admin
       .from("distribution_run_items")
@@ -236,6 +237,8 @@ export async function GET(req: NextRequest) {
       .in("channel", [...HOME_LANE_CHANNELS])
       .not("operator_submit_approved_at", "is", null)
       .limit(100),
+    // S862: the daily dark form check, one row per site.
+    admin.from("form_checks").select("channel, checked_at, ok, outcome, filled_count, detail").limit(20),
   ]);
   const homeRunner = beatRes.error || homeWaitRes.error
     ? { checked: false, lastSeenAt: null, waiting: [] }
@@ -248,9 +251,14 @@ export async function GET(req: NextRequest) {
         })),
       };
 
+  const formChecks = formRes.error
+    ? { checked: false, rows: [] }
+    : { checked: true, rows: (formRes.data ?? []) as FormCheckRow[] };
+
   const input: HealthInput = {
     now,
     homeRunner,
+    formChecks,
     sweeps: (sweepsRes.data ?? []) as HealthInput["sweeps"],
     lastSweepAt: (lastSweepRes.data as { ran_at: string } | null)?.ran_at ?? null,
     appErrors: appErrRes.error ? null : ((appErrRes.data ?? []) as { path: string | null }[]),

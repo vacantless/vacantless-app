@@ -15,6 +15,7 @@ import { disabledSweeps } from "@/lib/cron-sweeps";
 import { appErrorLines } from "@/lib/app-errors";
 import { coverageLabel } from "@/lib/posting-coverage";
 import { homeRunnerLine, type HomeRunnerFacts } from "@/lib/robot-heartbeat";
+import { formCheckLines, type FormCheckFacts } from "@/lib/form-check-health";
 
 export type SweepRunRow = {
   ran_at: string;
@@ -49,6 +50,8 @@ export type HealthInput = {
   proxy?: ProxyStatus | null;
   /** S859g: the home computer's last check-in and the home posts waiting for it. */
   homeRunner?: HomeRunnerFacts | null;
+  /** S862: the latest daily dark form check per site (form_checks). */
+  formChecks?: FormCheckFacts | null;
 };
 
 /**
@@ -213,6 +216,8 @@ export function healthSections(input: HealthInput): HealthSection[] {
   // S859g: the home computer (Rentals.ca posts) silent while a post waits.
   const home = homeRunnerLine(input.homeRunner, input.now);
   if (home) robotLines.push(home);
+  // S862: a site whose post form no longer fills (daily dark form check).
+  robotLines.push(...formCheckLines(input.formChecks, input.now));
   if (robotLines.length) out.push({ title: "Posting to sites", lines: robotLines });
 
   // S830c: the robot's proxy Wallet (Decodo).
@@ -258,7 +263,7 @@ export function buildHealthDigest(input: HealthInput): { subject: string; body: 
   const gaps = coverageSection(input);
   if (gaps) parts.push(gaps);
   parts.push(
-    `Checked: ${okRuns} of ${runs} sweeps, email delivery${input.emails.checked ? "" : " (not checked)"}, site inquiries, robot posts, sign-ins${input.homeRunner?.checked ? ", the home computer" : ""}${input.appErrors ? ", page crashes" : ""}${proxyCheckedText(input.proxy)}. Not checked: ${input.appErrors ? "errors no page showed" : "app errors in Vercel's logs"}${input.proxy?.checked ? "" : `, the proxy's GB use${input.proxy?.note ? ` (${input.proxy.note})` : ""}`}. The Decodo Wallet itself can only be read on its dashboard.`,
+    `Checked: ${okRuns} of ${runs} sweeps, email delivery${input.emails.checked ? "" : " (not checked)"}, site inquiries, robot posts, sign-ins${input.homeRunner?.checked ? ", the home computer" : ""}${input.formChecks?.checked ? ", the post forms" : ""}${input.appErrors ? ", page crashes" : ""}${proxyCheckedText(input.proxy)}. Not checked: ${input.appErrors ? "errors no page showed" : "app errors in Vercel's logs"}${input.proxy?.checked ? "" : `, the proxy's GB use${input.proxy?.note ? ` (${input.proxy.note})` : ""}`}. The Decodo Wallet itself can only be read on its dashboard.`,
   );
   // S736: the Node2Shell watch (lib/image-url-import nodeHasBrotliFix). S769:
   // the fix landed and the Stripe key was rotated 2026-11-06, so the email
