@@ -451,59 +451,60 @@ const STRIPE_RENT_ERROR: Record<string, string> = {
   stopfirst: "Stop the monthly rent first (Rent collection, Stop monthly rent). Then you can delete this tenancy.",
 };
 
-export default async function TenancyDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: {
-    saved?: string;
-    created?: string;
-    // Set when creating this tenancy took its rental off the public page (B2).
-    offmarket?: string;
-    // S834a: the tenancy was added for rent collection (typed address).
-    rent?: string;
-    ended?: string;
-    tenant?: string;
-    err?: string;
-    rotessa?: string;
-    striperent?: string;
-    nsf?: string;
-    rentstopped?: string;
-    rentstopafter?: string;
-    serve?: string;
-    renewal?: string;
-    moveout?: string;
-    reason?: string;
-    paid?: string;
-    msg?: string;
-    n12?: string;
-    l1?: string;
-    l9?: string;
-    l10?: string;
-    n13?: string;
-    n6?: string;
-    n5?: string;
-    l2?: string;
-    n8?: string;
-    s?: string;
-    k?: string;
-    f?: string;
-    lease?: string;
-    wo?: string;
-    wo_msg?: string;
-    wo_id?: string;
-    report?: string;
-    docs?: string;
-    increase?: string;
-    insurance?: string;
-    violation?: string;
-    inspection?: string;
-    checklist?: string;
-    utility?: string;
-    n4?: string;
-  };
-}) {
+export default async function TenancyDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{
+      saved?: string;
+      created?: string;
+      // Set when creating this tenancy took its rental off the public page (B2).
+      offmarket?: string;
+      // S834a: the tenancy was added for rent collection (typed address).
+      rent?: string;
+      ended?: string;
+      tenant?: string;
+      err?: string;
+      rotessa?: string;
+      striperent?: string;
+      nsf?: string;
+      rentstopped?: string;
+      rentstopafter?: string;
+      serve?: string;
+      renewal?: string;
+      moveout?: string;
+      reason?: string;
+      paid?: string;
+      msg?: string;
+      n12?: string;
+      l1?: string;
+      l9?: string;
+      l10?: string;
+      n13?: string;
+      n6?: string;
+      n5?: string;
+      l2?: string;
+      n8?: string;
+      s?: string;
+      k?: string;
+      f?: string;
+      lease?: string;
+      wo?: string;
+      wo_msg?: string;
+      wo_id?: string;
+      report?: string;
+      docs?: string;
+      increase?: string;
+      insurance?: string;
+      violation?: string;
+      inspection?: string;
+      checklist?: string;
+      utility?: string;
+      n4?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase
     .from("tenancies")

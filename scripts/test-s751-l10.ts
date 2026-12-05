@@ -120,7 +120,7 @@ async function main() {
 
   const page = fs.readFileSync("app/dashboard/tenancies/[id]/page.tsx", "utf8");
   eq(page.includes("<TenancyL10Section"), true, "tenancy page shows the L10 section");
-  eq(fs.readFileSync("next.config.mjs", "utf8").includes('"/dashboard/tenancies/[id]/l10/official": ["./lib/forms/ltb-l10-2026.pdf"]'), true, "template traced");
+  eq(fs.readFileSync("next.config.mjs", "utf8").split("\n").some((l) => l.includes('"/dashboard/tenancies/\\\\[id\\\\]/l10/official": [') && l.includes("./lib/forms/ltb-l10-2026.pdf")), true, "template traced");
   const route = fs.readFileSync("app/dashboard/tenancies/[id]/l10/official/route.ts", "utf8");
   eq(route.includes('currentUserCan("manage_tenancies")'), true, "route needs manage_tenancies");
   eq(/—/.test(fs.readFileSync("app/dashboard/tenancies/[id]/l10-section.tsx", "utf8")), false, "no em dashes in L10 copy");

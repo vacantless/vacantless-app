@@ -11,7 +11,8 @@ export function generateStaticParams() {
   return ASK_PAGES.map((p) => ({ slug: p.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const p = askPage(params.slug);
   if (!p) return {};
   return {
@@ -31,7 +32,8 @@ function checkedLabel(iso: string): string {
   });
 }
 
-export default function AskPageView({ params }: { params: { slug: string } }) {
+export default async function AskPageView(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const p = askPage(params.slug);
   if (!p) notFound();
   return (

@@ -45,7 +45,7 @@ for (const host of ["app.vacantless.com", "www.vacantless.com", "vacantless.com"
   const t = canonicalRedirect({ host, method: "GET", pathname: "/api/health", search: "", canonicalHost: "app.vacantless.com" });
   ok(`no host redirect on ${host}`, !t, t);
 }
-const matcher = readFileSync("middleware.ts", "utf8");
+const matcher = readFileSync("proxy.ts", "utf8") /* S861: Next 16 renamed middleware.ts to proxy.ts */;
 ok("matcher does not exclude api/health from running harmlessly", !matcher.includes("api/health"));
 
 ok("no em dashes", !route.includes("—") && !readFileSync("app/api/health/logic.ts", "utf8").includes("—"));

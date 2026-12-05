@@ -22,13 +22,13 @@ export function assertSupportedLocale(value: unknown): AppLocale {
   throw new Error(`Unsupported locale: ${String(value)}`);
 }
 
-export function getUserLocale(): AppLocale {
-  return localeFromCookieValue(cookies().get(LOCALE_COOKIE_NAME)?.value);
+export async function getUserLocale(): Promise<AppLocale> {
+  return localeFromCookieValue((await cookies()).get(LOCALE_COOKIE_NAME)?.value);
 }
 
-export function setUserLocale(locale: unknown): AppLocale {
+export async function setUserLocale(locale: unknown): Promise<AppLocale> {
   const nextLocale = assertSupportedLocale(locale);
-  cookies().set(LOCALE_COOKIE_NAME, nextLocale, {
+  (await cookies()).set(LOCALE_COOKIE_NAME, nextLocale, {
     httpOnly: false,
     sameSite: "lax",
     path: "/",

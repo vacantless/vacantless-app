@@ -57,11 +57,12 @@ const FIELD =
   "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const LABEL = "block text-xs font-medium text-gray-600 mb-1";
 
-export default async function ShowingAgentsPage({
-  searchParams,
-}: {
-  searchParams: { agent?: string };
-}) {
+export default async function ShowingAgentsPage(
+  props: {
+    searchParams: Promise<{ agent?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   await requireCapability("manage_settings", "/dashboard/showings?forbidden=1");
   const supabase = createClient();
   const org = await getCurrentOrg();

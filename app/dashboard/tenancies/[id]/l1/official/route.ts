@@ -14,7 +14,8 @@ export const runtime = "nodejs";
 // ledger counted to the filing date. POST (the landlord's contact details stay
 // out of the URL). Returns the PDF for the landlord to sign and file; nothing is
 // filed for them. manage_tenancies only; RLS scopes every read to the caller's org.
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   if (!(await currentUserCan("manage_tenancies"))) return new NextResponse("Forbidden", { status: 403 });
 

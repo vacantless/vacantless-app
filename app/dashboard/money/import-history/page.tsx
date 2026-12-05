@@ -197,11 +197,12 @@ function banner(searchParams: SearchParams) {
   return null;
 }
 
-export default async function ImportHistoryPage({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+export default async function ImportHistoryPage(
+  props: {
+    searchParams: Promise<SearchParams>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

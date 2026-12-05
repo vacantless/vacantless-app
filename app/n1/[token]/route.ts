@@ -21,10 +21,8 @@ export const revalidate = 0;
 // deriveRentIncrease-backed N1 the operator reviewed, so the served copy and the
 // operator's copy never drift. Read-only (GET) — there is no action here.
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { token: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) return new NextResponse("Not found", { status: 404 });
 

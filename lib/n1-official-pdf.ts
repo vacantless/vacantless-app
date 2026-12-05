@@ -61,7 +61,7 @@ const leaf = (name: string) => name.split(".").pop()!.replace(/\[\d+\]$/, "");
 let templateCache: Uint8Array | null = null;
 function loadTemplate(): Uint8Array {
   if (templateCache) return templateCache;
-  const p = path.join(process.cwd(), TEMPLATE_REL);
+  const p = path.join(/* turbopackIgnore: true */ process.cwd(), TEMPLATE_REL);
   if (!fs.existsSync(p)) {
     // Fail LOUD (never silently emit a blank legal form) — bundling regression.
     throw new Error(`LTB N1 template missing at ${TEMPLATE_REL} (Vercel file-trace?)`);

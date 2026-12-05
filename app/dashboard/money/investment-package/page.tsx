@@ -41,11 +41,12 @@ function leaseTypeLabel(unit: PackageUnitRow): string {
   return "Fixed term";
 }
 
-export default async function InvestmentPackagePage({
-  searchParams,
-}: {
-  searchParams: { building?: string; preset?: string; from?: string; to?: string; price?: string };
-}) {
+export default async function InvestmentPackagePage(
+  props: {
+    searchParams: Promise<{ building?: string; preset?: string; from?: string; to?: string; price?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

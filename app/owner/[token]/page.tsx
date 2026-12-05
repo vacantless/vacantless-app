@@ -38,7 +38,8 @@ function buildingLine(address: string | null): string {
   return address.split(",")[0]?.replace(/\s*(unit|suite|apt\.?|#)\s*\S+$/i, "").trim() || address;
 }
 
-export default async function OwnerCoveragePage({ params }: { params: { token: string } }) {
+export default async function OwnerCoveragePage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_repair_coverage_owner", { p_token: params.token });
   if (!data) notFound();

@@ -190,11 +190,12 @@ function complianceUnavailableCopy(eventKey: string): string {
   }
 }
 
-export default async function AutomationsPage({
-  searchParams,
-}: {
-  searchParams: { saved?: string; saved_lane?: string; error?: string; ev?: string; lane?: string };
-}) {
+export default async function AutomationsPage(
+  props: {
+    searchParams: Promise<{ saved?: string; saved_lane?: string; error?: string; ev?: string; lane?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
   if (!(await currentUserCan("manage_settings"))) {
@@ -406,253 +407,253 @@ export default async function AutomationsPage({
           }).length;
           const holdsSaved = inFamily.some((e) => e.key === savedKey);
           return (
-          <details key={family} className="group" open={holdsSaved || (!savedKey && familyIndex === 0)}>
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm hover:bg-gray-50">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
-                {notificationFamilyLabel(family)}
-              </h2>
-              <span className="text-xs text-gray-500">
-                {onCount} of {inFamily.length} on
-                <span className="ml-2 group-open:hidden">Show</span>
-                <span className="ml-2 hidden group-open:inline">Hide</span>
-              </span>
-            </summary>
-          <section className="mt-4 space-y-4">
+            <details key={family} className="group" open={holdsSaved || (!savedKey && familyIndex === 0)}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm hover:bg-gray-50">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-700">
+                  {notificationFamilyLabel(family)}
+                </h2>
+                <span className="text-xs text-gray-500">
+                  {onCount} of {inFamily.length} on
+                  <span className="ml-2 group-open:hidden">Show</span>
+                  <span className="ml-2 hidden group-open:inline">Hide</span>
+                </span>
+              </summary>
+              <section className="mt-4 space-y-4">
 
-            {events
-              .filter((e) => e.family === family)
-              .map((event) => {
-                const row = byKey.get(event.key) ?? null;
-                const calendarApplicability = complianceApplicabilityForEventKey(event.key);
-                const calendarEligible = calendarApplicability
-                  ? complianceItemEligibleForProperties(event.key, complianceProperties)
-                  : true;
-                const calendarUnavailable = calendarApplicability != null && !calendarEligible;
-                const enabled = calendarUnavailable ? false : row ? row.enabled : true;
-                const recipients = (row?.recipients ?? []).join("\n");
-                const highlight = savedKey === event.key;
-                // Basic mode (S602): the wording / recipients / colour fields
-                // collapse by default so the everyday view is just on/off. Auto-
-                // expand for an event that already carries a customization (or one
-                // just saved) so an operator never "loses" edits behind the fold.
-                const advancedOpen = Boolean(
-                  row?.subject_template ||
-                    row?.body_template ||
-                    (row?.recipients && row.recipients.length > 0) ||
-                    row?.accent_color ||
-                    highlight,
-                );
-                const fieldIdPrefix = `notification-${event.key.replace(
-                  /[^a-zA-Z0-9_-]/g,
-                  "-",
-                )}`;
-                const enabledId = `${fieldIdPrefix}-enabled`;
-                const subjectId = `${fieldIdPrefix}-subject`;
-                const bodyId = `${fieldIdPrefix}-body`;
-                const recipientsId = `${fieldIdPrefix}-recipients`;
-                return (
-                  <form
-                    key={event.key}
-                    id={`event-${event.key}`}
-                    action={saveNotificationSetting}
-                    className={[
-                      "rounded-xl border bg-white p-5 shadow-sm",
-                      calendarUnavailable ? "opacity-70" : "",
-                      highlight ? "border-brand" : "border-gray-200",
-                    ].join(" ")}
-                  >
-                    <input type="hidden" name="event_key" value={event.key} />
-
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="text-base font-semibold text-gray-900">
-                          {event.label}
-                        </h3>
-                        {event.lane && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                            Goes to: {LANE_LABEL[event.lane]}
-                          </span>
-                        )}
-                        <p className="mt-1 text-sm text-gray-600">{event.description}</p>
-                        {calendarUnavailable && (
-                          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
-                            {complianceUnavailableCopy(event.key)}
-                          </p>
-                        )}
-                        {reminderByKey.has(event.key) && (
-                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">
-                            {reminderByKey.get(event.key)!.lastSentAt
-                              ? `Last reminded ${formatReminderDate(
-                                  reminderByKey.get(event.key)!.lastSentAt!,
-                                  org.booking_timezone,
-                                )}`
-                              : "Not sent yet - sends once a year when it's due"}
-                          </p>
-                        )}
-                      </div>
-                      <label
-                        htmlFor={enabledId}
-                        className="flex shrink-0 items-center gap-2 text-sm text-gray-700"
+                {events
+                  .filter((e) => e.family === family)
+                  .map((event) => {
+                    const row = byKey.get(event.key) ?? null;
+                    const calendarApplicability = complianceApplicabilityForEventKey(event.key);
+                    const calendarEligible = calendarApplicability
+                      ? complianceItemEligibleForProperties(event.key, complianceProperties)
+                      : true;
+                    const calendarUnavailable = calendarApplicability != null && !calendarEligible;
+                    const enabled = calendarUnavailable ? false : row ? row.enabled : true;
+                    const recipients = (row?.recipients ?? []).join("\n");
+                    const highlight = savedKey === event.key;
+                    // Basic mode (S602): the wording / recipients / colour fields
+                    // collapse by default so the everyday view is just on/off. Auto-
+                    // expand for an event that already carries a customization (or one
+                    // just saved) so an operator never "loses" edits behind the fold.
+                    const advancedOpen = Boolean(
+                      row?.subject_template ||
+                        row?.body_template ||
+                        (row?.recipients && row.recipients.length > 0) ||
+                        row?.accent_color ||
+                        highlight,
+                    );
+                    const fieldIdPrefix = `notification-${event.key.replace(
+                      /[^a-zA-Z0-9_-]/g,
+                      "-",
+                    )}`;
+                    const enabledId = `${fieldIdPrefix}-enabled`;
+                    const subjectId = `${fieldIdPrefix}-subject`;
+                    const bodyId = `${fieldIdPrefix}-body`;
+                    const recipientsId = `${fieldIdPrefix}-recipients`;
+                    return (
+                      <form
+                        key={event.key}
+                        id={`event-${event.key}`}
+                        action={saveNotificationSetting}
+                        className={[
+                          "rounded-xl border bg-white p-5 shadow-sm",
+                          calendarUnavailable ? "opacity-70" : "",
+                          highlight ? "border-brand" : "border-gray-200",
+                        ].join(" ")}
                       >
-                        <input
-                          id={enabledId}
-                          type="checkbox"
-                          name="enabled"
-                          defaultChecked={enabled}
-                          disabled={calendarUnavailable}
-                          className="h-4 w-4 rounded border-gray-300 text-brand focus:ring-brand"
-                        />
-                        On
-                      </label>
-                    </div>
+                        <input type="hidden" name="event_key" value={event.key} />
 
-                    <details
-                      open={advancedOpen}
-                      className="mt-4 rounded-lg border border-gray-100 bg-gray-50/40"
-                    >
-                      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-800">
-                        Edit wording, recipients &amp; colour
-                      </summary>
-                      <div className="space-y-4 px-3 pb-4 pt-1">
-                      <div>
-                        <label
-                          htmlFor={subjectId}
-                          className="block text-sm font-medium text-gray-700"
-                        >
-                          Subject
-                        </label>
-                        <input
-                          id={subjectId}
-                          type="text"
-                          name="subject_template"
-                          defaultValue={row?.subject_template ?? ""}
-                          placeholder={event.defaultSubject}
-                          disabled={calendarUnavailable}
-                          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={bodyId}
-                          className="block text-sm font-medium text-gray-700"
-                        >
-                          Message
-                        </label>
-                        <textarea
-                          id={bodyId}
-                          name="body_template"
-                          defaultValue={row?.body_template ?? ""}
-                          placeholder={event.defaultBody}
-                          rows={5}
-                          disabled={calendarUnavailable}
-                          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
-                        />
-                        <p className="mt-1.5 text-xs text-gray-500">
-                          Available placeholders:{" "}
-                          {event.tokens.map((t, i) => (
-                            <span key={t}>
-                              {i > 0 && ", "}
-                              <code className="rounded bg-gray-100 px-1 py-0.5 text-gray-700">{`{{${t}}}`}</code>
-                            </span>
-                          ))}
-                        </p>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor={recipientsId}
-                          className="block text-sm font-medium text-gray-700"
-                        >
-                          {event.audience === "operator" ? "Recipients" : "Also send to (cc)"}
-                        </label>
-                        <textarea
-                          id={recipientsId}
-                          name="recipients"
-                          defaultValue={recipients}
-                          placeholder={"name@example.com\nanother@example.com"}
-                          rows={2}
-                          disabled={calendarUnavailable}
-                          className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
-                        />
-                        <p className="mt-1.5 text-xs text-gray-500">
-                          {audienceHint(event)} One address per line (or comma-separated).
-                        </p>
-                        {event.key === "leasing.new_lead" &&
-                          (() => {
-                            const configured = row?.recipients ?? [];
-                            const resolvedToday =
-                              configured.length > 0
-                                ? configured
-                                : newLeadDefaultRecipients;
-                            return (
-                              <p className="mt-1.5 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                                <span className="font-medium">
-                                  Default recipients today:
-                                </span>{" "}
-                                {resolvedToday.length > 0
-                                  ? resolvedToday.join(", ")
-                                  : "your leasing team members and your reply-to email"}
-                                {configured.length === 0 && (
-                                  <span className="text-gray-400">
-                                    {" "}
-                                    (from your team and reply-to - add addresses
-                                    above to change this)
-                                  </span>
-                                )}
+                        <div className="flex items-start justify-between gap-4">
+                          <div>
+                            <h3 className="text-base font-semibold text-gray-900">
+                              {event.label}
+                            </h3>
+                            {event.lane && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                                Goes to: {LANE_LABEL[event.lane]}
+                              </span>
+                            )}
+                            <p className="mt-1 text-sm text-gray-600">{event.description}</p>
+                            {calendarUnavailable && (
+                              <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                                {complianceUnavailableCopy(event.key)}
                               </p>
-                            );
-                          })()}
-                      </div>
-
-                      {event.key === "leasing.showing_outcome_nudge" && (
-                        <div>
+                            )}
+                            {reminderByKey.has(event.key) && (
+                              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600">
+                                {reminderByKey.get(event.key)!.lastSentAt
+                                  ? `Last reminded ${formatReminderDate(
+                                      reminderByKey.get(event.key)!.lastSentAt!,
+                                      org.booking_timezone,
+                                    )}`
+                                  : "Not sent yet - sends once a year when it's due"}
+                              </p>
+                            )}
+                          </div>
                           <label
-                            htmlFor={`${fieldIdPrefix}-cadence`}
-                            className="block text-sm font-medium text-gray-700"
+                            htmlFor={enabledId}
+                            className="flex shrink-0 items-center gap-2 text-sm text-gray-700"
                           >
-                            How often to remind
+                            <input
+                              id={enabledId}
+                              type="checkbox"
+                              name="enabled"
+                              defaultChecked={enabled}
+                              disabled={calendarUnavailable}
+                              className="h-4 w-4 rounded border-gray-300 text-brand focus:ring-brand"
+                            />
+                            On
                           </label>
-                          <select
-                            id={`${fieldIdPrefix}-cadence`}
-                            name="outcome_nudge_max"
-                            defaultValue={String(org.outcome_nudge_max ?? 3)}
-                            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
-                          >
-                            <option value="1">Just once</option>
-                            <option value="3">Follow up until answered</option>
-                          </select>
-                          <p className="mt-1.5 text-xs text-gray-500">
-                            Reminders stop the moment the outcome is recorded. To
-                            turn them off entirely, use the On switch above.
-                          </p>
                         </div>
-                      )}
 
-                      <AccentColorField
-                        name="accent_color"
-                        saved={row?.accent_color ?? ""}
-                        fallback={
-                          event.defaultAccent ?? org.brand_color ?? DEFAULT_ACCENT
-                        }
-                      />
-                      </div>
-                    </details>
+                        <details
+                          open={advancedOpen}
+                          className="mt-4 rounded-lg border border-gray-100 bg-gray-50/40"
+                        >
+                          <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-800">
+                            Edit wording, recipients &amp; colour
+                          </summary>
+                          <div className="space-y-4 px-3 pb-4 pt-1">
+                          <div>
+                            <label
+                              htmlFor={subjectId}
+                              className="block text-sm font-medium text-gray-700"
+                            >
+                              Subject
+                            </label>
+                            <input
+                              id={subjectId}
+                              type="text"
+                              name="subject_template"
+                              defaultValue={row?.subject_template ?? ""}
+                              placeholder={event.defaultSubject}
+                              disabled={calendarUnavailable}
+                              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
+                            />
+                          </div>
 
-                    <div className="mt-4 flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={calendarUnavailable}
-                        className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                      >
-                        Save
-                      </button>
-                    </div>
-                  </form>
-                );
-              })}
-          </section>
-          </details>
+                          <div>
+                            <label
+                              htmlFor={bodyId}
+                              className="block text-sm font-medium text-gray-700"
+                            >
+                              Message
+                            </label>
+                            <textarea
+                              id={bodyId}
+                              name="body_template"
+                              defaultValue={row?.body_template ?? ""}
+                              placeholder={event.defaultBody}
+                              rows={5}
+                              disabled={calendarUnavailable}
+                              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
+                            />
+                            <p className="mt-1.5 text-xs text-gray-500">
+                              Available placeholders:{" "}
+                              {event.tokens.map((t, i) => (
+                                <span key={t}>
+                                  {i > 0 && ", "}
+                                  <code className="rounded bg-gray-100 px-1 py-0.5 text-gray-700">{`{{${t}}}`}</code>
+                                </span>
+                              ))}
+                            </p>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor={recipientsId}
+                              className="block text-sm font-medium text-gray-700"
+                            >
+                              {event.audience === "operator" ? "Recipients" : "Also send to (cc)"}
+                            </label>
+                            <textarea
+                              id={recipientsId}
+                              name="recipients"
+                              defaultValue={recipients}
+                              placeholder={"name@example.com\nanother@example.com"}
+                              rows={2}
+                              disabled={calendarUnavailable}
+                              className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
+                            />
+                            <p className="mt-1.5 text-xs text-gray-500">
+                              {audienceHint(event)} One address per line (or comma-separated).
+                            </p>
+                            {event.key === "leasing.new_lead" &&
+                              (() => {
+                                const configured = row?.recipients ?? [];
+                                const resolvedToday =
+                                  configured.length > 0
+                                    ? configured
+                                    : newLeadDefaultRecipients;
+                                return (
+                                  <p className="mt-1.5 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                                    <span className="font-medium">
+                                      Default recipients today:
+                                    </span>{" "}
+                                    {resolvedToday.length > 0
+                                      ? resolvedToday.join(", ")
+                                      : "your leasing team members and your reply-to email"}
+                                    {configured.length === 0 && (
+                                      <span className="text-gray-400">
+                                        {" "}
+                                        (from your team and reply-to - add addresses
+                                        above to change this)
+                                      </span>
+                                    )}
+                                  </p>
+                                );
+                              })()}
+                          </div>
+
+                          {event.key === "leasing.showing_outcome_nudge" && (
+                            <div>
+                              <label
+                                htmlFor={`${fieldIdPrefix}-cadence`}
+                                className="block text-sm font-medium text-gray-700"
+                              >
+                                How often to remind
+                              </label>
+                              <select
+                                id={`${fieldIdPrefix}-cadence`}
+                                name="outcome_nudge_max"
+                                defaultValue={String(org.outcome_nudge_max ?? 3)}
+                                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:ring-brand"
+                              >
+                                <option value="1">Just once</option>
+                                <option value="3">Follow up until answered</option>
+                              </select>
+                              <p className="mt-1.5 text-xs text-gray-500">
+                                Reminders stop the moment the outcome is recorded. To
+                                turn them off entirely, use the On switch above.
+                              </p>
+                            </div>
+                          )}
+
+                          <AccentColorField
+                            name="accent_color"
+                            saved={row?.accent_color ?? ""}
+                            fallback={
+                              event.defaultAccent ?? org.brand_color ?? DEFAULT_ACCENT
+                            }
+                          />
+                          </div>
+                        </details>
+
+                        <div className="mt-4 flex justify-end">
+                          <button
+                            type="submit"
+                            disabled={calendarUnavailable}
+                            className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      </form>
+                    );
+                  })}
+              </section>
+            </details>
           );
         })}
       </div>

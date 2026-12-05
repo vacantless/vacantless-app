@@ -31,11 +31,12 @@ export const dynamic = "force-dynamic";
 // ONLY here; the real one-click publish action lives in the property Distribute
 // tab (wiring it in is part of un-dark). Each row's LIVE! comes from the item's
 // OWN status corroborated by a real verified_live proof (rule 16), never a timer.
-export default async function SendLivePage({
-  searchParams,
-}: {
-  searchParams: { property?: string };
-}) {
+export default async function SendLivePage(
+  props: {
+    searchParams: Promise<{ property?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

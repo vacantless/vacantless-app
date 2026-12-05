@@ -125,11 +125,12 @@ function fmtDayShort(iso: string, timeZone: string): string {
   });
 }
 
-export default async function ShowingsPage({
-  searchParams,
-}: {
-  searchParams?: { [key: string]: string | string[] | undefined };
-}) {
+export default async function ShowingsPage(
+  props: {
+    searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

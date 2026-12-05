@@ -28,7 +28,7 @@ export async function submitSignature(formData: FormData) {
   });
   if (!check.ok) redirect(`${back}?error=${check.reason}`);
 
-  const h = headers();
+  const h = await headers();
   // first hop of x-forwarded-for is the client; fall back to x-real-ip.
   const ip =
     (h.get("x-forwarded-for") ?? "").split(",")[0].trim() ||

@@ -56,13 +56,14 @@ function targetLabel(outcome: Outcome): string {
   return outcome === "attended" ? "Renter showed" : "No-show";
 }
 
-export default async function AgentRecordOutcomePage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { showing?: string; o?: string };
-}) {
+export default async function AgentRecordOutcomePage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ showing?: string; o?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const outcome = outcomeFromParam(searchParams.o);
   const landingPath = `/agent/${encodeURIComponent(params.token)}`;
   if (!outcome) redirect(landingPath);

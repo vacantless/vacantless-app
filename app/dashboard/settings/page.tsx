@@ -337,41 +337,42 @@ function contractBadgeLabels(contract: DistributionChannelContract): string[] {
   return labels;
 }
 
-export default async function SettingsPage({
-  searchParams,
-}: {
-  searchParams: {
-    tab?: string;
-    credit?: string;
-    appform?: string;
-    saved?: string;
-    error?: string;
-    test?: string;
-    to?: string;
-    logo?: string;
-    logoerr?: string;
-    rotessa?: string;
-    stripeconnect?: string;
-    /** S835a: how many tenancies still collect rent, on a refused disconnect. */
-    n?: string;
-    back?: string; // S834a: tenancy to return to after Stripe setup
-    reason?: string;
-    sender?: string; // Communications → Email sender flash
-    renter?: string; // Communications → Renter messages flash
-    sms?: string; // Communications → Text messages flash
-    confirm?: string; // Communications → Showing confirmation flash
-    autoclose?: string; // Communications → Showing auto-close flash
-    setup?: string; // S717: Message setup one-Save result
-    compliance?: string; // Communications → Compliance calendar flash
-    features?: string; // Plan & admin → Feature access flash
-    close?: string; // Plan & admin → Close this account flash (S702)
-    feed?: string; // Public Page & Brand → syndication contact flash
-    distribution?: string; // Distribution → channel account/setup flash
-    fb?: string; // Distribution → Facebook Page connect/disconnect flash (S705)
-    team?: string; // S744: Team tab flash
-    helpsetup?: string; // S830d: "Have someone set it up for me" from Getting started
-  };
-}) {
+export default async function SettingsPage(
+  props: {
+    searchParams: Promise<{
+      tab?: string;
+      credit?: string;
+      appform?: string;
+      saved?: string;
+      error?: string;
+      test?: string;
+      to?: string;
+      logo?: string;
+      logoerr?: string;
+      rotessa?: string;
+      stripeconnect?: string;
+      /** S835a: how many tenancies still collect rent, on a refused disconnect. */
+      n?: string;
+      back?: string; // S834a: tenancy to return to after Stripe setup
+      reason?: string;
+      sender?: string; // Communications → Email sender flash
+      renter?: string; // Communications → Renter messages flash
+      sms?: string; // Communications → Text messages flash
+      confirm?: string; // Communications → Showing confirmation flash
+      autoclose?: string; // Communications → Showing auto-close flash
+      setup?: string; // S717: Message setup one-Save result
+      compliance?: string; // Communications → Compliance calendar flash
+      features?: string; // Plan & admin → Feature access flash
+      close?: string; // Plan & admin → Close this account flash (S702)
+      feed?: string; // Public Page & Brand → syndication contact flash
+      distribution?: string; // Distribution → channel account/setup flash
+      fb?: string; // Distribution → Facebook Page connect/disconnect flash (S705)
+      team?: string; // S744: Team tab flash
+      helpsetup?: string; // S830d: "Have someone set it up for me" from Getting started
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const currentOrgRole = await getRoleForOrg(org.id);
@@ -496,7 +497,7 @@ export default async function SettingsPage({
   // IA Step 3 (S275): the lease clause library moved to /dashboard/tenants/
   // lease-clauses. Its fetch + flash handling live on that page now.
 
-  const h = headers();
+  const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? "https";
   // Absolute origin for the renter-page picker (empty -> relative path).

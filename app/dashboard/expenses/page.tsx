@@ -195,26 +195,27 @@ function fmtDate(d: string | null): string {
   return new Date(y, m - 1, day).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export default async function ExpensesPage({
-  searchParams,
-}: {
-  searchParams: {
-    synced?: string;
-    assigned?: string;
-    swept?: string;
-    ignored?: string;
-    ignored_bulk?: string;
-    bank?: string;
-    exp?: string;
-    imported?: string;
-    skipped?: string;
-    import?: string;
-    rent?: string;
-    etransfer?: string;
-    expadded?: string;
-    expdeleted?: string;
-  };
-}) {
+export default async function ExpensesPage(
+  props: {
+    searchParams: Promise<{
+      synced?: string;
+      assigned?: string;
+      swept?: string;
+      ignored?: string;
+      ignored_bulk?: string;
+      bank?: string;
+      exp?: string;
+      imported?: string;
+      skipped?: string;
+      import?: string;
+      rent?: string;
+      etransfer?: string;
+      expadded?: string;
+      expdeleted?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

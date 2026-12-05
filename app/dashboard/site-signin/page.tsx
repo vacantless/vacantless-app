@@ -27,11 +27,12 @@ export const dynamic = "force-dynamic";
 // sitting. One button starts the first window; when it finishes, the next
 // site's window opens by itself. Each window is the same "Sign in once"
 // window as before; this page only strings them together.
-export default async function SiteSigninChainPage({
-  searchParams,
-}: {
-  searchParams: { property?: string };
-}) {
+export default async function SiteSigninChainPage(
+  props: {
+    searchParams: Promise<{ property?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
   const supabase = createClient();

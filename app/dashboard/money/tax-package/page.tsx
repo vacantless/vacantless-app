@@ -164,11 +164,12 @@ function TaxTable({
   );
 }
 
-export default async function TaxPackagePage({
-  searchParams,
-}: {
-  searchParams: { year?: string };
-}) {
+export default async function TaxPackagePage(
+  props: {
+    searchParams: Promise<{ year?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

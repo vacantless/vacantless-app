@@ -14,10 +14,8 @@ export const revalidate = 0;
 // copy can never drift. Only a SERVED (or filed) N4 with a populated snapshot
 // surfaces — a draft/void notice (or a wrong token) reveals nothing (404).
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { token: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) return new NextResponse("Not found", { status: 404 });
 

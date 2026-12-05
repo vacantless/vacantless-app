@@ -32,7 +32,7 @@ export async function getCurrentRole(): Promise<OrgRole | null> {
     .eq("user_id", user.id);
 
   const rows = (data ?? []) as { organization_id: string | null; role: string | null }[];
-  return roleForActiveOrg(rows, readSelectedOrgCookie());
+  return roleForActiveOrg(rows, await readSelectedOrgCookie());
 }
 
 // Pure: the role on the membership row of the active account. Exported for

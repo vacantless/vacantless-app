@@ -22,7 +22,8 @@ function fmtWhen(iso: string, tz: string): string {
   }).format(new Date(iso));
 }
 
-export default async function ViewingCalendarPage({ params }: { params: { token: string } }) {
+export default async function ViewingCalendarPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const v = await loadCalendarViewing(params.token);
   if (!v) notFound();
 

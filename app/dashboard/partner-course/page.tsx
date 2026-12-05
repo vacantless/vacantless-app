@@ -70,7 +70,8 @@ function Paragraphs({ lines }: { lines: string[] }) {
   return <div className="space-y-3 text-[0.95rem] leading-relaxed text-slate-700">{out}</div>;
 }
 
-export default async function PartnerCoursePage({ searchParams }: { searchParams: Search }) {
+export default async function PartnerCoursePage(props: { searchParams: Promise<Search> }) {
+  const searchParams = await props.searchParams;
   const user = await getRequestUser();
   const org = await getCurrentOrg();
   const admin = createAdminClient();

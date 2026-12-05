@@ -5,11 +5,12 @@
 // on their side via "Refresh status" on the tenancy (increment 2).
 export const dynamic = "force-dynamic";
 
-export default function RentAuthorizedPage({
-  searchParams,
-}: {
-  searchParams: { canceled?: string };
-}) {
+export default async function RentAuthorizedPage(
+  props: {
+    searchParams: Promise<{ canceled?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const canceled = searchParams.canceled === "1";
 
   return (

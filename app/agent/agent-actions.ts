@@ -88,7 +88,7 @@ export async function marketUnitForClient(
     .limit(1);
   if (!property || property.length === 0) redirect("/agent");
 
-  writeSelectedOrgCookie(orgId);
+  await writeSelectedOrgCookie(orgId);
   redirect(`/dashboard/sites?property=${propertyId}`);
 }
 
@@ -121,7 +121,7 @@ export async function confirmRentForClient(
     .limit(1);
   if (!tenancy || tenancy.length === 0) redirect("/agent");
 
-  writeSelectedOrgCookie(orgId);
+  await writeSelectedOrgCookie(orgId);
   redirect(`/dashboard/tenancies/${tenancyId}#rent-increase`);
 }
 
@@ -257,7 +257,7 @@ export async function quickOnboardLandlordLease(
   );
   if (draftErr) return { ok: false, code: "draft_create" };
 
-  writeSelectedOrgCookie(orgId);
+  await writeSelectedOrgCookie(orgId);
   revalidatePath("/agent");
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/tenancies");

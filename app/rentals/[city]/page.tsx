@@ -14,11 +14,12 @@ export const revalidate = 900;
 
 const EMPTY_INDEX: BrowseIndex = { cities: [], totalCount: 0 };
 
-export function generateMetadata({
-  params,
-}: {
-  params: { city: string };
-}): Metadata {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ city: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const city = cityFromSlug(params.city);
   if (!city) {
     return {
@@ -33,11 +34,12 @@ export function generateMetadata({
   };
 }
 
-export default async function RentalsCityPage({
-  params,
-}: {
-  params: { city: string };
-}) {
+export default async function RentalsCityPage(
+  props: {
+    params: Promise<{ city: string }>;
+  }
+) {
+  const params = await props.params;
   if (process.env.BROWSE_SURFACE_ENABLED !== "true") notFound();
 
   const city = cityFromSlug(params.city);

@@ -382,11 +382,12 @@ type BuildingRow = {
 const SELECT_CLASS =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm";
 
-export default async function StandardPolicyPage({
-  searchParams,
-}: {
-  searchParams: { policy?: string };
-}) {
+export default async function StandardPolicyPage(
+  props: {
+    searchParams: Promise<{ policy?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
 

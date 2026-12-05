@@ -82,13 +82,14 @@ function InactiveLink({ status, rebookUrl }: { status?: string; rebookUrl?: stri
   );
 }
 
-export default async function RescheduleProposalPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function RescheduleProposalPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_reschedule_proposal", {
     p_token: params.token,

@@ -127,7 +127,7 @@ export async function signAgreement(formData: FormData) {
   if (!check.ok) redirect(`${PARTNER_COURSE_PATH}?sign_error=${check.reason}#agreement`);
   const state = await loadCourseState(admin, user.id, org.id);
   if (!state.passed) redirect(PARTNER_COURSE_PATH);
-  const h = headers();
+  const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
   const { error } = await admin.from("partner_agreements").upsert(
     {

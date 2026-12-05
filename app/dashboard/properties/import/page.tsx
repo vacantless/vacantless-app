@@ -16,11 +16,12 @@ function n(v: string | string[] | undefined): number {
   return Number.isFinite(x) && x > 0 ? x : 0;
 }
 
-export default async function ImportRentalsPage({
-  searchParams,
-}: {
-  searchParams: Record<string, string | string[] | undefined>;
-}) {
+export default async function ImportRentalsPage(
+  props: {
+    searchParams: Promise<Record<string, string | string[] | undefined>>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
   const supabase = createClient();

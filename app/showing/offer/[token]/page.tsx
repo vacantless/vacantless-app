@@ -73,13 +73,14 @@ function Shell({
 const REPLY_LINE =
   "Reply to the message these times came in and say what works for you. New times will be sent.";
 
-export default async function ViewingOfferPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function ViewingOfferPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_viewing_offer", { p_token: params.token });
   const offer = (data as OfferResult | null) ?? null;

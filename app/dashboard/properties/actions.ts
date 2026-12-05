@@ -1465,7 +1465,7 @@ export async function updateProperty(formData: FormData) {
 
   revalidatePath(`/dashboard/properties/${id}`);
   revalidatePath("/dashboard/properties");
-  const returnTab = tabFromReferer(headers().get("referer"), id);
+  const returnTab = tabFromReferer((await headers()).get("referer"), id);
   redirect(
     `/dashboard/properties/${id}?${relistBlocked ? "relist=confirm" : capBlocked ? "saved=1&publish=plan" : "saved=1"}${
       tourRejected ? "&tourerr=host" : ""

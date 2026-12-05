@@ -1014,78 +1014,79 @@ function SyndicationFirstCard({
   );
 }
 
-export default async function PropertyDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: {
-    ad?: string;
-    pageposts?: string;
-    tab?: string;
-    saved?: string;
-    created?: string;
-    // One-click Publish (B1): published=1 confirms the rental went Live;
-    // publish=needs means the basics required to share aren't set yet.
-    published?: string;
-    /** S734: we deleted the Facebook Page post when the rental left the market. */
-    fbdown?: string;
-    /** S845: just marked rented from the rental page. */
-    rented?: string;
-    /** S761: sites updating after an edit ("rentals_ca,zumper,hand:kijiji"). */
-    adupdate?: string;
-    dated?: string; // S830g: dated-line fix result
-    pricetext?: string; // S847b: rent in the ad text (1 = changed on save, fixed, gone, error)
-    publish?: string;
-    blasted?: string;
-    post?: string;
-    pn?: string; // post-submit nonce that remounts the add-post form (form reset)
-    mkt?: string; // S712: result of "Email them these steps" (Marketplace kit)
-    report?: string; // S831: monthly report note / send result
-    vht?: string; // S856b: Vacant Home Tax save / declared result
-    brk?: string; // S735: result of the Realtor.ca request form
-    posterr?: string;
-    photos?: string;
-    waitlist?: string;
-    /** S807: result of "Fill from a unit in this building" (count, 0 or error). */
-    filled?: string;
-    photoskipped?: string;
-    /** S789b: the photo folder pull outcome. */
-    folder?: string;
-    photoerr?: string;
-    photosource?: string;
-    duplicated?: string;
-    imported?: string;
-    dist?: string;
-    run?: string;
-    runerr?: string;
-    tourerr?: string;
-    videoerr?: string;
-    docs?: string;
-    steps?: string;
-    // Relist-over-active-tenancy confirmation (S447 Codex P2).
-    relist?: string;
-    relisted?: string;
-    tenancy?: string;
-    // Appliance plate/receipt scan (S364): outcome + extracted prefill fields.
-    scan?: string;
-    sc_type?: string;
-    sc_make?: string;
-    sc_model?: string;
-    sc_serial?: string;
-    sc_year?: string;
-    sc_warranty?: string;
-    sc_clabel?: string;
-    sc_cmonths?: string;
-    // Receipt-scan expense fields (S366) + the log-as-expense outcome.
-    sc_merchant?: string;
-    sc_pdate?: string;
-    sc_total?: string;
-    scanexp?: string;
-    /** S824f: the arrival note was refused because it read like a code. */
-    arrival?: string;
-  };
-}) {
+export default async function PropertyDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{
+      ad?: string;
+      pageposts?: string;
+      tab?: string;
+      saved?: string;
+      created?: string;
+      // One-click Publish (B1): published=1 confirms the rental went Live;
+      // publish=needs means the basics required to share aren't set yet.
+      published?: string;
+      /** S734: we deleted the Facebook Page post when the rental left the market. */
+      fbdown?: string;
+      /** S845: just marked rented from the rental page. */
+      rented?: string;
+      /** S761: sites updating after an edit ("rentals_ca,zumper,hand:kijiji"). */
+      adupdate?: string;
+      dated?: string; // S830g: dated-line fix result
+      pricetext?: string; // S847b: rent in the ad text (1 = changed on save, fixed, gone, error)
+      publish?: string;
+      blasted?: string;
+      post?: string;
+      pn?: string; // post-submit nonce that remounts the add-post form (form reset)
+      mkt?: string; // S712: result of "Email them these steps" (Marketplace kit)
+      report?: string; // S831: monthly report note / send result
+      vht?: string; // S856b: Vacant Home Tax save / declared result
+      brk?: string; // S735: result of the Realtor.ca request form
+      posterr?: string;
+      photos?: string;
+      waitlist?: string;
+      /** S807: result of "Fill from a unit in this building" (count, 0 or error). */
+      filled?: string;
+      photoskipped?: string;
+      /** S789b: the photo folder pull outcome. */
+      folder?: string;
+      photoerr?: string;
+      photosource?: string;
+      duplicated?: string;
+      imported?: string;
+      dist?: string;
+      run?: string;
+      runerr?: string;
+      tourerr?: string;
+      videoerr?: string;
+      docs?: string;
+      steps?: string;
+      // Relist-over-active-tenancy confirmation (S447 Codex P2).
+      relist?: string;
+      relisted?: string;
+      tenancy?: string;
+      // Appliance plate/receipt scan (S364): outcome + extracted prefill fields.
+      scan?: string;
+      sc_type?: string;
+      sc_make?: string;
+      sc_model?: string;
+      sc_serial?: string;
+      sc_year?: string;
+      sc_warranty?: string;
+      sc_clabel?: string;
+      sc_cmonths?: string;
+      // Receipt-scan expense fields (S366) + the log-as-expense outcome.
+      sc_merchant?: string;
+      sc_pdate?: string;
+      sc_total?: string;
+      scanexp?: string;
+      /** S824f: the arrival note was refused because it read like a code. */
+      arrival?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data: property } = await supabase
     .from("properties")
@@ -1511,7 +1512,7 @@ export default async function PropertyDetailPage({
   const blastedCount =
     searchParams.blasted != null ? Number(searchParams.blasted) : null;
 
-  const h = headers();
+  const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? "https";
   const publicUrl = host ? `${proto}://${host}/r/${p.id}` : `/r/${p.id}`;

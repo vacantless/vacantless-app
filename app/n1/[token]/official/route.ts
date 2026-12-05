@@ -14,10 +14,8 @@ export const runtime = "nodejs";
 // matches the notice that was served. Requires a served snapshot with a real
 // new-rent amount — otherwise 404 (an unserved default token yields nothing).
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { token: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) return new NextResponse("Not found", { status: 404 });
 

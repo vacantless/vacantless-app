@@ -373,7 +373,7 @@ export async function submitLead(formData: FormData) {
   // S742b: one connection or one rental past its limit is turned away with a
   // plain message. Counter errors never block anyone (fails open).
   {
-    const hdrs = headers();
+    const hdrs = await headers();
     const gate = await allowPublicSubmit(createAdminClient(), {
       ip: clientIpFrom((n) => hdrs.get(n)),
       propertyId,
@@ -527,7 +527,7 @@ export async function submitLead(formData: FormData) {
   // Remember this lead server-side (httpOnly, per-property, short-lived) so a
   // slot-taken retry can rebook WITHOUT re-collecting details or duplicating the
   // lead (P2c). Set before any redirect (redirect() throws).
-  cookies().set(savedLeadCookieName(propertyId), payload.lead_id, {
+  (await cookies()).set(savedLeadCookieName(propertyId), payload.lead_id, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -679,7 +679,7 @@ export async function submitLead(formData: FormData) {
 
   // A booked viewing closes the retry loop — drop the saved-lead cookie.
   if (outcome === "booked" || heldShowingAt) {
-    cookies().delete(savedLeadCookieName(propertyId));
+    (await cookies()).delete(savedLeadCookieName(propertyId));
   }
 
   if (heldShowingAt) {
@@ -721,7 +721,7 @@ export async function rebookSavedLead(formData: FormData) {
     : null;
 
   const cookieName = savedLeadCookieName(propertyId);
-  const leadId = cookies().get(cookieName)?.value ?? "";
+  const leadId = (await cookies()).get(cookieName)?.value ?? "";
   if (!leadId) {
     // No saved lead (cookie expired/cleared) — send them to the full form.
     redirect(withTracking(`/r/${propertyId}`, listingPostId, sourceHint, utmSource));
@@ -741,7 +741,7 @@ export async function rebookSavedLead(formData: FormData) {
   const { booked, texted } = await attemptBooking(supabase, leadId, propertyId, slot);
 
   if (booked) {
-    cookies().delete(cookieName);
+    (await cookies()).delete(cookieName);
     redirect(
       withTracking(
         `/r/${propertyId}?submitted=booked${texted ? "&texted=1" : ""}`,
@@ -792,7 +792,7 @@ export async function joinWaitlist(formData: FormData) {
   // nothing: the waitlist panel has no error line, and the limits are far
   // above any real renter's use.
   {
-    const hdrs = headers();
+    const hdrs = await headers();
     const gate = await allowPublicSubmit(createAdminClient(), {
       ip: clientIpFrom((n) => hdrs.get(n)),
       propertyId,

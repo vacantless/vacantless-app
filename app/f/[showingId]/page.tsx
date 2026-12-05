@@ -23,13 +23,14 @@ function firstName(name: string | null): string {
   return name.trim().split(/\s+/)[0] || "there";
 }
 
-export default async function PublicFeedbackPage({
-  params,
-  searchParams,
-}: {
-  params: { showingId: string };
-  searchParams: { submitted?: string; error?: string };
-}) {
+export default async function PublicFeedbackPage(
+  props: {
+    params: Promise<{ showingId: string }>;
+    searchParams: Promise<{ submitted?: string; error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_public_feedback_context", {
     p_showing_id: params.showingId,

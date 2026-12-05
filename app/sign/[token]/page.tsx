@@ -44,13 +44,14 @@ function firstName(name: string | null): string {
   return name.trim().split(/\s+/)[0] || "there";
 }
 
-export default async function SignLeasePage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { signed?: string; error?: string };
-}) {
+export default async function SignLeasePage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ signed?: string; error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_lease_signing_context", {
     p_token: params.token,

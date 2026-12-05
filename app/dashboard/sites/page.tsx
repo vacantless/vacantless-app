@@ -36,11 +36,12 @@ export const dynamic = "force-dynamic";
 // /dashboard/link-portals page now redirects here; its account name, last
 // check and "Forget this sign-in" sit under each row's Details, its sign-in
 // check runs here, and its renter-email card is step 2 below the rows.
-export default async function SitesSetupPage({
-  searchParams,
-}: {
-  searchParams: { property?: string; from?: string; mailed?: string };
-}) {
+export default async function SitesSetupPage(
+  props: {
+    searchParams: Promise<{ property?: string; from?: string; mailed?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
   const supabase = createClient();
@@ -89,7 +90,7 @@ export default async function SitesSetupPage({
 
   // S768: on a phone, say the sign-ins need a computer and email the link.
   // Only for accounts that can use the sign-ins; the others see the usual rows.
-  const onPhone = access.setup && isPhoneUserAgent(headers().get("user-agent"));
+  const onPhone = access.setup && isPhoneUserAgent((await headers()).get("user-agent"));
   let mailedLine: string | null = null;
   if (onPhone && searchParams.mailed) {
     const {

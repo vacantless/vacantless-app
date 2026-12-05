@@ -49,13 +49,14 @@ function targetLabel(outcome: Outcome): string {
   return "Cancelled";
 }
 
-export default async function ShowingRecordOutcomePage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { o?: string };
-}) {
+export default async function ShowingRecordOutcomePage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ o?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const outcome = outcomeFromParam(searchParams.o);
   const landingPath = `/showing/${encodeURIComponent(params.token)}`;
   if (!outcome) redirect(landingPath);

@@ -30,13 +30,14 @@ type Context = {
   emergency_call_phone?: string | null;
 };
 
-export default async function ReportIncidentPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { submitted?: string; emergency?: string };
-}) {
+export default async function ReportIncidentPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ submitted?: string; emergency?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   // S852: who comes and how fast (0337), read beside the context. Only job,
   // who and response come back from the database: never a cost.

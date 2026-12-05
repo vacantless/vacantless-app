@@ -9,8 +9,9 @@ export const dynamic = "force-dynamic";
 // agent token is the handle, and the rental must be in the agent's org).
 export async function GET(
   _req: Request,
-  { params }: { params: { token: string; propertyId: string } },
+  props: { params: Promise<{ token: string; propertyId: string }> }
 ) {
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) return new NextResponse("Not found", { status: 404 });
   const ctx = await loadAgentMarketplaceContext(admin, params.token, params.propertyId);

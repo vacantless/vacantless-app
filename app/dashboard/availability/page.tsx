@@ -75,11 +75,12 @@ const ERROR_MESSAGES: Record<string, string> = {
   building_save: "The viewing days did not save. Try again.",
 };
 
-export default async function AvailabilityPage({
-  searchParams,
-}: {
-  searchParams: { saved?: string; error?: string; forbidden?: string };
-}) {
+export default async function AvailabilityPage(
+  props: {
+    searchParams: Promise<{ saved?: string; error?: string; forbidden?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const supabase = createClient();

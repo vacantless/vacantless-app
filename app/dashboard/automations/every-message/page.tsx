@@ -69,11 +69,12 @@ const STATE_CLASS: Record<State, string> = {
   draft: "bg-amber-50 text-amber-800",
 };
 
-export default async function EveryMessagePage({
-  searchParams,
-}: {
-  searchParams: { saved?: string; error?: string; row?: string };
-}) {
+export default async function EveryMessagePage(
+  props: {
+    searchParams: Promise<{ saved?: string; error?: string; row?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/login?next=/dashboard/automations/every-message");
   const canChange = await currentUserCan("manage_settings");

@@ -63,11 +63,12 @@ type Row = {
   updated_at: string;
 } & Record<string, unknown>;
 
-export default async function WhoHandlesWhatPage({
-  searchParams,
-}: {
-  searchParams: { b?: string; msg?: string; fresh?: string; m?: string };
-}) {
+export default async function WhoHandlesWhatPage(
+  props: {
+    searchParams: Promise<{ b?: string; msg?: string; fresh?: string; m?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const supabase = createClient();

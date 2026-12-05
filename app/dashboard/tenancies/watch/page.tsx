@@ -43,11 +43,12 @@ function primaryName(t: ExistingTenancy): string {
   return (list[0]?.name ?? "").trim() || "Tenant on file";
 }
 
-export default async function WatchLeasePage({
-  searchParams,
-}: {
-  searchParams: { err?: string; tenancy?: string };
-}) {
+export default async function WatchLeasePage(
+  props: {
+    searchParams: Promise<{ err?: string; tenancy?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const errMsg = watchLeaseErrorMessage(searchParams.err);
   const supabase = createClient();
   const org = await getCurrentOrg();

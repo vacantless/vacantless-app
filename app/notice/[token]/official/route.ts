@@ -13,10 +13,8 @@ export const runtime = "nodejs";
 // only key. Built strictly from the IMMUTABLE snapshot (never re-derived), so the
 // PDF matches what was served. Requires a served, reconciling snapshot — else 404.
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { token: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) return new NextResponse("Not found", { status: 404 });
 

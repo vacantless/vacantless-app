@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 // S712 Marketplace kit: the rental's photos in one zip, cover first, for the
 // landlord to drag into Facebook Marketplace. Org-scoped: the property must
 // belong to the signed-in org (RLS plus an explicit org filter).
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const org = await getCurrentOrg();
   if (!org) return NextResponse.redirect(new URL("/login", req.url));
   const supabase = createClient();

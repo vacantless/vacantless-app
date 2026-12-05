@@ -16,7 +16,7 @@ const FORBIDDEN = "/dashboard/properties?forbidden=1";
 async function selectFacebookPage(formData: FormData) {
   "use server";
   await requireCapability("manage_properties", FORBIDDEN);
-  const payload = verifyPagesCookie(cookies().get(FB_PAGES_COOKIE)?.value);
+  const payload = verifyPagesCookie((await cookies()).get(FB_PAGES_COOKIE)?.value);
   if (!payload) redirect("/dashboard/properties?fb=error&reason=state");
 
   const pageId = String(formData.get("page_id") ?? "");
@@ -35,13 +35,13 @@ async function selectFacebookPage(formData: FormData) {
   } catch {
     redirect(facebookReturnPath(payload.propertyId, "error", "store"));
   }
-  cookies().delete(FB_PAGES_COOKIE);
+  (await cookies()).delete(FB_PAGES_COOKIE);
   redirect(facebookReturnPath(payload.propertyId, "connected"));
 }
 
 export default async function FacebookConnectPage() {
   await requireCapability("manage_properties", FORBIDDEN);
-  const payload = verifyPagesCookie(cookies().get(FB_PAGES_COOKIE)?.value);
+  const payload = verifyPagesCookie((await cookies()).get(FB_PAGES_COOKIE)?.value);
   if (!payload) redirect("/dashboard/properties?fb=error&reason=state");
   const instagramEnabled = igChannelEnabledForOrg(payload.orgId);
 

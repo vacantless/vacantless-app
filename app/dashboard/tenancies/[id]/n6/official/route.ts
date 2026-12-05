@@ -10,7 +10,8 @@ export const revalidate = 0;
 export const runtime = "nodejs";
 
 // S751: download the official Form N6 (2026/09) filled from the frozen snapshot.
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   if (!(await currentUserCan("manage_tenancies"))) return new NextResponse("Forbidden", { status: 403 });
   const noticeId = req.nextUrl.searchParams.get("notice") ?? "";

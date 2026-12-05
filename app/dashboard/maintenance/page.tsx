@@ -672,30 +672,31 @@ function SchedulingBlock({
   );
 }
 
-export default async function MaintenancePage({
-  searchParams,
-}: {
-  searchParams: {
-    wo?: string;
-    new?: string;
-    trade?: string;
-    report?: string;
-    status?: string;
-    property?: string;
-    priority?: string;
-    edit?: string;
-    notify?: string;
-    to?: string;
-    wo_id?: string;
-    dir?: string;
-    dirType?: string;
-    dirArea?: string;
-    dirCity?: string;
-    tradeCity?: string;
-    disp?: string;
-    sched?: string;
-  };
-}) {
+export default async function MaintenancePage(
+  props: {
+    searchParams: Promise<{
+      wo?: string;
+      new?: string;
+      trade?: string;
+      report?: string;
+      status?: string;
+      property?: string;
+      priority?: string;
+      edit?: string;
+      notify?: string;
+      to?: string;
+      wo_id?: string;
+      dir?: string;
+      dirType?: string;
+      dirArea?: string;
+      dirCity?: string;
+      tradeCity?: string;
+      disp?: string;
+      sched?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

@@ -129,7 +129,7 @@ async function loadCurrentOrg(): Promise<Org | null> {
     .filter((id): id is string => id != null);
 
   const selectedId = validateSelectedOrg(
-    readSelectedOrgCookie(),
+    await readSelectedOrgCookie(),
     membershipOrgIds,
   );
   if (!selectedId) return null;

@@ -23,13 +23,13 @@ async function accept(invite: InviteForJoin | null, back: string) {
   });
   if (!result.ok) {
     if (result.reason === "already_member" && invite) {
-      writeSelectedOrgCookie(invite.organization_id);
+      await writeSelectedOrgCookie(invite.organization_id);
       redirect("/dashboard");
     }
     redirect(`${back}${back.includes("?") ? "&" : "?"}e=${result.reason}`);
   }
   // Open the account they just joined, even if they also have their own.
-  writeSelectedOrgCookie(result.orgId);
+  await writeSelectedOrgCookie(result.orgId);
   redirect("/dashboard?joined=1");
 }
 

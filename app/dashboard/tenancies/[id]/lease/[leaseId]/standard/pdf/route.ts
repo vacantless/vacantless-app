@@ -12,7 +12,11 @@ export const runtime = "nodejs";
 // S743: Ontario's Standard Form of Lease (2229E) for one lease document, filled
 // from the tenancy plus the details saved on the standard page, with the
 // additional terms (clauses) attached. Guarded like the HTML lease view.
-export async function GET(req: NextRequest, { params }: { params: { id: string; leaseId: string } }) {
+export async function GET(
+  req: NextRequest,
+  props: { params: Promise<{ id: string; leaseId: string }> }
+) {
+  const params = await props.params;
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   const org = await getCurrentOrg();
   if (!org) return NextResponse.redirect(new URL("/login", req.url));

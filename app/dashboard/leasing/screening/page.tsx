@@ -40,11 +40,12 @@ export const dynamic = "force-dynamic";
 
 type CustomQuestionRow = ScreeningQuestion & { active: boolean };
 
-export default async function ScreeningSettingsPage({
-  searchParams,
-}: {
-  searchParams: { screening?: string };
-}) {
+export default async function ScreeningSettingsPage(
+  props: {
+    searchParams: Promise<{ screening?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const sp = searchParams.screening;
   const org = await getCurrentOrg();
   if (!org) return null;

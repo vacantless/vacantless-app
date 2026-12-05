@@ -21,13 +21,14 @@ export const metadata: Metadata = { title: "Post on Facebook Marketplace", robot
 // 14 days (lib/marketplace-phone-link). Only what the public rental page shows,
 // plus the box to save the ad link. Renter data is never read here.
 
-export default async function PhoneMarketplaceKitPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function PhoneMarketplaceKitPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
   const loaded = await loadPhoneMarketplaceContext(admin, params.token, Date.now());
@@ -46,7 +47,7 @@ export default async function PhoneMarketplaceKitPage({
   const ctx = loaded.ctx;
   const p = ctx.property;
 
-  const h = headers();
+  const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
   const publicUrl = host ? `${proto}://${host}/r/${p.id}` : `/r/${p.id}`;

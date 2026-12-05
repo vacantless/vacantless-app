@@ -34,7 +34,7 @@ type OnboardingRow = {
 };
 
 type GettingStartedPageProps = {
-  searchParams?: { wizard?: string };
+  searchParams?: Promise<{ wizard?: string }>;
 };
 
 const FOCUS_CLASS =
@@ -44,9 +44,8 @@ function stepDomId(step: OnboardingWizardStep["key"]) {
   return step.replace(/_/g, "-");
 }
 
-export default async function GettingStartedPage({
-  searchParams,
-}: GettingStartedPageProps) {
+export default async function GettingStartedPage(props: GettingStartedPageProps) {
+  const searchParams = await props.searchParams;
   if (!envFlagEnabled(process.env.ONBOARDING_WIZARD_ENABLED)) {
     notFound();
   }

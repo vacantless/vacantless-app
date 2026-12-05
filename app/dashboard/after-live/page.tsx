@@ -27,11 +27,12 @@ export const dynamic = "force-dynamic";
 // same read-model into the property view (a later slice). The mark-leased
 // button is PREVIEW ONLY here; the real mark-leased + take-down action lives in
 // the property view, gated by LEASEUP_TAKEDOWN_ENABLED.
-export default async function AfterLivePage({
-  searchParams,
-}: {
-  searchParams: { property?: string };
-}) {
+export default async function AfterLivePage(
+  props: {
+    searchParams: Promise<{ property?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

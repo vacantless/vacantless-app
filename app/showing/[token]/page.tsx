@@ -48,13 +48,14 @@ const OUTCOME_BUTTONS: { value: string; label: string; hint: string }[] = [
   { value: "cancelled", label: "Cancelled", hint: "The viewing was called off" },
 ];
 
-export default async function ShowingOutcomePage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function ShowingOutcomePage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
 

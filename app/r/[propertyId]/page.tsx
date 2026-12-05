@@ -216,11 +216,12 @@ function displayAddressFor(
   });
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: { propertyId: string };
-}): Promise<Metadata> {
+export async function generateMetadata(
+  props: {
+    params: Promise<{ propertyId: string }>;
+  }
+): Promise<Metadata> {
+  const params = await props.params;
   const listing = await loadPublicListing(params.propertyId);
   if (!listing) {
     return {
@@ -255,22 +256,23 @@ export async function generateMetadata({
   return metadata;
 }
 
-export default async function PublicListingPage({
-  params,
-  searchParams,
-}: {
-  params: { propertyId: string };
-  searchParams: {
-    submitted?: string;
-    at?: string;
-    texted?: string;
-    error?: string;
-    p?: string;
-    waitlist?: string;
-    src?: string | string[];
-    utm_source?: string | string[];
-  };
-}) {
+export default async function PublicListingPage(
+  props: {
+    params: Promise<{ propertyId: string }>;
+    searchParams: Promise<{
+      submitted?: string;
+      at?: string;
+      texted?: string;
+      error?: string;
+      p?: string;
+      waitlist?: string;
+      src?: string | string[];
+      utm_source?: string | string[];
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   // Per-post tracking id carried by a tracked inquiry link (/r/<id>?p=<postId>).
   const trackedPostId =
     typeof searchParams.p === "string" ? searchParams.p : "";
@@ -488,7 +490,7 @@ export default async function PublicListingPage({
   // per-property cookie the submit action set) without re-collecting details or
   // duplicating the lead (P2c). Present only right after a slot-taken submit.
   const savedLeadId = slotTaken
-    ? cookies().get(`vl_lead_${params.propertyId}`)?.value ?? ""
+    ? (await cookies()).get(`vl_lead_${params.propertyId}`)?.value ?? ""
     : "";
   const canRebookSaved = Boolean(savedLeadId) && days.length > 0;
 

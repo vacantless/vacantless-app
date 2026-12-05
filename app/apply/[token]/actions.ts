@@ -45,7 +45,7 @@ export async function submitRentalApplication(formData: FormData) {
   const { data: shell } = await supabase.rpc("get_rental_application_by_token", { p_token: token });
   const orgName = (shell as { org_name?: string | null } | null)?.org_name ?? null;
 
-  const h = headers();
+  const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
 
   const { data, error } = await supabase.rpc("submit_rental_application_signed", {

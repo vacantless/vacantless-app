@@ -41,11 +41,12 @@ function one<T>(rel: T | T[] | null | undefined): T | null {
   return (rel as T) ?? null;
 }
 
-export default async function TenantMessagesPage({
-  searchParams,
-}: {
-  searchParams: { msg?: string };
-}) {
+export default async function TenantMessagesPage(
+  props: {
+    searchParams: Promise<{ msg?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   const supabase = createClient();
 

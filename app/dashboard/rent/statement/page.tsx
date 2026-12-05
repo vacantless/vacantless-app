@@ -81,11 +81,12 @@ function exportHref(preset: string, range: DateRange): string {
   return `/dashboard/rent/statement/export?${p.toString()}`;
 }
 
-export default async function StatementPage({
-  searchParams,
-}: {
-  searchParams: { preset?: string; from?: string; to?: string };
-}) {
+export default async function StatementPage(
+  props: {
+    searchParams: Promise<{ preset?: string; from?: string; to?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

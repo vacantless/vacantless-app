@@ -224,11 +224,12 @@ function QuickOnboardPanel({
   );
 }
 
-export default async function AgentBookPage({
-  searchParams = {},
-}: {
-  searchParams?: AgentSearchParams;
-}) {
+export default async function AgentBookPage(
+  props: {
+    searchParams?: Promise<AgentSearchParams>;
+  }
+) {
+  const searchParams = (await props.searchParams) ?? {};
   if (!process.env.AGENT_BOOK_ENABLED) notFound();
 
   const supabase = createClient();

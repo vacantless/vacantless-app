@@ -81,13 +81,14 @@ function Message({
   );
 }
 
-export default async function ConfirmRentPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function ConfirmRentPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   if (!leaseTermShiftEnabled()) notFound();
 
   const token = params.token.trim();

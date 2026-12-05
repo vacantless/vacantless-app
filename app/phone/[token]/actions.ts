@@ -40,7 +40,7 @@ export async function setUpThisPhone(
   const supabase = createClient();
   const { error } = await supabase.auth.verifyOtp({ token_hash: hashed, type: "magiclink" });
   if (error) return { ok: false, message: "We could not sign this phone in. Show a new code and try again." };
-  writeSelectedOrgCookie(claim.orgId);
+  await writeSelectedOrgCookie(claim.orgId);
 
   if (kind === "android") return { ok: true };
   const key = await makeSendKeyFor(admin, claim.orgId, claim.userId);

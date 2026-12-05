@@ -39,11 +39,12 @@ export const dynamic = "force-dynamic";
 // owned `?property=` and migration 0226 applied, this page renders the
 // question sheet instead of the three cards. Pre-0226 the loader answers
 // "column_missing" and the cards stay, so this ships dark.
-export default async function AddDetailsPage({
-  searchParams,
-}: {
-  searchParams: { property?: string };
-}) {
+export default async function AddDetailsPage(
+  props: {
+    searchParams: Promise<{ property?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

@@ -30,7 +30,8 @@ export const runtime = "nodejs";
 
 type NoticeSnap = L2NoticeSnap;
 
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   if (!(await currentUserCan("manage_tenancies"))) return new NextResponse("Forbidden", { status: 403 });
 

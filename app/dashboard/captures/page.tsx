@@ -37,11 +37,12 @@ export const dynamic = "force-dynamic";
 // Ships DARK: not linked in the nav yet; reachable by direct URL for QA. Nothing
 // actually flows in until the provider + MX + INBOUND_WEBHOOK_SECRET are set
 // (Slice 3 go-live).
-export default async function CapturesPage({
-  searchParams,
-}: {
-  searchParams?: Record<string, string | undefined>;
-}) {
+export default async function CapturesPage(
+  props: {
+    searchParams?: Promise<Record<string, string | undefined>>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const sp = searchParams ?? {};
   const org = await getCurrentOrg();
   if (!org) {

@@ -200,11 +200,12 @@ function LockedSpend() {
   );
 }
 
-export default async function SpendAnalysisPage({
-  searchParams,
-}: {
-  searchParams: { window?: string };
-}) {
+export default async function SpendAnalysisPage(
+  props: {
+    searchParams: Promise<{ window?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

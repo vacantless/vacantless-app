@@ -21,13 +21,14 @@ function photosLine(raw: string | undefined): string {
   return r.skipped > 0 ? `${on} ${r.skipped} could not be read. ${PULL_RETRY.shoot}` : on;
 }
 
-export default async function ShootPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string; photos?: string };
-}) {
+export default async function ShootPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string; photos?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
   const shoot = await shootFromToken(admin, params.token);

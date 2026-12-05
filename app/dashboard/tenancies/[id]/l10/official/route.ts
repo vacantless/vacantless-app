@@ -16,7 +16,8 @@ export const runtime = "nodejs";
 // interference costs the landlord enters. POST (contact details and addresses
 // stay out of the URL). Returns the PDF for the landlord to sign and file;
 // nothing is stored or filed. manage_tenancies only; RLS scopes every read.
-export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   if (!(await currentUserCan("manage_tenancies"))) return new NextResponse("Forbidden", { status: 403 });
 

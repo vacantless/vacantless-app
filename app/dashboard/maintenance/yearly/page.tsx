@@ -46,7 +46,8 @@ type VisitRow = {
 const inputCls = "w-full rounded-md border border-gray-300 px-3 py-2 text-sm";
 const labelCls = "block text-xs font-medium text-gray-600";
 
-export default async function YearlyVisitsPage({ searchParams }: { searchParams: { msg?: string } }) {
+export default async function YearlyVisitsPage(props: { searchParams: Promise<{ msg?: string }> }) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const supabase = createClient();

@@ -36,13 +36,14 @@ const ERROR_COPY: Record<string, string> = {
   failed: "We couldn't submit your application. Please try again.",
 };
 
-export default async function ApplyPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { submitted?: string; error?: string };
-}) {
+export default async function ApplyPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ submitted?: string; error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_rental_application_by_token", {
     p_token: params.token,

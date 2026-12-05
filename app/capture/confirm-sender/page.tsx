@@ -8,11 +8,12 @@ import { isValidSenderConfirmToken } from "@/lib/email-ingest";
 // The actual verified_at flip happens in confirmSenderAddress on POST.
 export const dynamic = "force-dynamic";
 
-export default function ConfirmSenderPage({
-  searchParams,
-}: {
-  searchParams?: { token?: string; status?: string };
-}) {
+export default async function ConfirmSenderPage(
+  props: {
+    searchParams?: Promise<{ token?: string; status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const status = searchParams?.status;
   const token = searchParams?.token;
 

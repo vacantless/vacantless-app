@@ -23,7 +23,8 @@ const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com"
 // the selected account by RLS. Reads only what the public rental page shows,
 // plus which sites each ad is live on.
 
-export default async function QuickRepliesPage({ searchParams }: { searchParams?: { share?: string } }) {
+export default async function QuickRepliesPage(props: { searchParams?: Promise<{ share?: string }> }) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/login?next=/dashboard/replies");
   const supabase = createClient();

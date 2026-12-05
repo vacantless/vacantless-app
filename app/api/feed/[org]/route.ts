@@ -27,10 +27,8 @@ type FeedPayload = {
   listings: FeedListingInput[];
 };
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { org: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ org: string }> }) {
+  const params = await props.params;
   // Accept "agile" or "agile.xml".
   const slug = decodeURIComponent(params.org || "")
     .replace(/\.xml$/i, "")

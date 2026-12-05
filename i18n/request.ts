@@ -7,7 +7,7 @@ const messageLoaders: Record<AppLocale, () => Promise<{ default: Record<string, 
 };
 
 export default getRequestConfig(async () => {
-  const locale = getUserLocale();
+  const locale = await getUserLocale();
   const messages = (await messageLoaders[locale]()).default;
 
   return {

@@ -267,23 +267,24 @@ function rentalLaunchState({
   };
 }
 
-export default async function PropertiesPage({
-  searchParams,
-}: {
-  searchParams: {
-    added?: string;
-    import?: string;
-    view?: string;
-    deleted?: string;
-    archived?: string;
-    restored?: string;
-    delete_blocked?: string;
-    renewed?: string;
-    posted?: string;
-    /** S857c: search by address, unit or building. */
-    q?: string;
-  };
-}) {
+export default async function PropertiesPage(
+  props: {
+    searchParams: Promise<{
+      added?: string;
+      import?: string;
+      view?: string;
+      deleted?: string;
+      archived?: string;
+      restored?: string;
+      delete_blocked?: string;
+      renewed?: string;
+      posted?: string;
+      /** S857c: search by address, unit or building. */
+      q?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;
@@ -656,7 +657,7 @@ export default async function PropertiesPage({
       : "Saved. We will remind you when an ad gets old again."
     : null;
 
-  const h = headers();
+  const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? "https";
   const intakeUrl = (id: string) =>

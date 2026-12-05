@@ -57,20 +57,21 @@ import { Icons } from "@/components/icons";
 
 export const dynamic = "force-dynamic";
 
-export default async function BillingPage({
-  searchParams,
-}: {
-  searchParams: {
-    checkout?: string;
-    error?: string;
-    pilot?: string;
-    deposit?: string;
-    plan?: string;
-    addon?: string;
-    founding?: string;
-    forbidden?: string;
-  };
-}) {
+export default async function BillingPage(
+  props: {
+    searchParams: Promise<{
+      checkout?: string;
+      error?: string;
+      pilot?: string;
+      deposit?: string;
+      plan?: string;
+      addon?: string;
+      founding?: string;
+      forbidden?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   // S744b: a teammate (team invites) can open this page, but every billing

@@ -36,16 +36,16 @@ export function validateSelectedOrg(
 }
 
 /** Read the raw selected-org cookie value (SSR-safe, read-only). */
-export function readSelectedOrgCookie(): string | null {
-  return cookies().get(SELECTED_ORG_COOKIE)?.value ?? null;
+export async function readSelectedOrgCookie(): Promise<string | null> {
+  return (await cookies()).get(SELECTED_ORG_COOKIE)?.value ?? null;
 }
 
 /**
  * Persist the selected org. Call only from a server action / route handler —
  * Next allows cookie mutation only there, never during a render pass.
  */
-export function writeSelectedOrgCookie(orgId: string): void {
-  cookies().set(SELECTED_ORG_COOKIE, orgId, {
+export async function writeSelectedOrgCookie(orgId: string): Promise<void> {
+  (await cookies()).set(SELECTED_ORG_COOKIE, orgId, {
     httpOnly: true,
     sameSite: "lax",
     path: "/",

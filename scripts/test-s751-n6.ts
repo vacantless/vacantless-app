@@ -116,7 +116,7 @@ async function main() {
   const page = fs.readFileSync("app/dashboard/tenancies/[id]/page.tsx", "utf8");
   eq(page.includes("<TenancyN6Section"), true, "tenancy page shows the N6 section");
   eq(page.includes('.in("type", ["N5", "N6", "N8", "N12", "N13"])'), true, "L2 lists served N6s");
-  eq(fs.readFileSync("next.config.mjs", "utf8").includes('"/dashboard/tenancies/[id]/n6/official": ["./lib/forms/ltb-n6-2026.pdf"]'), true, "template traced");
+  eq(fs.readFileSync("next.config.mjs", "utf8").split("\n").some((l) => l.includes('"/dashboard/tenancies/\\\\[id\\\\]/n6/official": [') && l.includes("./lib/forms/ltb-n6-2026.pdf")), true, "template traced");
   const actions = fs.readFileSync("app/dashboard/tenancies/n6-actions.ts", "utf8");
   eq(actions.includes('requireCapability("manage_tenancies"'), true, "actions need manage_tenancies");
   eq(/—/.test(fs.readFileSync("app/dashboard/tenancies/[id]/n6-section.tsx", "utf8")), false, "no em dashes in N6 copy");

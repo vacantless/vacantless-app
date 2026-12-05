@@ -65,11 +65,12 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default async function TradeJobPage({
-  params,
-}: {
-  params: { token: string };
-}) {
+export default async function TradeJobPage(
+  props: {
+    params: Promise<{ token: string }>;
+  }
+) {
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_dispatch_context", {
     p_token: params.token,

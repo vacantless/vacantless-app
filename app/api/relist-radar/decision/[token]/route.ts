@@ -128,10 +128,8 @@ function decisionCopy(action: RelistRadarDecisionAction): string {
   }
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { token: string } },
-) {
+export async function GET(_req: NextRequest, props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const secret = relistRadarDecisionTokenSecret();
   const verified = verifyRelistRadarDecisionToken(params.token, secret);
   if (!verified.ok) {

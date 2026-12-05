@@ -20,7 +20,7 @@ import {
 const CANONICAL_APP_HOST =
   process.env.CANONICAL_APP_HOST?.trim() || "app.vacantless.com";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const target = canonicalRedirect({
     host: request.headers.get("host") ?? "",
     method: request.method,

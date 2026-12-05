@@ -13,13 +13,14 @@ export const dynamic = "force-dynamic";
 type Reason = Exclude<AcceptCheck, { ok: true }>["reason"];
 const REASONS = Object.keys(ACCEPT_MESSAGES) as Reason[];
 
-export default async function JoinPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { e?: string };
-}) {
+export default async function JoinPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ e?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const token = params.token;
   const invite = await inviteByToken(token);
   const here = `/join/${encodeURIComponent(token)}`;

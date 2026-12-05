@@ -42,7 +42,7 @@ ok("unknown hosts (previews) are served", r("vacantless-app-git-x.vercel.app", "
 // S700 behaviour kept: the old Vercel host moves every page.
 ok("legacy host moves any page", r("vacantless-app.vercel.app", "/r/abc", "?p=1") === "https://app.vacantless.com/r/abc?p=1");
 
-const mw = readFileSync("middleware.ts", "utf8");
+const mw = readFileSync("proxy.ts", "utf8") /* S861: Next 16 renamed middleware.ts to proxy.ts */;
 ok("middleware uses the helper and a permanent redirect", mw.includes("canonicalRedirect(") && mw.includes("308"));
 
 // S821: Google found the homepage on app.vacantless.com and /about on two

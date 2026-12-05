@@ -43,13 +43,14 @@ function checkedAgo(iso: string): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-export default async function SiteSigninPage({
-  params,
-  searchParams,
-}: {
-  params: { channel: string };
-  searchParams: { err?: string; property?: string; chain?: string; open?: string };
-}) {
+export default async function SiteSigninPage(
+  props: {
+    params: Promise<{ channel: string }>;
+    searchParams: Promise<{ err?: string; property?: string; chain?: string; open?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const channel = params.channel;
   if (!isSiteSigninChannel(channel)) notFound();
   const org = await getCurrentOrg();

@@ -9,11 +9,12 @@ export const dynamic = "force-dynamic";
 // (Rentals.ca "On" on one, "Needs you" on the other). One page now:
 // /dashboard/sites. Old links, emails and bookmarks land there with the
 // rental they carried; ?address=ready (the renter-email step) keeps its place.
-export default function LinkPortalsPage({
-  searchParams,
-}: {
-  searchParams: { property?: string; address?: string };
-}) {
+export default async function LinkPortalsPage(
+  props: {
+    searchParams: Promise<{ property?: string; address?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const params = new URLSearchParams();
   const property = cleanPropertyId(searchParams.property);
   if (property) params.set("property", property);

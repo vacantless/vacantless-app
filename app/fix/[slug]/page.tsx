@@ -11,7 +11,8 @@ export function generateStaticParams() {
   return FRICTION_PAGES.map((f) => ({ slug: f.slug }));
 }
 
-export function generateMetadata({ params }: { params: { slug: string } }) {
+export async function generateMetadata(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const f = frictionPage(params.slug);
   if (!f) return {};
   return {
@@ -21,7 +22,8 @@ export function generateMetadata({ params }: { params: { slug: string } }) {
   };
 }
 
-export default function FrictionPageView({ params }: { params: { slug: string } }) {
+export default async function FrictionPageView(props: { params: Promise<{ slug: string }> }) {
+  const params = await props.params;
   const f = frictionPage(params.slug);
   if (!f) notFound();
   const video = f.video ? HOW_TO_VIDEOS.find((v) => v.n === f.video) ?? null : null;

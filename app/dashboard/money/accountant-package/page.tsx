@@ -78,11 +78,12 @@ const PACKAGE_CONTENTS: { file: string; desc: string }[] = [
   },
 ];
 
-export default async function AccountantPackagePage({
-  searchParams,
-}: {
-  searchParams: { year?: string };
-}) {
+export default async function AccountantPackagePage(
+  props: {
+    searchParams: Promise<{ year?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

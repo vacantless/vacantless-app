@@ -45,21 +45,22 @@ type LeadRow = {
   property: { address: string; status?: string | null } | null;
 };
 
-export default async function LeadsPage({
-  searchParams,
-}: {
-  searchParams: {
-    status?: string;
-    segment?: string;
-    screen?: string;
-    property?: string;
-    screenshot?: string;
-    /** S840: "1" shows every renter in every group. */
-    all?: string;
-    /** S857c: search by name, phone or email. */
-    q?: string;
-  };
-}) {
+export default async function LeadsPage(
+  props: {
+    searchParams: Promise<{
+      status?: string;
+      segment?: string;
+      screen?: string;
+      property?: string;
+      screenshot?: string;
+      /** S840: "1" shows every renter in every group. */
+      all?: string;
+      /** S857c: search by name, phone or email. */
+      q?: string;
+    }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

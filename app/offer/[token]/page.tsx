@@ -37,13 +37,14 @@ const ERRORS: Record<string, string> = {
   failed: "Something went wrong. Please try again.",
 };
 
-export default async function OfferPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { done?: string; error?: string };
-}) {
+export default async function OfferPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ done?: string; error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_application_offer_by_token", { p_token: params.token });
   const o = data as OfferShell | null;

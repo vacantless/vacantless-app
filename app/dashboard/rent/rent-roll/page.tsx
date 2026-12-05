@@ -96,11 +96,12 @@ function exportHref(preset: string, range: DateRange, valueDollars: string): str
   return `/dashboard/rent/rent-roll/export?${p.toString()}`;
 }
 
-export default async function RentRollPage({
-  searchParams,
-}: {
-  searchParams: { preset?: string; from?: string; to?: string; value?: string };
-}) {
+export default async function RentRollPage(
+  props: {
+    searchParams: Promise<{ preset?: string; from?: string; to?: string; value?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 

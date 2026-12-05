@@ -23,11 +23,12 @@ type TemplateRow = {
   body: string;
 };
 
-export default async function TenantMessageTemplatesPage({
-  searchParams,
-}: {
-  searchParams: { tpl?: string; tn?: string };
-}) {
+export default async function TenantMessageTemplatesPage(
+  props: {
+    searchParams: Promise<{ tpl?: string; tn?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
 

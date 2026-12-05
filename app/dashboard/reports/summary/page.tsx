@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 
 // S836b: the monthly account summary, the same one emailed on the 1st
 // (lib/account-report.ts), for last month or this month so far.
-export default async function ReportSummaryPage({ searchParams }: { searchParams: { m?: string } }) {
+export default async function ReportSummaryPage(props: { searchParams: Promise<{ m?: string }> }) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const { date: today } = torontoDateHour(new Date());

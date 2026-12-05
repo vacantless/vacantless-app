@@ -66,11 +66,12 @@ function conciergeQueueAge(
 // anyone not on the PROVISIONING_ADMIN_EMAILS allowlist. Lists every concierge
 // run item across all orgs that a staff member still has to post, with the
 // prepared listing and one-tap claim / mark-live / reject.
-export default async function ConciergeDeskPage({
-  searchParams,
-}: {
-  searchParams?: { err?: string; done?: string };
-}) {
+export default async function ConciergeDeskPage(
+  props0: {
+    searchParams?: Promise<{ err?: string; done?: string }>;
+  }
+) {
+  const searchParams = await props0.searchParams;
   const supabase = createClient();
   const {
     data: { user },

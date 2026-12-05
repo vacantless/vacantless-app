@@ -24,10 +24,8 @@ export const dynamic = "force-dynamic";
 // powers the card is recomputed here so the printed amounts and dates never drift
 // from the card the operator clicked through from.
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // S712i: leasing-only wall.
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   const org = await getCurrentOrg();

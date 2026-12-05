@@ -18,11 +18,12 @@ import { AddPropertyV2Form } from "./add-property-form";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewPropertyPage({
-  searchParams,
-}: {
-  searchParams: { error?: string };
-}) {
+export default async function NewPropertyPage(
+  props: {
+    searchParams: Promise<{ error?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   if (!envFlagEnabled(process.env.ADD_PROPERTY_V2_ENABLED)) {
     notFound();
   }

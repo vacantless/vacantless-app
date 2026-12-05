@@ -39,7 +39,8 @@ function fmtWhen(iso: string, tz: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
 }
 
-export default async function CrewPage({ searchParams }: { searchParams: { crew?: string } }) {
+export default async function CrewPage(props: { searchParams: Promise<{ crew?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireCapability("manage_settings", "/dashboard?forbidden=1");
   const supabase = createClient();
   const org = await getCurrentOrg();

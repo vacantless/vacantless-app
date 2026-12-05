@@ -23,14 +23,12 @@ import { SOURCE_COOKIE, parseSourceCookie } from "@/lib/signup-source";
 // service-role client. Imported above.
 
 function slugify(name: string) {
-  return (
-    name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "org"
-  );
+  return (name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "org");
 }
 
 export async function createOrganization(formData: FormData) {
@@ -111,7 +109,7 @@ export async function createOrganization(formData: FormData) {
   // and next-day emails talk about tenants and rent, not renters and ads
   // (lib/onboarding-emails). Readers of the source ignore the extra key.
   try {
-    const src = parseSourceCookie(cookies().get(SOURCE_COOKIE)?.value);
+    const src = parseSourceCookie((await cookies()).get(SOURCE_COOKIE)?.value);
     const rentIntent = String(formData.get("plan") ?? "").trim() === "rent";
     if (src || rentIntent) {
       await supabase

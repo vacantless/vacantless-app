@@ -44,11 +44,12 @@ function tenantSummary(tenants: TenantRow[]): string {
     : primaryName;
 }
 
-export default async function TenanciesPage({
-  searchParams,
-}: {
-  searchParams: { created?: string; deleted?: string; forbidden?: string };
-}) {
+export default async function TenanciesPage(
+  props: {
+    searchParams: Promise<{ created?: string; deleted?: string; forbidden?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

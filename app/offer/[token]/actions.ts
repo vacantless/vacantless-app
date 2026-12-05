@@ -16,7 +16,7 @@ export async function signOffer(formData: FormData) {
   if (signedName.replace(/\s/g, "").length < 2) redirect(`${back}?error=signature_required`);
   if (accept && formData.get("agree") == null) redirect(`${back}?error=agree_required`);
 
-  const h = headers();
+  const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
   const supabase = createClient();
   const { data, error } = await supabase.rpc("sign_application_offer", {

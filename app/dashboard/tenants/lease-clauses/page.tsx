@@ -30,11 +30,12 @@ const CLAUSE_SUCCESS: Record<string, string> = {
   deleted: "Clause deleted.",
 };
 
-export default async function LeaseClausesPage({
-  searchParams,
-}: {
-  searchParams: { clause?: string };
-}) {
+export default async function LeaseClausesPage(
+  props: {
+    searchParams: Promise<{ clause?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
 

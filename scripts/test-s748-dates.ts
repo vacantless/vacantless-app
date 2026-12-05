@@ -28,7 +28,7 @@ ok("empty falls back", displayTimeZone(null) === DEFAULT_TIME_ZONE && displayTim
 // S748d added four lines to the reconcile page).
 const PLAIN_PARTS = /new Date\((?:[^()]*,[^()]*|`\$\{[^`]*\}T00:00:00`)\)\s*$/;
 const ALLOWED = new Set([
-  "app/r/[propertyId]/page.tsx:463", // S775: +1 line (group-viewing import); S799c: +1 (sqft_estimated); S808: +58 (listing defaults merge); S842a: +1 (at param)
+  "app/r/[propertyId]/page.tsx:465", // S775: +1 line (group-viewing import); S799c: +1 (sqft_estimated); S808: +58 (listing defaults merge); S842a: +1 (at param); S861: 465 after the Next 16 async params codemod
   "app/dashboard/automations/page.tsx:121",
 ]);
 

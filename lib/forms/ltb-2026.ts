@@ -55,7 +55,7 @@ const cache = new Map<string, Uint8Array>();
 export async function loadLtbTemplate(rel: string): Promise<PDFDocument> {
   let bytes = cache.get(rel);
   if (!bytes) {
-    const p = path.join(process.cwd(), rel);
+    const p = path.join(/* turbopackIgnore: true */ process.cwd(), rel);
     if (!fs.existsSync(p)) throw new Error(`LTB template missing at ${rel} (Vercel file-trace?)`);
     bytes = new Uint8Array(fs.readFileSync(p));
     cache.set(rel, bytes);

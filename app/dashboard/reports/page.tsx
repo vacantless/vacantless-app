@@ -37,11 +37,12 @@ function rent(cents: number | null): string {
   return `$${Math.round(cents / 100).toLocaleString("en-US")}`;
 }
 
-export default async function ReportsPage({
-  searchParams,
-}: {
-  searchParams: { days?: string; cost?: string };
-}) {
+export default async function ReportsPage(
+  props: {
+    searchParams: Promise<{ days?: string; cost?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

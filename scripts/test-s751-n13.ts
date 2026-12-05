@@ -114,7 +114,7 @@ async function main() {
 
   const page = fs.readFileSync("app/dashboard/tenancies/[id]/page.tsx", "utf8");
   eq(page.includes("<TenancyN13Section"), true, "tenancy page shows the N13 section");
-  eq(fs.readFileSync("next.config.mjs", "utf8").includes('"/dashboard/tenancies/[id]/n13/official": ["./lib/forms/ltb-n13-2026.pdf"]'), true, "template traced");
+  eq(fs.readFileSync("next.config.mjs", "utf8").split("\n").some((l) => l.includes('"/dashboard/tenancies/\\\\[id\\\\]/n13/official": [') && l.includes("./lib/forms/ltb-n13-2026.pdf")), true, "template traced");
   const actions = fs.readFileSync("app/dashboard/tenancies/n13-actions.ts", "utf8");
   eq(actions.includes('requireCapability("manage_tenancies"'), true, "actions need manage_tenancies");
   eq(actions.includes("organization_id: t.organization_id"), true, "org from the tenancy read");

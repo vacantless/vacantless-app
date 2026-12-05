@@ -42,7 +42,8 @@ const TEAM_FLASH: Record<string, string> = {
   error: "Something went wrong. Please try again.",
 };
 
-export default async function PhoneBookPage({ searchParams }: { searchParams: { team?: string } }) {
+export default async function PhoneBookPage(props0: { searchParams: Promise<{ team?: string }> }) {
+  const searchParams = await props0.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const supabase = createClient();

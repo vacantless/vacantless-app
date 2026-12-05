@@ -44,7 +44,8 @@ function fmtDate(iso: string | null): string {
   return iso.slice(0, 10);
 }
 
-export default async function PersonVaultPage({ params }: { params: { id: string } }) {
+export default async function PersonVaultPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const supabase = createClient();
 
   // RLS scopes to the operator's org — an out-of-org / unknown id 404s.

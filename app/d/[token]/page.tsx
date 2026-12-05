@@ -129,11 +129,12 @@ async function resolveShare(token: string): Promise<DocInfo | null> {
   };
 }
 
-export default async function SharedDocumentPage({
-  params,
-}: {
-  params: { token: string };
-}) {
+export default async function SharedDocumentPage(
+  props: {
+    params: Promise<{ token: string }>;
+  }
+) {
+  const params = await props.params;
   const info = await resolveShare(params.token);
   if (!info) notFound();
 

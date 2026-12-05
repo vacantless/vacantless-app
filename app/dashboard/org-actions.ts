@@ -24,7 +24,7 @@ export async function setSelectedOrg(orgId: string): Promise<void> {
     .limit(1);
   if (!data || data.length === 0) return; // not a member — ignore silently
 
-  writeSelectedOrgCookie(orgId);
+  await writeSelectedOrgCookie(orgId);
   // Re-render every server component so the new org's branding, plan, and
   // policy defaults take effect across the dashboard.
   revalidatePath("/", "layout");

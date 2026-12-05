@@ -6,6 +6,10 @@ const config: Config = {
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./lib/**/*.{js,ts,jsx,tsx,mdx}",
   ],
+  // S861 (Next 16 / Turbopack): the OFX time-zone suffix in a lib comment
+  // ("[-5:EST]") reads as an arbitrary property and makes invalid CSS that
+  // Turbopack's CSS parser refuses (webpack let it through).
+  blocklist: ["[-5:EST]"],
   theme: {
     extend: {
       colors: {

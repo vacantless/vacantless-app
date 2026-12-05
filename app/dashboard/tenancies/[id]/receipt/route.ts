@@ -25,10 +25,8 @@ export const dynamic = "force-dynamic";
 // ?year=YYYY selects the calendar year; absent/invalid -> the most recent year
 // that has payments (else the current year), so a bare link still works.
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // S712i: leasing-only wall.
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   const org = await getCurrentOrg();

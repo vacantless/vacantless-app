@@ -141,13 +141,14 @@ const BOOK_MESSAGES: Record<string, string> = {
   error: "Something went wrong. Please try again.",
 };
 
-export default async function LeadDetailPage({
-  params,
-  searchParams,
-}: {
-  params: { id: string };
-  searchParams: { apply?: string; qa?: string; text?: string; book?: string; times?: string; offer?: string; offer_err?: string; resent?: string };
-}) {
+export default async function LeadDetailPage(
+  props: {
+    params: Promise<{ id: string }>;
+    searchParams: Promise<{ apply?: string; qa?: string; text?: string; book?: string; times?: string; offer?: string; offer_err?: string; resent?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const supabase = createClient();
   const { data: lead } = await supabase
     .from("leads")

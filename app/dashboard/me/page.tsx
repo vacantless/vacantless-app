@@ -37,11 +37,12 @@ const FIELD =
   "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const LABEL = "block text-xs font-medium text-gray-600 mb-1";
 
-export default async function MySettingsPage({
-  searchParams,
-}: {
-  searchParams: { me?: string };
-}) {
+export default async function MySettingsPage(
+  props: {
+    searchParams: Promise<{ me?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");

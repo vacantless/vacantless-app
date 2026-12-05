@@ -87,11 +87,12 @@ function featureModeButtonClass(active: boolean): string {
 // not on the PROVISIONING_ADMIN_EMAILS allowlist, so ordinary owners/operators
 // never see it. Standing up a brand-new landlord org (operator concierge
 // onboarding) is the scale version of the manual WORKFLOW 112 steps.
-export default async function AdminConsolePage({
-  searchParams = {},
-}: {
-  searchParams?: AdminSearchParams;
-}) {
+export default async function AdminConsolePage(
+  props: {
+    searchParams?: Promise<AdminSearchParams>;
+  }
+) {
+  const searchParams = (await props.searchParams) ?? {};
   const supabase = createClient();
   const {
     data: { user },

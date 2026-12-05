@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 // S836e: every cost line by category with subtotals, after the FreshBooks
 // Expense Report. Same lines and totals as Money > Income statement.
-export default async function ExpenseReportPage({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function ExpenseReportPage(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
   if (!canUseBooks(org)) {

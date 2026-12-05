@@ -22,7 +22,7 @@ export const STANDARD_LEASE_VERSION = "2229E (2020/12)";
 let templateCache: Uint8Array | null = null;
 function loadTemplate(): Uint8Array {
   if (templateCache) return templateCache;
-  const p = path.join(process.cwd(), TEMPLATE_REL);
+  const p = path.join(/* turbopackIgnore: true */ process.cwd(), TEMPLATE_REL);
   if (!fs.existsSync(p)) throw new Error(`Standard lease template missing at ${TEMPLATE_REL} (Vercel file-trace?)`);
   templateCache = new Uint8Array(fs.readFileSync(p));
   return templateCache;

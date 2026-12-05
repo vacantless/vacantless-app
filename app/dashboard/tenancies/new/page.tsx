@@ -38,11 +38,12 @@ type LeadPrefill = {
 const labelCls = "mb-1 block text-xs font-medium text-gray-600";
 const inputCls = "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm";
 
-export default async function NewTenancyPage({
-  searchParams,
-}: {
-  searchParams: { from?: string; err?: string; property?: string; offer?: string };
-}) {
+export default async function NewTenancyPage(
+  props: {
+    searchParams: Promise<{ from?: string; err?: string; property?: string; offer?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

@@ -65,7 +65,7 @@ ok("no em or en dashes in the copy", !/[–—]/.test(copy));
 const root = process.env.APP_ROOT ?? process.cwd();
 const page = readFileSync(`${root}/app/dashboard/sites/page.tsx`, "utf8");
 const actions = readFileSync(`${root}/app/dashboard/sites/actions.ts`, "utf8");
-ok("page reads the user agent", page.includes('headers().get("user-agent")') && page.includes("isPhoneUserAgent("));
+ok("page reads the user agent", page.includes('(await headers()).get("user-agent")') && page.includes("isPhoneUserAgent("));
 ok("page shows the phone line and the email button", page.includes("SITES_PHONE_LINE") && page.includes("emailSitesComputerLink"));
 ok("button shows Sending... while it sends", page.includes("<SubmitButton") && page.includes('pendingLabel="Sending..."'));
 ok("sent state replaces the button with a green box", page.includes("bg-green-50") && page.includes("Send it again"));

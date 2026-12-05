@@ -56,11 +56,12 @@ function errorFlash(sp: SearchParams): string | null {
   return buildingNoticeErrorMessage(sp.msg);
 }
 
-export default async function BuildingNoticesPage({
-  searchParams,
-}: {
-  searchParams: SearchParams;
-}) {
+export default async function BuildingNoticesPage(
+  props: {
+    searchParams: Promise<SearchParams>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) return null;
   const supabase = createClient();

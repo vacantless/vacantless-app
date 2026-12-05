@@ -8,11 +8,12 @@ import { openInvitesForEmail } from "@/lib/team-server";
 import { teamRoleLabel } from "@/lib/team";
 import { acceptInviteById } from "@/app/join/actions";
 
-export default async function OnboardingPage({
-  searchParams,
-}: {
-  searchParams: { error?: string; ref?: string; plan?: string; own?: string; e?: string };
-}) {
+export default async function OnboardingPage(
+  props: {
+    searchParams: Promise<{ error?: string; ref?: string; plan?: string; own?: string; e?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const {
     data: { user },

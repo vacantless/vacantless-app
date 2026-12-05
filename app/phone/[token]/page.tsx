@@ -16,11 +16,12 @@ const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com"
 
 // S824d: the page the QR code on Quick replies opens. Reading it changes
 // nothing (a link preview or prefetch is safe); only the tap uses the code.
-export default async function PhoneSetupPage({ params }: { params: { token: string } }) {
+export default async function PhoneSetupPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
   const admin = createAdminClient();
   const row = admin ? await readPhoneSetupLink(admin, params.token) : null;
   const state = phoneSetupState(row, Date.now());
-  const kind = phoneKind(headers().get("user-agent"));
+  const kind = phoneKind((await headers()).get("user-agent"));
   const shortcutUrl = process.env.NEXT_PUBLIC_SEND_SHORTCUT_URL?.trim() || `${APP_URL}${SEND_SHORTCUT_FILE}`;
 
   return (

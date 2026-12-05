@@ -16,10 +16,8 @@ export const runtime = "nodejs";
 // Filled from the IMMUTABLE snapshot frozen at prepare time. Works for a draft or
 // served notice (the operator needs the PDF in hand to serve). ?notice=<id>.
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: { id: string } },
-) {
+export async function GET(req: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   // S712i: leasing-only wall.
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   if (!(await currentUserCan("manage_tenancies"))) {

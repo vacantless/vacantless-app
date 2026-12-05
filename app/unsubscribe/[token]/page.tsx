@@ -22,13 +22,14 @@ type Row = {
   } | null;
 };
 
-export default async function UnsubscribePage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function UnsubscribePage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const v = verifyRenterUnsubscribeLink(params.token);
   const admin = v ? createAdminClient() : null;
   let row: Row | null = null;

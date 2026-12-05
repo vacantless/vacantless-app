@@ -39,13 +39,14 @@ function fmtWhen(iso: string | null, tz: string): string {
   }).format(new Date(iso));
 }
 
-export default async function ConfirmShowingPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string };
-}) {
+export default async function ConfirmShowingPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
 

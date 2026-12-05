@@ -65,13 +65,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export default async function StandardLeasePage({
-  params,
-  searchParams,
-}: {
-  params: { id: string; leaseId: string };
-  searchParams: { saved?: string };
-}) {
+export default async function StandardLeasePage(
+  props: {
+    params: Promise<{ id: string; leaseId: string }>;
+    searchParams: Promise<{ saved?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   if (await postLeaseRouteWalled()) notFound();
   await requireCapability("manage_tenancies");
   const org = await getCurrentOrg();

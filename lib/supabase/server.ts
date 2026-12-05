@@ -4,24 +4,26 @@ import { perRequest } from "@/lib/request-cache";
 
 // Server-side Supabase client for Server Components, Route Handlers, and
 // Server Actions. Still anon-key + RLS scoped to the signed-in user.
+// S861 (Next.js 16): cookies() is async only. createClient() stays sync so its
+// ~570 callers are unchanged; the cookie store is awaited inside the callbacks,
+// which @supabase/ssr already awaits. Same request scope (async context).
 export function createClient() {
-  const cookieStore = cookies();
-
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
       cookies: {
-        getAll() {
-          return cookieStore.getAll();
+        async getAll() {
+          return (await cookies()).getAll();
         },
-        setAll(
+        async setAll(
           cookiesToSet: {
             name: string;
             value: string;
             options?: Record<string, unknown>;
           }[],
         ) {
+          const cookieStore = await cookies();
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options),

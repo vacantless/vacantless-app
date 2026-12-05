@@ -71,13 +71,14 @@ function listingLine(p: Row["property"]): string {
 const tel = (v: string) => `tel:${v.replace(/[^\d+]/g, "")}`;
 const sms = (v: string) => `sms:${v.replace(/[^\d+]/g, "")}`;
 
-export default async function AgentCalendarPage({
-  params,
-  searchParams,
-}: {
-  params: { token: string };
-  searchParams: { status?: string; showing?: string };
-}) {
+export default async function AgentCalendarPage(
+  props: {
+    params: Promise<{ token: string }>;
+    searchParams: Promise<{ status?: string; showing?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
 

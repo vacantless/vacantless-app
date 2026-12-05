@@ -93,7 +93,7 @@ const OPEN_STATUSES: LeadStatus[] = [
 ];
 
 type OverviewPageProps = {
-  searchParams?: { assigned?: string | string[]; opened?: string; added?: string };
+  searchParams?: Promise<{ assigned?: string | string[]; opened?: string; added?: string }>;
 };
 
 function assignedToggleClass(view: AssignedView, target: AssignedView) {
@@ -105,7 +105,8 @@ function assignedToggleClass(view: AssignedView, target: AssignedView) {
   }`;
 }
 
-export default async function OverviewPage({ searchParams }: OverviewPageProps) {
+export default async function OverviewPage(props: OverviewPageProps) {
+  const searchParams = await props.searchParams;
   const supabase = createClient();
   const org = await getCurrentOrg();
   if (!org) return null;

@@ -243,11 +243,12 @@ function CategoryLineRow({
   );
 }
 
-export default async function IncomeStatementPage({
-  searchParams,
-}: {
-  searchParams: { preset?: string; from?: string; to?: string };
-}) {
+export default async function IncomeStatementPage(
+  props: {
+    searchParams: Promise<{ preset?: string; from?: string; to?: string }>;
+  }
+) {
+  const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
 
