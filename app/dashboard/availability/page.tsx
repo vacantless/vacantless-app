@@ -20,6 +20,7 @@ import { VIEWING_PRESETS } from "@/lib/viewing-presets";
 import { PageHeader } from "@/components/ui";
 import { Icons } from "@/components/icons";
 import { BOOKING_TIMEZONES, timezoneLabel } from "@/lib/timezone-label";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -249,7 +250,7 @@ export default async function AvailabilityPage(
     .eq("no_suitable_time", true)
     .is("reopen_notified_at", null)
     .in("status", ["new", "replied", "contacted"])
-    .gt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
+    .gt("created_at", new Date(requestNow() - 30 * 86_400_000).toISOString());
   const { data: tellRow } = await supabase
     .from("organizations")
     .select("viewing_times_opened_enabled, sms_enabled")

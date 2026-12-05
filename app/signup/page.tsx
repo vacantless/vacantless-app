@@ -44,6 +44,7 @@ export default function SignupPage() {
   // S800: where a Google sign-up goes after Google (lib/google-sign-in).
   const [googleNext, setGoogleNext] = useState("/onboarding");
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the address bar after mount so server and browser HTML match
     setGoogleNext(signupNext(window.location.search));
     setPlan(new URLSearchParams(window.location.search).get("plan"));
     createClient()

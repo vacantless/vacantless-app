@@ -85,7 +85,10 @@ export function TabbedSections({
     }
   }, []);
   const activeRef = useRef(active);
-  activeRef.current = active;
+  // S863: keep the ref current after each render (not during it).
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
   // When a deep-link targets a panel that isn't active yet, we switch tabs
   // first (a re-render shows the panel) and stash the anchor to scroll to once
   // it's laid out.

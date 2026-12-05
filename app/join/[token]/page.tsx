@@ -104,7 +104,7 @@ export default async function JoinPage(
     return (
       <AuthShell eyebrow="Team invite" title={title} subtitle={subtitle}>
         <p className="text-sm text-gray-600">
-          You're logged in as <strong>{user.email}</strong>. This invite is for{" "}
+          You&apos;re logged in as <strong>{user.email}</strong>. This invite is for{" "}
           <strong>{invite.invited_email}</strong>.
         </p>
         <p className="mt-2 text-sm text-gray-600">Log out, then open the invite link again.</p>
@@ -130,7 +130,7 @@ export default async function JoinPage(
         <form action={acceptInviteByToken}>
           <input type="hidden" name="token" value={token} />
           <p className="text-sm text-gray-600">
-            You'll join as <strong>{user.email}</strong>.
+            You&apos;ll join as <strong>{user.email}</strong>.
           </p>
           <button className="mt-5 w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90">
             Join {invite.org_name}

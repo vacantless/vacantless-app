@@ -77,7 +77,7 @@ export default async function PartnerCoursePage(props: { searchParams: Promise<S
   const admin = createAdminClient();
   if (!user) redirect(`/login?next=${encodeURIComponent(PARTNER_COURSE_PATH)}`);
   if (!org) redirect("/onboarding");
-  if (!admin) return <p className="py-6 text-sm text-slate-500">The course isn't available right now.</p>;
+  if (!admin) return <p className="py-6 text-sm text-slate-500">The course isn&apos;t available right now.</p>;
 
   const state = await loadCourseState(admin, user.id, org.id);
   const states = lessonStates(state.progress);
@@ -284,7 +284,7 @@ export default async function PartnerCoursePage(props: { searchParams: Promise<S
                 {new Date(state.agreement.signed_at).toLocaleDateString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium" })}. A copy went to your email.
               </p>
             ) : !agreementSigningOpen() ? (
-              <p className="text-sm text-slate-500">Signing opens after the agreement's legal review. We'll email you.</p>
+              <p className="text-sm text-slate-500">Signing opens after the agreement&apos;s legal review. We&apos;ll email you.</p>
             ) : (
               <form action={signAgreement} className="space-y-3">
                 <label className="block text-sm">

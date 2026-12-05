@@ -35,6 +35,7 @@ function useNavCounts(pathname: string): NavCounts {
     }
   }, []);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the menu counts after each page change
     void load();
   }, [pathname, load]);
   useEffect(() => {
@@ -324,11 +325,13 @@ export function DashboardNav({
   const accountActive = account.some((u) => isActive(pathname, u));
   const initial = (orgName.trim()[0] ?? "V").toUpperCase();
 
-  // Close menus whenever the route changes.
-  useEffect(() => {
+  // Close menus whenever the route changes (S863: adjusted during render, not in an effect).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (menuPath !== pathname) {
+    setMenuPath(pathname);
     setOpen(false);
     setAccountOpen(false);
-  }, [pathname]);
+  }
 
   // Close the desktop org menu on outside click / Escape.
   useEffect(() => {

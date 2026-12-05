@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { accessibleBrand, brandGradientCss, DEFAULT_BRAND_COLOR } from "@/lib/brand-theme";
 import { loadCalendarViewing } from "@/lib/viewing-calendar-server";
 import { googleCalendarUrl } from "@/lib/viewing-calendar";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +33,7 @@ export default async function ViewingCalendarPage(props: { params: Promise<{ tok
   const brandBg = brandGradientCss(v.org?.brand_color, v.org?.brand_color_secondary);
   const address = v.address?.trim() || "the property";
   const when = fmtWhen(v.startIso, v.timeZone);
-  const isPast = new Date(v.startIso).getTime() < Date.now() - 60 * 60_000;
+  const isPast = new Date(v.startIso).getTime() < requestNow() - 60 * 60_000;
   const closed = v.outcome === "attended" || v.outcome === "no_show";
   const icsUrl = `/showing/calendar/${encodeURIComponent(params.token)}/ics`;
 

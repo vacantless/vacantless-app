@@ -254,9 +254,9 @@ ok(
 );
 ok(
   "photo manager: syncs local grid from refreshed initialPhotos",
-  manager.includes("useEffect(() => {") &&
-    manager.includes("setPhotos(initialPhotos);") &&
-    manager.includes("}, [initialPhotos]);"),
+  // S863: adjusted during render when the server list changes (no effect).
+  manager.includes("if (photosFrom !== initialPhotos) {") &&
+    manager.includes("setPhotos(initialPhotos);"),
 );
 ok(
   "photo manager: imports optimistic photo helpers",

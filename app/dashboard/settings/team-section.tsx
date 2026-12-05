@@ -77,7 +77,7 @@ export async function TeamSection({
         </p>
 
         {!team ? (
-          <p className="mt-4 text-sm text-gray-500">The team list can't load right now.</p>
+          <p className="mt-4 text-sm text-gray-500">The team list can&apos;t load right now.</p>
         ) : (
           <ul className="mt-4 divide-y divide-gray-100">
             {team.members.map((m) => (

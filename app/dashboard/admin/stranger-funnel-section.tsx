@@ -10,12 +10,13 @@ import {
   halfwayLine,
   sectionReach,
 } from "@/lib/stranger-funnel";
+import { requestNow } from "@/lib/request-time";
 
 // S800 (REVIEW-S799 item 8): the stranger's path, last 30 days, for the admin
 // console. Our own test accounts are left out the same way as the daily email.
 export async function StrangerFunnelSection({ admin }: { admin: SupabaseClient | null }) {
   if (!admin) return null;
-  const since = new Date(Date.now() - FUNNEL_DAYS * 86_400_000);
+  const since = new Date(requestNow() - FUNNEL_DAYS * 86_400_000);
   const sinceDay = since.toISOString().slice(0, 10);
   const [{ accounts, error }, { data: visits, error: visitError }, { data: seen, error: seenError }] = await Promise.all([
     loadOutsideAccounts(admin, since.toISOString()),

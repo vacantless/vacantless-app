@@ -8,6 +8,7 @@ import {
 } from "@/lib/showing-agents";
 import { OUTCOME_NUDGE_MAX_AGE_MS } from "@/lib/reminders";
 import { confirmShowingFromToken, recordOutcomeFromToken, releaseShowingFromToken, sendApplicationFromToken } from "./actions";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -115,7 +116,7 @@ export default async function AgentCalendarPage(
   );
   const tz = agent.organization?.booking_timezone || "America/Toronto";
 
-  const nowMs = Date.now();
+  const nowMs = requestNow();
   // Open assigned viewings within the outcome window: FUTURE ones to confirm, and
   // PAST ones (back to the 7d nudge backlog bound) that still NEED AN OUTCOME.
   // The outcome nudge (S445b) fires at 2h / 20h / 44h after the viewing and links

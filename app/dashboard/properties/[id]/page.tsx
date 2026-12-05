@@ -323,6 +323,7 @@ import type { BrokerageRequestCardData } from "./brokerage-request-card";
 import type { MarketplaceKitData } from "./marketplace-row";
 import type { AddressDisplayMode } from "@/lib/address-privacy";
 import { shareLinkStatus } from "@/lib/documents";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 // S789b: "Save and pull photos" fetches a Drive folder, which can take a little while.
@@ -1354,8 +1355,8 @@ export default async function PropertyDetailPage(
             .limit(500)).data
         : null,
   }))());
-  const earlySince14 = new Date(Date.now() - 14 * 86_400_000).toISOString();
-  const earlySince7 = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const earlySince14 = new Date(requestNow() - 14 * 86_400_000).toISOString();
+  const earlySince7 = new Date(requestNow() - 7 * 86_400_000).toISOString();
   const demandCountsEarly = early(
     Promise.all([
       supabase.from("leads").select("id", { count: "exact", head: true }).eq("property_id", p.id).gte("created_at", earlySince14),
@@ -1414,7 +1415,7 @@ export default async function PropertyDetailPage(
         .order("updated_at", { ascending: false });
     }),
   );
-  const nowMs = Date.now();
+  const nowMs = requestNow();
   // S790a: the unit's latest unit progress stage, shown as a chip in the header.
   const unitArchived = Boolean((property as { archived_at?: string | null }).archived_at);
   const latestUnitStage = await latestStagesEarly;
@@ -1619,7 +1620,7 @@ export default async function PropertyDetailPage(
   // here so the section component stays presentational. RLS scopes the read.
   const { data: detectorRows } = await detectorRowsEarly;
   const detectorToday = localDateString(
-    Date.now(),
+    requestNow(),
     org?.booking_timezone || "America/Toronto",
   );
   const detectorViews: DetectorView[] = ((detectorRows ?? []) as any[]).map((r) => {
@@ -2020,7 +2021,7 @@ export default async function PropertyDetailPage(
     // S736 (review item 9): the phone half. A signed no-sign-in link to the
     // kit on the landlord's phone, shown as a code to scan, and the photo
     // links the phone saves through its share sheet.
-    const phoneToken = signPhoneKitToken({ propertyId: p.id, orgId: org.id, nowMs: Date.now() }, phoneKitSecret());
+    const phoneToken = signPhoneKitToken({ propertyId: p.id, orgId: org.id, nowMs: requestNow() }, phoneKitSecret());
     const phoneUrl = phoneToken
       ? `${process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com"}${marketplacePhoneKitPath(phoneToken)}`
       : null;
@@ -3403,7 +3404,7 @@ export default async function PropertyDetailPage(
               .map((r) => [r.channel, r.attempt_count ?? 0]),
           )}
           recentlyDown={postRows
-            .filter((x) => x.status === "removed" && !!x.down_at && Date.now() - Date.parse(x.down_at) < 7 * 24 * 60 * 60_000)
+            .filter((x) => x.status === "removed" && !!x.down_at && requestNow() - Date.parse(x.down_at) < 7 * 24 * 60 * 60_000)
             .map((x) => ({ id: x.id, portal: x.portal, downAt: x.down_at as string }))}
           timeZone={org?.booking_timezone ?? "America/Toronto"}
           robotAllowed={robotPostingAccess.allowed}

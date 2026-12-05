@@ -70,6 +70,7 @@ function PhotoSaver({ photoUrls, photosHref, photoCount }: { photoUrls: string[]
       phone = false;
     }
     if (!phone || photoUrls.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device after mount so server and browser HTML match
       setMode("computer");
       return;
     }
@@ -130,7 +131,7 @@ function PhotoSaver({ photoUrls, photosHref, photoCount }: { photoUrls: string[]
         >
           {files ? `Save ${n} photo${plural} to your phone` : `Getting ${n} photo${plural} ready...`}
         </button>
-        <p>Then choose Save images. They go to your phone's photos.</p>
+        <p>Then choose Save images. They go to your phone&apos;s photos.</p>
         {note ? <p className="text-emerald-700">{note}</p> : null}
       </>
     );

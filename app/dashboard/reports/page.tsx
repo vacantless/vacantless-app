@@ -29,6 +29,7 @@ import { buildRentalAdvice, type RentalLite } from "@/lib/rental-advice";
 import { buildSiteCosts, buildCostAdvice, costSite, dollars, firstPaidBySite, COST_SITE_OPTIONS, type CostLite } from "@/lib/channel-costs";
 import { torontoDateHour } from "@/lib/health-digest";
 import { addMarketingCost, removeMarketingCost } from "./actions";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function ReportsPage(
   const org = await getCurrentOrg();
   if (!org) return null;
   const window = parseWindow(searchParams.days);
-  const nowMs = Date.now();
+  const nowMs = requestNow();
   const startMs = windowStartMs(window, nowMs);
 
   // Report rows are scoped to the selected org; RLS alone would include every

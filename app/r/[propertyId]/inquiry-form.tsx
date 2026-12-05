@@ -180,6 +180,7 @@ export function InquiryForm({
 
   useEffect(() => {
     if (!leadAttributionReferrerEnabled || !document.referrer) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the referrer after mount so server and browser HTML match
       setRefHost("");
       return;
     }

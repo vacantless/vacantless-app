@@ -47,6 +47,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
       // nothing to do
     }
     if (network) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- shows the retry state while the page is fetched again
       setRetrying(true);
       const t = window.setTimeout(() => {
         // Fetch the page again from the server, then clear the error.
@@ -80,6 +81,7 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         >
           Try again
         </button>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full page load is the safe way out of an error screen */}
         <a href="/" style={{ padding: "10px 16px", color: "#0b7a4b" }}>
           Go to the home page
         </a>

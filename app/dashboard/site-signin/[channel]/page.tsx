@@ -28,6 +28,7 @@ import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { POSTING_ADDON_HREF, POSTING_ADDON_NOTE } from "@/lib/billing";
 import { WindowPanel } from "./window-panel";
 import { AutoSubmit } from "./auto-submit";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +74,7 @@ export default async function SiteSigninPage(
   // A window from earlier today that ended stays on screen as its result;
   // anything older starts fresh.
   const recent =
-    latest && Date.now() - Date.parse(latest.created_at as string) < 60 * 60 * 1000 ? latest : null;
+    latest && requestNow() - Date.parse(latest.created_at as string) < 60 * 60 * 1000 ? latest : null;
   const name = SITE_SIGNIN_LABEL[channel];
   // S724 (V251-18): keep the rental the landlord came from (checked as theirs).
   let propertyId: string | null = null;
@@ -133,15 +134,7 @@ export default async function SiteSigninPage(
         tile?.lastCheckedAt ? ` Checked ${checkedAgo(tile.lastCheckedAt)}.` : ""
       }`
     : null;
-  const Fold = ({ children }: { children: ReactNode }) =>
-    signedIn ? (
-      <details className="rounded-2xl border border-gray-200 bg-white p-4">
-        <summary className="cursor-pointer text-sm font-medium text-gray-700">Sign in again or use a different account</summary>
-        <div className="mt-4 space-y-5">{children}</div>
-      </details>
-    ) : (
-      <>{children}</>
-    );
+
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-6">
@@ -220,7 +213,7 @@ export default async function SiteSigninPage(
         </p>
       )}
 
-      <Fold>
+      <Fold signedIn={signedIn}>
       {canStart && (
         <form id="site-signin-start" action={startSiteSignin} className="rounded-2xl border border-gray-200 bg-white p-5">
           <input type="hidden" name="channel" value={channel} />
@@ -348,5 +341,17 @@ export default async function SiteSigninPage(
       )}
       </Fold>
     </div>
+  );
+}
+
+/** S863: folds the sign-in steps away once signed in (a module-level component, not one made during render). */
+function Fold({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+  return signedIn ? (
+    <details className="rounded-2xl border border-gray-200 bg-white p-4">
+      <summary className="cursor-pointer text-sm font-medium text-gray-700">Sign in again or use a different account</summary>
+      <div className="mt-4 space-y-5">{children}</div>
+    </details>
+  ) : (
+    <>{children}</>
   );
 }

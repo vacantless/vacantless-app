@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
@@ -53,12 +54,12 @@ export default async function RentalsCityPage(
     <div className="min-h-screen bg-[#f6f8f5] text-[#15211d]">
       <main className="mx-auto w-[min(1120px,calc(100%-32px))] py-10 sm:py-14">
         <header className="mb-8 max-w-3xl">
-          <a
+          <Link
             href="/rentals"
             className="text-sm font-bold text-[#2f6b58] hover:text-[#214b3e]"
           >
             All rentals
-          </a>
+          </Link>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
             Apartments for rent in {city}
           </h1>

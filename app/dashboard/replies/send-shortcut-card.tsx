@@ -30,6 +30,7 @@ export function SendShortcutCard({
   const [device, setDevice] = useState<PhoneKind | null>(null);
   const [qr, setQr] = useState<{ svg: string | null; url: string; minutes: number } | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device after mount so server and browser HTML match
   useEffect(() => setDevice(phoneKind(navigator.userAgent)), []);
   const sendUrl = `${appUrl}${SEND_URL_PATH}`;
   async function showCode() {

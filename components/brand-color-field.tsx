@@ -142,6 +142,7 @@ export default function BrandColorField({
         if (alive) setLogoColors(cols);
       });
     } else {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the logo colours when the logo is removed (async sampling sets them otherwise)
       setLogoColors([]);
     }
     return () => {
@@ -159,7 +160,11 @@ export default function BrandColorField({
   const previewBg = brandGradientCss(primary, secondaryOut || null);
 
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  // S863: keep the ref current after each render (not during it). Declared
+  // before the effect below, so it runs first.
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
   useEffect(() => {
     onChangeRef.current?.(primary, secondaryOut || null);
   }, [primary, secondaryOut]);

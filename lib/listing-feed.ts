@@ -119,7 +119,6 @@ export function escapeXmlAttr(value: string): string {
 // Strip control characters XML 1.0 forbids (anything below 0x20 except tab,
 // LF, CR). A stray byte in pasted copy otherwise breaks the whole document.
 function stripXmlControlChars(value: string): string {
-  // eslint-disable-next-line no-control-regex
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
 }
 

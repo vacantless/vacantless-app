@@ -232,6 +232,7 @@ export default function TenantMessageComposer({
     if (!initialTemplateId && !initialDetails) return;
     appliedInitial.current = true;
     if (initialTemplateId && templates.some((t) => t.id === initialTemplateId)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- applies the template asked for in the link once, after mount
       applyTemplate(initialTemplateId);
     }
     const details = (initialDetails ?? "").trim();
@@ -309,14 +310,15 @@ export default function TenantMessageComposer({
 
   const schedulingReady =
     schedulingEnabled && !!enqueueUndoAction && !!flushScheduledAction && !!cancelScheduledAction;
-  const scheduleBounds = useMemo(() => {
+  // S863: read the clock once, in the state initializer (not during render).
+  const [scheduleBounds] = useState(() => {
     const min = new Date(Date.now() + 60 * 1000);
     const max = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
     return {
       min: localDateTimeValue(min),
       max: localDateTimeValue(max),
     };
-  }, []);
+  });
   const scheduledIso = isoFromLocalInput(scheduledLocal);
 
   function messageUrl(outcome: "sent" | "failed" | "noone", counts: {

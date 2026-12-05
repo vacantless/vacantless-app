@@ -123,7 +123,6 @@ export function blocklistRowsToRecord(input: {
   return rows;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Admin = any;
 
 /** Addresses (lower-cased) that automatic renter emails must skip. */

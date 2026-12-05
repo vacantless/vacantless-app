@@ -97,7 +97,7 @@ export function countFromRows(input: {
 
 // --- the loader (three small reads at once, then the answered check) ---------
 
-type Db = { from: (t: string) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Db = { from: (t: string) => any };
 
 export async function loadNavCounts(
   supabase: unknown,

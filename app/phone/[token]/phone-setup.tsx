@@ -54,6 +54,7 @@ export function PhoneSetup({
       return;
     }
     window.setTimeout(() => {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load picks up the new phone sign-in
       window.location.href = "/dashboard/replies#android-share";
     }, 800);
   }

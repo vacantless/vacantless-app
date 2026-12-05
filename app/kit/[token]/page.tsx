@@ -11,6 +11,7 @@ import { marketplaceKitFacts, marketplaceKitPhotoUrls, marketplacePhoneKitPath }
 import { sortPhotos } from "@/lib/photos";
 import { MarketplaceKitSteps } from "@/components/marketplace-kit-steps";
 import { saveMarketplaceAdFromPhone } from "./actions";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Post on Facebook Marketplace", robots: { index: false, follow: false } };
@@ -31,7 +32,7 @@ export default async function PhoneMarketplaceKitPage(
   const params = await props.params;
   const admin = createAdminClient();
   if (!admin) notFound();
-  const loaded = await loadPhoneMarketplaceContext(admin, params.token, Date.now());
+  const loaded = await loadPhoneMarketplaceContext(admin, params.token, requestNow());
   if (!loaded.ok && loaded.reason === "too_old") {
     return (
       <main className="min-h-screen bg-gray-50 px-4 pt-10">

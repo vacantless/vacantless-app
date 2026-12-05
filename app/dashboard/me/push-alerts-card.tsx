@@ -60,6 +60,7 @@ export function PushAlertsCard() {
     const standalone =
       window.matchMedia?.("(display-mode: standalone)").matches ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads browser alert support after mount so server and browser HTML match
     if (iosNeedsHomeScreen(navigator.userAgent, standalone)) setSupport("add_to_home_screen");
     else if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) setSupport("no");
     else if (Notification.permission === "denied") setSupport("blocked");

@@ -14,6 +14,7 @@ import {
 } from "@/lib/lead-triage";
 import { StatusSelect } from "./status-select";
 import { mismatchChip } from "@/lib/screening";
+import { requestNow } from "@/lib/request-time";
 
 // TriageQueue — the Inquiries triage queue (Codex design audit #4, S377).
 // Replaces the flat chronological table (+ separate mobile cards) with a single
@@ -66,7 +67,7 @@ export function TriageQueue({
   /** S840: the same filters with all=1 set. */
   allHref?: string;
 }) {
-  const nowMs = Date.now();
+  const nowMs = requestNow();
   const triaged = rows.map((l) => ({
     l,
     t: triageLead({

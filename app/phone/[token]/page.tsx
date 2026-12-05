@@ -5,6 +5,7 @@ import { readPhoneSetupLink } from "@/lib/phone-setup-server";
 import { PHONE_SETUP_STATE_LINE, phoneKind, phoneSetupState } from "@/lib/phone-setup";
 import { SEND_SHORTCUT_FILE } from "@/lib/send-shortcut-copy";
 import { PhoneSetup } from "./phone-setup";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -20,7 +21,7 @@ export default async function PhoneSetupPage(props: { params: Promise<{ token: s
   const params = await props.params;
   const admin = createAdminClient();
   const row = admin ? await readPhoneSetupLink(admin, params.token) : null;
-  const state = phoneSetupState(row, Date.now());
+  const state = phoneSetupState(row, requestNow());
   const kind = phoneKind((await headers()).get("user-agent"));
   const shortcutUrl = process.env.NEXT_PUBLIC_SEND_SHORTCUT_URL?.trim() || `${APP_URL}${SEND_SHORTCUT_FILE}`;
 

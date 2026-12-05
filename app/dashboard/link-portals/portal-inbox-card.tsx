@@ -11,6 +11,7 @@ import {
 } from "@/lib/portal-inbox";
 import { channelShownFor } from "@/lib/posting-lanes";
 import { provisionInquiryAddress } from "./actions";
+import { requestNow } from "@/lib/request-time";
 
 // S697c. The self-serve half of portal lead ingest: the org's own address, the
 // exact senders to make a rule for, whether the rule is working, and Gmail's
@@ -51,7 +52,7 @@ export async function PortalInboxCard({ orgId }: { orgId: string }) {
 
   const domain = process.env.INGEST_EMAIL_DOMAIN || DEFAULT_INGEST_DOMAIN;
   const address = addr?.token ? ingestAddressFromToken(addr.token as string, domain) : null;
-  const now = Date.now();
+  const now = requestNow();
   const summary = summarizePortalInbox(
     sites,
     ((eventRows ?? []) as PortalInboxEvent[]),

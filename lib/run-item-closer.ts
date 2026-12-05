@@ -116,7 +116,6 @@ export function supersededItems(rows: SupersedeRow[]): Array<{ id: string; reaso
   return out;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Admin = any;
 
 /** Close what can never finish. Never throws; returns how many it closed. */

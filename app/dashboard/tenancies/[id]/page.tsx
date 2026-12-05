@@ -203,6 +203,7 @@ import {
 } from "@/lib/documents";
 import { personDisplayName } from "@/lib/persons";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -697,7 +698,7 @@ export default async function TenancyDetailPage(
           {},
           { stripeAccount: stripeConnectRow.connected_account_id },
         );
-        const link = reusableSetupLink(sess, Math.floor(Date.now() / 1000));
+        const link = reusableSetupLink(sess, Math.floor(requestNow() / 1000));
         if (link) {
           bankLink = {
             url: link.url,
@@ -1876,7 +1877,7 @@ export default async function TenancyDetailPage(
   const confirmRentSoon =
     rentIncreasePendingConfirm &&
     !!t.start_date &&
-    Date.now() - new Date(`${t.start_date}T12:00:00Z`).getTime() > 300 * 24 * 3600 * 1000;
+    requestNow() - new Date(`${t.start_date}T12:00:00Z`).getTime() > 300 * 24 * 3600 * 1000;
   const openSection = confirmRentSoon
     ? "rent-increase"
     : pickDefaultOpenSection({

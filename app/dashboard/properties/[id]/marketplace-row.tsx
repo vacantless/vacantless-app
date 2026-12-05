@@ -102,6 +102,7 @@ export function MarketplaceRow({
   const filledKey = `vl-mkt-filled-${propertyId}`;
   useEffect(() => {
     try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads this tab's saved step after mount so server and browser HTML match
       if (window.sessionStorage.getItem(filledKey)) setSentToHelper(true);
     } catch {
       /* no storage: the steps show until the page reloads */
@@ -118,7 +119,7 @@ export function MarketplaceRow({
         <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
           <p className="text-[12.5px] font-semibold text-emerald-900">The Vacantless helper is in your Chrome.</p>
           <p className="mt-0.5 text-[12px] text-emerald-900">
-            One click opens Marketplace and fills the form, photos included. You check it and press Facebook's own Post button.
+            One click opens Marketplace and fills the form, photos included. You check it and press Facebook&apos;s own Post button.
           </p>
           <button
             type="button"
@@ -147,7 +148,7 @@ export function MarketplaceRow({
                 <input type="hidden" name="portal" value="facebook" />
                 <input type="hidden" name="status" value="live" />
                 <label htmlFor={`mkt-link-${propertyId}`} className="text-[12px] text-gray-700">
-                  Not showing as live? Paste the ad's link:
+                  Not showing as live? Paste the ad&apos;s link:
                 </label>
                 <input
                   id={`mkt-link-${propertyId}`}

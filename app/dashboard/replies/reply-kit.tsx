@@ -21,6 +21,7 @@ export function ReplyKit({ cards, phone }: { cards: ReplyKitCard[]; phone: strin
       const nav = navigator as Navigator & { standalone?: boolean };
       const installed = nav.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
       const phone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device after mount so server and browser HTML match
       setShowSave(phone && !installed);
     } catch {
       setShowSave(false);

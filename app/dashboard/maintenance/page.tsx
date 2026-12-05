@@ -129,6 +129,7 @@ import {
   ratingLine,
   yourRatingLine,
 } from "@/lib/trade-ratings";
+import { requestNow } from "@/lib/request-time";
 
 // Public app origin for the tenant pick-your-times link (matches lib/email.ts).
 const APP_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com";
@@ -857,7 +858,7 @@ export default async function MaintenancePage(
   // S776c: how often each open report's unit reported the same kind of problem.
   const repeatCount = new Map<string, number>();
   if (canIntake && openReports.length > 0) {
-    const since = new Date(Date.now() - REPEAT_WINDOW_DAYS * 86400000).toISOString();
+    const since = new Date(requestNow() - REPEAT_WINDOW_DAYS * 86400000).toISOString();
     const { data: recent } = await supabase
       .from("incident_reports")
       .select("id, property_id, category, submitted_at")
@@ -1441,7 +1442,7 @@ export default async function MaintenancePage(
               </p>
               <p className="text-xs text-gray-500">
                 Turn this on when you manage buildings and tenants should reach you by calling. When you
-                pick up, you hear who is calling: press 1 to take it. If you don't, the backup phone
+                pick up, you hear who is calling: press 1 to take it. If you don&apos;t, the backup phone
                 rings. If nobody takes it, the caller is told to text instead, and you get a text and
                 an email with who called. Needs your own texting number and an emergency mobile above.
               </p>

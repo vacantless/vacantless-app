@@ -63,6 +63,7 @@ export function WindowPanel({
   }, [win.status, nextChannel, stopped]);
   useEffect(() => {
     if (win.status !== "done" || !nextChannel || stopped) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- starts the next-site countdown when this window is done
     if (nextIn == null) setNextIn(NEXT_DELAY_S);
     if (nextIn === 0) {
       void startNextSiteSignin(nextChannel, propertyId);
@@ -91,11 +92,15 @@ export function WindowPanel({
   // S728: a window stuck at "starting" is given up on after three minutes,
   // so the landlord sees "The window did not open" and a Try again, not a
   // spinner that never ends (the runner may be asleep).
-  const startingSince = useRef(Date.now());
+  // S863: the start time is read once after mount (not during render).
+  const startingSince = useRef<number | null>(null);
+  useEffect(() => {
+    if (startingSince.current === null) startingSince.current = Date.now();
+  }, []);
   useEffect(() => {
     if (!siteSigninIsOpen(win.status)) return;
     const timer = setInterval(async () => {
-      if (win.status === "starting" && Date.now() - startingSince.current > STARTING_LIMIT_MS) {
+      if (win.status === "starting" && startingSince.current !== null && Date.now() - startingSince.current > STARTING_LIMIT_MS) {
         await failStalledSiteSignin(win.id);
       }
       const next = await readSiteSigninWindow(win.id);

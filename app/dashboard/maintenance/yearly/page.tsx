@@ -8,6 +8,7 @@ import { MONTH_NAMES, SERVICE_VISIT_SUGGESTIONS, isVisitJobDue } from "@/lib/ser
 import { localDateString } from "@/lib/leasing-snapshot";
 import { loadBuyListsByBuilding } from "@/lib/building-book-server";
 import { addServiceVisit, removeServiceVisit, setServiceVisitActive } from "./actions";
+import { requestNow } from "@/lib/request-time";
 
 // S859e: yearly service visits per building (migration 0350). About a month
 // before each visit, we open the repair job for the trade and email you.
@@ -81,7 +82,7 @@ export default async function YearlyVisitsPage(props: { searchParams: Promise<{ 
     org.id,
     (propData ?? []) as { id: string; building_key: string | null }[],
   );
-  const today = localDateString(Date.now(), (org as any).booking_timezone || "America/Toronto");
+  const today = localDateString(requestNow(), (org as any).booking_timezone || "America/Toronto");
   const flash = searchParams.msg ? MESSAGES[searchParams.msg] : null;
 
   return (

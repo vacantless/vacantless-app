@@ -20,6 +20,7 @@ export function FacebookRenewLink({
 }) {
   const [onPhone, setOnPhone] = useState(false);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device after mount so server and browser HTML match
     setOnPhone(isPhoneUserAgent(typeof navigator === "undefined" ? "" : navigator.userAgent));
   }, []);
   const href = onPhone ? facebookRenewHref(adUrl, true) : FACEBOOK_YOUR_LISTINGS;

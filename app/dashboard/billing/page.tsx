@@ -230,26 +230,17 @@ export default async function BillingPage(
     param: searchParams.founding ?? null,
     signupSource: (srcRow as { signup_source?: unknown } | null)?.signup_source ?? null,
   });
-  let foundingSpots = 0;
-  const foundingShown =
-    foundingOfferVisible({
-      channel: foundingFrom,
-      plan: org.plan,
-      hasSubscription: Boolean(org.stripe_subscription_id),
-      billingReady: isBillingConfigured() && Boolean(priceIdForPlan("growth")),
-    }) &&
-    (await (async () => {
-      try {
-        const found = await getStripe()!.subscriptions.search({
-          query: `metadata['founding_offer']:'${FOUNDING20_OFFER}'`,
-          limit: 100,
-        });
-        foundingSpots = foundingSpotsLeft(found.data.length);
-        return true;
-      } catch {
-        return false;
-      }
-    })());
+  // S863: count the founding spots in a helper (no variable reassigned inside the render).
+  const founding = foundingOfferVisible({
+    channel: foundingFrom,
+    plan: org.plan,
+    hasSubscription: Boolean(org.stripe_subscription_id),
+    billingReady: isBillingConfigured() && Boolean(priceIdForPlan("growth")),
+  })
+    ? await countFoundingSpots()
+    : { shown: false, spots: 0 };
+  const foundingShown = founding.shown;
+  const foundingSpots = founding.spots;
 
   // S732: the founding offer with Posting, when the add-on price exists.
   const foundingPostingOffered =
@@ -979,4 +970,17 @@ export default async function BillingPage(
       </p>
     </div>
   );
+}
+
+/** S863: how many founding spots are left; shown false when Stripe cannot be read. */
+async function countFoundingSpots(): Promise<{ shown: boolean; spots: number }> {
+  try {
+    const found = await getStripe()!.subscriptions.search({
+      query: `metadata['founding_offer']:'${FOUNDING20_OFFER}'`,
+      limit: 100,
+    });
+    return { shown: true, spots: foundingSpotsLeft(found.data.length) };
+  } catch {
+    return { shown: false, spots: 0 };
+  }
 }

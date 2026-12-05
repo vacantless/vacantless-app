@@ -28,6 +28,7 @@ export function TwoStepCard({ pitch }: { pitch: string }) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the sign-in factors after mount
     load();
   }, [load]);
 

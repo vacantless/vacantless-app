@@ -21,6 +21,7 @@ export default function LoginPage() {
   // S800: where Google returns to, the same ?next= as the password login.
   const [googleNext, setGoogleNext] = useState("/dashboard");
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads ?next= from the address bar after mount so server and browser HTML match
     setGoogleNext(safeNextPath(new URLSearchParams(window.location.search).get("next")));
   }, []);
 

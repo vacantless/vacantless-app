@@ -66,6 +66,7 @@ import { mismatchChip } from "@/lib/screening";
 import { stageChip, STAGE_TONE_CLASS } from "@/lib/unit-progress";
 import { shortAddress } from "@/lib/posting-coverage";
 import { expiredDatedLines } from "@/lib/dated-lines";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -244,7 +245,7 @@ export default async function OverviewPage(props: OverviewPageProps) {
   // S841b: the Today timing log on Agile (c3f647c) showed these waiting one
   // after another, about 0.6 s of the page's 1.0 s. None needs another's
   // answer, so they start here with the rest (lib/early.ts).
-  const weekAgoIsoEarly = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const weekAgoIsoEarly = new Date(requestNow() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const weekViewingsEarly = early(Promise.all([
     supabase
       .from("showings")
@@ -426,11 +427,11 @@ export default async function OverviewPage(props: OverviewPageProps) {
   const openLeads = allLeads.filter((l) => OPEN_STATUSES.includes(l.status));
   // S710 audit: "Open inquiries 258" counted every renter since May. The tile
   // now counts open renters who asked in the last 30 days.
-  const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const monthAgo = requestNow() - 30 * 24 * 60 * 60 * 1000;
   const activeRecentLeads = openLeads.filter(
     (l) => new Date(l.created_at).getTime() >= monthAgo,
   );
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weekAgo = requestNow() - 7 * 24 * 60 * 60 * 1000;
   // S712 (Codex review): Lost renters (test checks, scam holds, duplicate
   // copies) stay out of Recent inquiries, its empty state and New this week.
   const inPlayLeads = allLeads.filter((l) => l.status !== "lost");
@@ -561,7 +562,7 @@ export default async function OverviewPage(props: OverviewPageProps) {
     (l) =>
       (l.status === "new" || l.status === "replied" || l.status === "contacted") &&
       !!l.created_at &&
-      Date.now() - new Date(l.created_at).getTime() <= 14 * 24 * 60 * 60 * 1000,
+      requestNow() - new Date(l.created_at).getTime() <= 14 * 24 * 60 * 60 * 1000,
   ).length;
   // S804: offer the account's own last week before the fixed presets.
   const lastWeekTimes =
@@ -581,7 +582,7 @@ export default async function OverviewPage(props: OverviewPageProps) {
     noViewingTimes: openViewingTimes === 0 && !viewingsByRequest ? { waiting: notBookedRecent } : null,
     // S708: only leads from the last 14 days; older `new` leads stay in Renters.
     inquiriesNeedingReply: allLeads.filter((l) =>
-      needsReplyToday(l.status, l.created_at, Date.now(), answeredIds.has(l.id)),
+      needsReplyToday(l.status, l.created_at, requestNow(), answeredIds.has(l.id)),
     ).length,
     // S702: a renter whose viewing was cancelled goes back to "contacted" with a
     // follow-up due today; without this the lane said "all caught up".

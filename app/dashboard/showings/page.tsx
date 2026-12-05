@@ -43,6 +43,7 @@ import {
 } from "./actions";
 import { CalendarFeedLink } from "@/components/calendar-feed-link";
 import { calendarFeedUrl } from "@/lib/calendar-feed-server";
+import { requestNow } from "@/lib/request-time";
 
 // S748d: how far back the Viewings page reads in full, and how many older viewings it lists.
 const RECENT_WINDOW_DAYS = 8; // covers the whole org-local week used for agent load
@@ -150,7 +151,7 @@ export default async function ShowingsPage(
   // load), and the newest PAST_LIMIT older ones for the Past list.
   const SHOWING_COLUMNS =
     "id, created_at, scheduled_at, outcome, assigned_agent_id, confirmed_at, lead:leads(id, name, email), property:properties(id, address, status), feedback(rating, comments)";
-  const recentFrom = new Date(Date.now() - RECENT_WINDOW_DAYS * 86_400_000).toISOString();
+  const recentFrom = new Date(requestNow() - RECENT_WINDOW_DAYS * 86_400_000).toISOString();
   const [{ data: recentData }, { data: olderData }] = await Promise.all([
     supabase
       .from("showings")
@@ -188,7 +189,7 @@ export default async function ShowingsPage(
   const agentContactById = new Map(
     agents.map((a) => [a.id, { name: a.name, phone: a.phone }]),
   );
-  const now = Date.now();
+  const now = requestNow();
   const nowDate = new Date(now);
   const upcoming = all.filter(
     (s) =>

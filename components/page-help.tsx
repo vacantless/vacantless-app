@@ -15,20 +15,21 @@ export function PageHelp() {
   const closeRef = useRef<HTMLButtonElement>(null);
   const videos = helpVideosFor(pathname);
 
-  useEffect(() => {
+  // S863: close the help when the page changes (adjusted during render, not in an effect).
+  const [helpPath, setHelpPath] = useState(pathname);
+  if (helpPath !== pathname) {
+    setHelpPath(pathname);
     setOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     if (!open) return;
-    setPlaying(videos[0]?.n ?? null);
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const current = HOW_TO_VIDEOS.find((v) => v.n === playing) ?? null;
@@ -37,7 +38,10 @@ export function PageHelp() {
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setPlaying(videos[0]?.n ?? null);
+          setOpen(true);
+        }}
         aria-label="Help for this page"
         title="Help for this page"
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/40 text-base font-bold hover:bg-white/15"

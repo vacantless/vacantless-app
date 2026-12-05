@@ -18,6 +18,7 @@ import {
   rejectConciergeItem,
 } from "../concierge-actions";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 // Service-role reads of cross-org run items must always see live rows.
@@ -219,7 +220,7 @@ export default async function ConciergeDeskPage(
     Array.isArray(value)
       ? value.filter((x): x is string => typeof x === "string")
       : [];
-  const nowMs = Date.now();
+  const nowMs = requestNow();
   const staleUnclaimedCount = items.filter((item) => {
     if (item.concierge_claimed_by) return false;
     return conciergeQueueAge(item.concierge_requested_at, nowMs)?.stale === true;

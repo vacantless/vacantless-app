@@ -60,6 +60,7 @@ import {
   todoSummary,
   type RowRenew,
 } from "@/lib/rental-list-view";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -374,7 +375,7 @@ export default async function PropertiesPage(
       notes: r.notes,
     };
   });
-  const postingNow = postingNowByProperty(inFlightItems, Date.now());
+  const postingNow = postingNowByProperty(inFlightItems, requestNow());
   // S829e: a paid ad built and waiting at checkout is "Pay", never "Post" again.
   const payDue = payDueByProperty(inFlightItems);
 

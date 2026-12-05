@@ -151,9 +151,12 @@ export function PhotoUploadWorkspace({
   const [brighten, setBrighten] = useState(true);
   const [photoAction, setPhotoAction] = useState<string | null>(null);
 
-  useEffect(() => {
+  // S863: take the server's list again when it changes (adjusted during render, not in an effect).
+  const [photosFrom, setPhotosFrom] = useState(initialPhotos);
+  if (photosFrom !== initialPhotos) {
+    setPhotosFrom(initialPhotos);
     setPhotos(initialPhotos);
-  }, [initialPhotos]);
+  }
 
   const atPhotoLimit = photos.length >= photoCap;
   const remaining = Math.max(0, photoCap - photos.length);

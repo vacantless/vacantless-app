@@ -7,6 +7,7 @@ import { isAtRisk } from "@/lib/reminders";
 import { formatMoney } from "@/lib/price-drop";
 import { vacancyStripModel } from "@/lib/vacancy-cost";
 import { loadAdsDown } from "@/lib/ads-down-server";
+import { requestNow } from "@/lib/request-time";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,7 @@ export default async function LeasingHubPage() {
   const org = await getCurrentOrg();
   if (!org) return null;
   const nowIso = new Date().toISOString();
-  const nowMs = Date.now();
+  const nowMs = requestNow();
 
   // Reply queue: same definition as the Inquiries page's "new" stage.
   const { count: newLeadCount } = await supabase

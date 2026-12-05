@@ -96,6 +96,7 @@ export function PlaidConnectButton({ className }: { className?: string }) {
     if (!window.location.search.includes("oauth_state_id=")) return;
     const saved = readStoredToken();
     if (!saved) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- resumes the bank OAuth flow from the address bar after mount
     setReceivedRedirectUri(window.location.href);
     setToken(saved);
     setBusy(true);

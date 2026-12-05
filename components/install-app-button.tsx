@@ -13,6 +13,7 @@ export function InstallAppButton() {
   const [android, setAndroid] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the device after mount so server and browser HTML match
     setAndroid(/Android/i.test(navigator.userAgent));
     try {
       setStandalone(window.matchMedia("(display-mode: standalone)").matches);

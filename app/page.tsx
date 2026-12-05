@@ -673,6 +673,7 @@ function Automations() {
                 {a.preview === "turnovers" ? (
                   <TurnoverPreview label={a.alt} />
                 ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- static marketing screenshots, already sized and lazy-loaded
                   <img
                     src={a.img}
                     alt={a.alt}
@@ -729,6 +730,7 @@ function LessTyping() {
           <figure className="m-0 rounded-lg border border-[#d9e1dc] bg-white p-4">
             <div className="grid grid-cols-2 gap-2">
               <div>
+                {/* eslint-disable-next-line @next/next/no-img-element -- static marketing photo, already sized and lazy-loaded */}
                 <img
                   src="/marketing/touchup-before.jpg"
                   alt="An empty room photo straight from a phone, a little dark"
@@ -739,6 +741,7 @@ function LessTyping() {
                 <p className="mt-1.5 text-center text-[0.82rem] font-semibold text-[#59655f]">From the phone</p>
               </div>
               <div>
+                {/* eslint-disable-next-line @next/next/no-img-element -- static marketing photo, already sized and lazy-loaded */}
                 <img
                   src="/marketing/touchup-after.jpg"
                   alt="The same room photo after Vacantless touch-up, brighter"
