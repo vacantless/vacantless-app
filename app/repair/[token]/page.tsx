@@ -11,6 +11,7 @@ import {
   type DayWindow,
 } from "@/lib/repair-scheduling";
 import { submitTenantAvailability } from "./actions";
+import { resolveScheduleToken } from "@/lib/visit-units-server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,23 +22,6 @@ export const dynamic = "force-dynamic";
 // adds a free time), and that becomes the availability the operator reconciles.
 // Read by the service-role admin client, scoped strictly to the row whose token
 // matches; a wrong/expired token reveals nothing.
-
-type Row = {
-  supplier_windows: unknown;
-  tenant_availability: unknown;
-  chosen_date: string | null;
-  chosen_start_minute: number | null;
-  chosen_end_minute: number | null;
-  status: string;
-  token_expires_at: string | null;
-  organization: {
-    name: string | null;
-    brand_color: string | null;
-    brand_color_secondary: string | null;
-    logo_url: string | null;
-  } | null;
-  work_order: { title: string | null; property: { address: string } | null } | null;
-};
 
 function fmtFullDate(date: string): string {
   const [y, m, d] = date.split("-").map((n) => parseInt(n, 10));
@@ -62,29 +46,21 @@ export default async function TenantSchedulePage(
   const admin = createAdminClient();
   if (!admin) notFound();
 
-  const { data } = await admin
-    .from("work_order_appointments")
-    .select(
-      "supplier_windows, tenant_availability, chosen_date, chosen_start_minute, chosen_end_minute, status, token_expires_at, " +
-        "organization:organizations(name, brand_color, brand_color_secondary, logo_url), " +
-        "work_order:work_orders(title, property:properties(address))",
-    )
-    .eq("tenant_access_token", params.token)
-    .maybeSingle();
-  if (!data) notFound();
-  const row = data as unknown as Row;
+  // S864: a single-unit job's link, or one unit's link on a building-wide visit.
+  const row = await resolveScheduleToken(admin, params.token);
+  if (!row) notFound();
 
   const orgName = row.organization?.name || "Your property manager";
   const brand = accessibleBrand(row.organization?.brand_color || DEFAULT_BRAND_COLOR);
   const brandBg = brandGradientCss(row.organization?.brand_color, row.organization?.brand_color_secondary);
-  const address = row.work_order?.property?.address ?? null;
-  const jobTitle = row.work_order?.title ?? "a repair visit";
+  const address = row.address;
+  const jobTitle = row.jobTitle ?? "a repair visit";
 
   const supplier = sortWindows(
     normalizeWindows(Array.isArray(row.supplier_windows) ? (row.supplier_windows as DayWindow[]) : []),
   );
   const tenant = normalizeWindows(
-    Array.isArray(row.tenant_availability) ? (row.tenant_availability as DayWindow[]) : [],
+    Array.isArray(row.own_availability) ? (row.own_availability as DayWindow[]) : [],
   );
   const tenantKeys = new Set(tenant.map(windowKey));
 

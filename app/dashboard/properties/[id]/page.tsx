@@ -269,6 +269,7 @@ import { ConfirmPublishButton } from "./confirm-publish-button";
 import { DetectorsSection, type DetectorView } from "./detectors-section";
 import { computeEolDate, detectorStatus, type DetectorType } from "@/lib/detector-eol";
 import { EquipmentSection, type EquipmentView } from "./equipment-section";
+import { equipmentLabelFromQuery, EQUIPMENT_SCAN_NOTE } from "@/lib/equipment-label";
 import { SeasonalStepsSection, type SeasonalStepsView, type StepPhotoOption } from "./seasonal-steps-section";
 import { isImageMime } from "@/lib/seasonal-steps";
 import {
@@ -1066,6 +1067,13 @@ export default async function PropertyDetailPage(
       relist?: string;
       relisted?: string;
       tenancy?: string;
+      // Equipment label read (S864): outcome + prefill (target = "new" or a row id).
+      eqscan?: string;
+      eq_target?: string;
+      eq_make?: string;
+      eq_model?: string;
+      eq_serial?: string;
+      eq_year?: string;
       // Appliance plate/receipt scan (S364): outcome + extracted prefill fields.
       scan?: string;
       sc_type?: string;
@@ -1185,7 +1193,7 @@ export default async function PropertyDetailPage(
   const equipmentRowsEarly = early(supabase
     .from("unit_equipment")
     .select(
-      "id, equipment_type, location, install_date, install_year, service_life_years, quantity, notes, filter_size, filter_count",
+      "id, equipment_type, location, install_date, install_year, service_life_years, quantity, notes, filter_size, filter_count, make, model, serial",
     )
     .eq("property_id", params.id)
     .order("created_at", { ascending: true }));
@@ -1679,6 +1687,9 @@ export default async function PropertyDetailPage(
       notes: r.notes ?? null,
       filter_size: r.filter_size ?? null,
       filter_count: r.filter_count ?? null,
+      make: r.make ?? null,
+      model: r.model ?? null,
+      serial: r.serial ?? null,
       eolDate: computeEquipmentEol(input),
       status: equipmentStatusFor(input, detectorToday),
     };
@@ -5668,7 +5679,12 @@ export default async function PropertyDetailPage(
         }
         done={equipmentViews.length > 0 && equipmentAttention === 0}
       >
-        <EquipmentSection propertyId={p.id} equipment={equipmentViews} />
+        <EquipmentSection
+          propertyId={p.id}
+          equipment={equipmentViews}
+          labelPrefill={equipmentLabelFromQuery(searchParams as Record<string, string | undefined>)}
+          scanNote={searchParams.eqscan && searchParams.eqscan !== "ok" ? (EQUIPMENT_SCAN_NOTE[searchParams.eqscan] ?? null) : null}
+        />
       </CollapsibleSection>
 
       <CollapsibleSection

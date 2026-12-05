@@ -222,6 +222,7 @@ import {
 import { DOCUMENTS_BUCKET, removeDocuments } from "@/lib/documents-server";
 import { retentionUntil, pendingCaptureUntil } from "@/lib/document-retention";
 import { parseAssetImage, isVisionImageType } from "@/lib/asset-capture-vision";
+import { labelFieldsFromForm, equipmentLabelToQuery } from "@/lib/equipment-label";
 import { plateFieldsToQuery, normalizePendingDocId, type AssetDraft } from "@/lib/asset-capture";
 import { validateExpenseInput } from "@/lib/expenses";
 import { parseMoneyToCents } from "@/lib/tenancy";
@@ -5325,6 +5326,7 @@ export async function addEquipment(formData: FormData) {
     quantity: quantityRaw ?? 1,
     notes: String(formData.get("notes") ?? "").trim() || null,
     ...supplyFields(formData, "filter"),
+    ...labelFieldsFromForm(formData),
   });
 
   revalidatePath(`/dashboard/properties/${propertyId}`);
@@ -5357,12 +5359,53 @@ export async function updateEquipment(formData: FormData) {
       quantity: quantityRaw ?? 1,
       notes: String(formData.get("notes") ?? "").trim() || null,
       ...supplyFields(formData, "filter"),
+      ...labelFieldsFromForm(formData),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id);
 
   revalidatePath(`/dashboard/properties/${propertyId}`);
   redirect(`/dashboard/properties/${propertyId}?equipment=updated#equipment`);
+}
+
+// S864 (ownership item 5): read make, model, serial and year from a photo of a
+// furnace or water heater label (same reader as the appliance plate scan). Saves
+// NOTHING: the values come back on the URL and prefill the Add form ("new") or
+// that row's Edit form, and the owner checks them and presses Save. The photo is
+// not kept.
+export async function scanEquipmentLabel(formData: FormData) {
+  await requireCapability("manage_properties", "/dashboard/properties?forbidden=1");
+  const propertyId = String(formData.get("property_id") ?? "");
+  if (!propertyId) redirect("/dashboard/properties");
+  const rawTarget = String(formData.get("target") ?? "new").trim();
+  const target = /^[0-9a-f-]{36}$/i.test(rawTarget) ? rawTarget : "new";
+  const back = (params: Record<string, string>) =>
+    `/dashboard/properties/${propertyId}?${new URLSearchParams(params).toString()}#equipment`;
+
+  const file = formData
+    .getAll("label")
+    .find(
+      (f): f is File =>
+        typeof f === "object" && f !== null && "size" in f && (f as File).size > 0,
+    );
+  if (!file) redirect(back({ eqscan: "none", eq_target: target }));
+
+  const v = validateDocumentUpload({ type: file.type, size: file.size });
+  if (!v.ok || !isVisionImageType(file.type)) redirect(back({ eqscan: "badtype", eq_target: target }));
+
+  let bytes: Buffer;
+  try {
+    bytes = Buffer.from(await file.arrayBuffer());
+  } catch (err) {
+    console.error("scanEquipmentLabel: file read failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    redirect(back({ eqscan: "failed", eq_target: target }));
+  }
+
+  const result = await parseAssetImage(bytes, file.type);
+  if (!result.ok) redirect(back({ eqscan: result.reason, eq_target: target }));
+  redirect(back(equipmentLabelToQuery(result.draft, target)));
 }
 
 export async function removeEquipment(formData: FormData) {
