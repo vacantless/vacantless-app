@@ -224,7 +224,7 @@ ok("dashboard nav labels rentals plainly", nav.includes(`{ href: "/dashboard/pro
 ok("dashboard nav has a Renters primary item", nav.includes(`label: "Renters"`));
 ok("dashboard nav has a Viewings primary item", nav.includes(`label: "Viewings"`));
 ok("dashboard nav labels repairs plainly", nav.includes(`{ href: "/dashboard/maintenance", label: "Repairs" }`));
-ok("dashboard nav moves tenant lease work behind More", nav.includes(`label: "Tenants & leases"`));
+ok("dashboard nav has one Tenants link (S868b)", nav.includes(`label: "Tenants"`) && !nav.includes(`label: "Tenants & leases"`));
 ok("dashboard nav labels site setup as Rental sites", nav.includes(`label: "Rental sites"`));
 ok("dashboard nav does not expose old Properties label", !nav.includes(`label: "Properties"`));
 ok("dashboard nav does not expose old Leasing label", !nav.includes(`label: "Leasing"`));

@@ -75,6 +75,7 @@ import {
   conciergeUsageLabel,
   POSTING_ADDON_HREF,
   POSTING_OFFER,
+  POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 import { POSTING_OFFER_PROOF } from "@/lib/proof-stats";
 import { channelByKey, firstRunCostLine, firstRunIsFree } from "@/lib/distribution-channels";
@@ -999,7 +1000,7 @@ function ForYouHandoff({
             <ul className="mt-3 space-y-2.5">{open.map(renderRow)}</ul>
             {otherBox(otherOpen)}
             <ul className="mt-3 space-y-2.5">
-              {!postingBlocker && <PostingOfferCard />}
+              {!postingBlocker && POSTING_ADDON_ON_SALE && <PostingOfferCard />}
               {held.map(renderRow)}
             </ul>
             {otherBox(otherHeld)}

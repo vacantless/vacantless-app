@@ -194,10 +194,10 @@ export default function CompareShowingHeroPage() {
         <section className="py-14">
           <div className="mx-auto w-[min(920px,calc(100%-32px))]">
             <h2 className="mb-1 text-[1.5rem] font-extrabold tracking-tight">
-              Run on our own rentals first
+              Run for our launch partner first
             </h2>
             <p className="max-w-[64ch] leading-relaxed text-[#384a42]">
-              Vacantless has run the leasing for a real rental portfolio in Windsor, Ontario, since May 2026.
+              Vacantless has run the leasing for a rental portfolio in Windsor, Ontario, since May 2026. Our founder is a partner in the company that owns it.
             </p>
             <ProofStats stats={LEASING_PROOF_STATS} />
           </div>

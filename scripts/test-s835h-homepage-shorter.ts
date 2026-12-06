@@ -25,8 +25,9 @@ ok("the fold says how many features", /See all \{PAID_FEATURE_GROUPS\.reduce/.te
 ok("the support line stays open", paid.indexOf("PAID_SUPPORT_LINE") > paid.indexOf("</details>"));
 const plans = home.slice(home.indexOf("{PLANS.map"), home.indexOf('id="paid-plans"'));
 ok("plan cards are not folded", !plans.includes("<details"));
-ok("Posting and Rent collection share one row", /lg:grid-cols-2[^>]*>\s*<PostingAddonCard \/>\s*<RentOnlyCard \/>/.test(home));
-ok("both cards keep their anchors", home.includes('id="posting-addon"') && home.includes('id="rent-only"'));
+// S868: the Posting card left the homepage; Rent collection keeps its anchor.
+ok("no Posting card on the homepage", !home.includes("<PostingAddonCard"));
+ok("rent card keeps its anchor", home.includes('id="rent-only"'));
 
 // Then it runs the rest: three points open, the rest one tap away.
 ok("three points shown per card", /AUTOMATION_POINTS_SHOWN = 3/.test(home));

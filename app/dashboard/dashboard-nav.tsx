@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { setSelectedOrg } from "./org-actions";
 import { Icons } from "@/components/icons";
 import { badgeText, countSpoken, NO_COUNTS, titleWithCount, tabTotal, type NavCounts } from "@/lib/nav-counts";
+import { ALL_NAV_AREAS, navHrefHidden, type NavAreas } from "@/lib/nav-areas";
 
 // S858a (REVIEW-S857 quick win 2): numbers on the menu. Asked after the page
 // shows, again on each page change at most every 20 seconds, and when the tab
@@ -113,8 +114,10 @@ function CountBadge({ n, urgent, spoken, variant }: { n: number; urgent: boolean
 // items moved out of the old "More ▾" dropdown (which mixed core work beside
 // account settings) into a right-side ORG MENU keyed to the org name.
 //
-//   PRIMARY:  Today · Rentals · Renters · Viewings · Repairs · Money
-//   MORE ▾ :  Company settings · Rental sites · Messages & reminders · Plan/admin
+//   PRIMARY:  Today · Rentals · Renters · Viewings · Rental sites · then
+//             Tenants · Repairs · Money for an account that uses them (S868b)
+//   MORE ▾ :  Quick replies · Messages & reminders · Phone book · Unit progress
+//             · Company settings · Your plan · My settings
 //
 // "Rental sites" is the guided distribution/site-coverage front door, visible
 // behind More when DISTRIBUTION_WIZARD_ENABLED is set. Per S606, daily posting
@@ -176,28 +179,29 @@ const PRIMARY: NavItem[] = [
 
 // Org / account menu (behind the org pill on desktop; inline on mobile). These
 // are NOT daily work - they configure or step outside the operating surface.
-const ACCOUNT: NavItem[] = [
+// S868b: renter tools first (the menu has no submenus, so they sit together
+// right under the daily work), then Unit progress, then settings. The old
+// "Tenants & leases" entry was a second link to Tenants and is gone; Tenants
+// is in the bar for an account that uses it (lib/nav-areas.ts).
+const RENTER_TOOLS: NavItem[] = [
   // S750: the phone reply kit, first so it is one tap from the menu on a phone.
   { href: "/dashboard/replies", label: "Quick replies" },
+  { href: "/dashboard/automations", label: "Messages & reminders" },
   // S816b: every number in the account, one tap to call, text or copy.
   { href: "/dashboard/numbers", label: "Phone book" },
+];
+const ACCOUNT: NavItem[] = [
+  ...RENTER_TOOLS,
   // S788b: crew links and where each unit is at.
   { href: "/dashboard/crew", label: "Unit progress" },
   { href: "/dashboard/settings", label: "Company settings" },
-  { href: "/dashboard/automations", label: "Messages & reminders" },
-  {
-    href: "/dashboard/tenants",
-    label: "Tenants & leases",
-    match: ["/dashboard/tenancies", "/dashboard/people", "/dashboard/messages"],
-  },
   { href: "/dashboard/billing", label: "Your plan" },
   { href: "/dashboard/me", label: "My settings" },
 ];
 
 // S700: the post-lease surfaces a leasing-only customer does not see.
-// S758: Tenants & leases is open to every account (forms and the lease live
-// there): under More until the first tenancy, then in the bar (S759) with
-// Repairs and Money.
+// S868b: each one shows only for an account that uses it (lib/nav-areas.ts:
+// a tenancy, data in the area, or a feature flag). The pages stay open by URL.
 const POST_LEASE_HREFS = new Set([
   "/dashboard/tenants",
   "/dashboard/maintenance",
@@ -271,6 +275,7 @@ export function DashboardNav({
   capturesEnabled = false,
   distributionWizardEnabled = false,
   postLeaseEnabled = true,
+  areas = ALL_NAV_AREAS,
   userEmail = null,
 }: {
   orgName: string;
@@ -284,6 +289,8 @@ export function DashboardNav({
   distributionWizardEnabled?: boolean;
   /** S700: false hides Repairs, Money and Tenants & leases (lib/post-lease-surface.ts). */
   postLeaseEnabled?: boolean;
+  /** S868b: which of Tenants, Repairs and Money this account uses (lib/nav-areas.ts). */
+  areas?: NavAreas;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -293,7 +300,8 @@ export function DashboardNav({
   const accountRef = useRef<HTMLDivElement>(null);
   const [switching, startSwitch] = useTransition();
   const counts = useNavCounts(pathname);
-  useTitleCount(tabTotal(counts, postLeaseEnabled));
+  const showRepairs = postLeaseEnabled && areas.repairs;
+  useTitleCount(tabTotal(counts, showRepairs));
 
   // A real agent belongs to more than one org — only then does any switcher /
   // agent-book surface appear. Single-org users see the nav exactly as before.
@@ -308,19 +316,19 @@ export function DashboardNav({
     });
   }
 
-  const primary = postLeaseEnabled
-    ? PRIMARY
-    : PRIMARY.filter((item) => !POST_LEASE_HREFS.has(item.href));
-  // Tenants & leases lives in the bar once there is a tenancy, under More before.
+  // S868b order: Today, Rentals, Renters, Viewings, Rental sites, then the
+  // areas this account uses (Tenants, Repairs, Money).
+  const leasing = PRIMARY.filter((item) => !POST_LEASE_HREFS.has(item.href));
+  const postLease = PRIMARY.filter(
+    (item) => POST_LEASE_HREFS.has(item.href) && postLeaseEnabled && !navHrefHidden(item.href, areas),
+  );
+  const primary = [...leasing, ...(distributionWizardEnabled ? [DISTRIBUTION_WIZARD] : []), ...postLease];
   const account = [
-    ...(postLeaseEnabled
-      ? ACCOUNT.filter((item) => item.href !== "/dashboard/tenants")
-      : ACCOUNT),
-    ...(distributionWizardEnabled ? [DISTRIBUTION_WIZARD] : []),
+    ...ACCOUNT,
     ...(showAgentBook ? [AGENT_BOOK] : []),
     ...(referralsEnabled ? [REFERRALS] : []),
     // S710 audit: Captures files appliance plates and receipts, a post-lease job.
-    ...(capturesEnabled && postLeaseEnabled ? [CAPTURES] : []),
+    ...(capturesEnabled && postLeaseEnabled && (areas.repairs || areas.money) ? [CAPTURES] : []),
   ];
   const accountActive = account.some((u) => isActive(pathname, u));
   const initial = (orgName.trim()[0] ?? "V").toUpperCase();
@@ -530,7 +538,7 @@ export function DashboardNav({
               >
                 <span className="relative">
                   <span aria-hidden className="text-lg leading-5">{open ? "×" : "⋯"}</span>
-                  {!open && postLeaseEnabled && (
+                  {!open && showRepairs && (
                     <CountBadge {...countFor("/dashboard/maintenance", counts)} variant="phone" />
                   )}
                 </span>

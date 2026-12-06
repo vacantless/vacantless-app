@@ -125,6 +125,7 @@ const offer = {
   addonItemId: null as string | null,
   hasSubscription: true,
   subscriptionStatus: "active",
+  onSale: true,
 };
 ok("growth, live sub -> add", postingAddonOffer(offer) === "add");
 ok("free, no subscription -> add_free (S734)", postingAddonOffer({ ...offer, plan: "free", hasSubscription: false, subscriptionStatus: null }) === "add_free");
@@ -230,10 +231,12 @@ ok("no buy button when price unset (admin-only note)", billingPage.includes('add
 
 // --- 8. Homepage -------------------------------------------------------------
 const home = read("app/page.tsx");
-ok("homepage names the add-on under each paid plan (S779, S832b: one rental free first)", home.includes("addon: `We post one rental for you free. Add Posting, CA$${Math.round(POSTING_ADDON.priceCents / 100)} a month, for the rest. See below.`")); // S722b: the add-on has its own card
+// S868: Posting is no longer sold to new accounts: the homepage does not offer it.
+ok("homepage no longer offers the add-on (S868)", !home.includes("PostingAddonCard") && !home.includes("Add Posting, CA$"));
+ok("Posting is off sale, existing accounts keep it (S868)", read("lib/billing.ts").includes("export const POSTING_ADDON_ON_SALE = false;") && postingAddonOffer({ ...offer, onSale: false }) === "not_sold" && postingAddonOffer({ ...offer, onSale: false, addonActive: true, addonItemId: "si_1" }) === "on_bought");
 // S720: the homepage says Kijiji charges its own fee, as Billing does.
 // S767: the Posting card reads the one free-rental line, which names the Kijiji fee.
-ok("homepage says Kijiji charges its own fee", home.includes("{FREE_RENTAL_POSTING_LINE}") && read("lib/billing.ts").includes("Kijiji charges its own ad fee"));
+ok("billing still says Kijiji charges its own fee", read("lib/billing.ts").includes("Kijiji charges its own ad fee"));
 ok("homepage renders the add-on line", home.includes("{p.addon}"));
 
 // S714: no second buy button while a purchase is still landing.

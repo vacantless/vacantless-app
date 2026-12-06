@@ -39,7 +39,7 @@ ok("no em dash in plan copy", ![growth, prem].join(" ").includes("—"));
 ok("no parentheses in plan copy", !/[()]/.test([growth, prem].join(" ")));
 
 // Posting offer unchanged (no add-on rework in this pass).
-ok("posting: free with a live sub still needs growth", postingAddonOffer({ priceConfigured: true, plan: "free", addonActive: false, addonItemId: null, hasSubscription: true, subscriptionStatus: "active" }) === "needs_growth");
+ok("posting: free with a live sub still needs growth", postingAddonOffer({ priceConfigured: true, plan: "free", addonActive: false, addonItemId: null, hasSubscription: true, subscriptionStatus: "active", onSale: true }) === "needs_growth");
 
 // --- 3. Wiring: every books surface goes through canUseBooks --------------------
 const GATED = [

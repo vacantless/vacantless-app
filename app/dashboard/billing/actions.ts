@@ -44,6 +44,7 @@ import {
   bandRentalCap,
   asInterval,
   type BillingInterval,
+  POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 
 // Start a 30-day, founder-led pilot ($0/month, refundable $200 setup deposit
@@ -296,7 +297,7 @@ export async function startCheckout(formData: FormData) {
   // Same checkout, one more line item. Only when the add-on price exists; the
   // webhook turns Posting on once Stripe says the subscription is paid for.
   const addonPriceId = postingAddonPriceId(interval);
-  const withPosting = String(formData.get("with_posting") ?? "") === "1";
+  const withPosting = POSTING_ADDON_ON_SALE && String(formData.get("with_posting") ?? "") === "1";
   if (withPosting && !addonPriceId) redirect("/dashboard/billing?error=addon_not_configured");
   const lineItems: { price: string; quantity: number }[] = [{ price: priceId!, quantity: 1 }];
   if (withPosting && addonPriceId) lineItems.push({ price: addonPriceId, quantity: 1 });
@@ -330,6 +331,7 @@ export async function startPostingOnlyCheckout() {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_billing", "/dashboard/billing?forbidden=1");
+  if (!POSTING_ADDON_ON_SALE) redirect("/dashboard/billing?error=addon_not_configured");
   if (isPaidPlan(org.plan)) redirect("/dashboard/billing?error=addon_needs_growth#posting-addon");
   if (org.stripe_subscription_id && subscriptionGrantsPlan(org.subscription_status)) {
     redirect("/dashboard/billing?addon=already#posting-addon");
@@ -432,7 +434,7 @@ export async function startFoundingCheckout(formData: FormData) {
   // from the Billing page). One more line item; the $50 coupon comes off the
   // total, so $98 in the first year. The free time covers both items.
   const addonPriceId = postingAddonPriceId();
-  const withPosting = String(formData.get("with_posting") ?? "") === "1";
+  const withPosting = POSTING_ADDON_ON_SALE && String(formData.get("with_posting") ?? "") === "1";
   if (withPosting && !addonPriceId) redirect("/dashboard/billing?error=addon_not_configured");
   const lineItems: { price: string; quantity: number }[] = [{ price: priceId!, quantity: 1 }];
   if (withPosting && addonPriceId) lineItems.push({ price: addonPriceId, quantity: 1 });
@@ -644,6 +646,7 @@ export async function openBillingPortal() {
 export async function addPostingAddon() {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
+  if (!POSTING_ADDON_ON_SALE) redirect("/dashboard/billing?error=addon_not_configured");
   await requireCapability("manage_billing", "/dashboard/billing?forbidden=1");
 
   const stripe = getStripe();

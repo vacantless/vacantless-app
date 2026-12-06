@@ -943,6 +943,11 @@ export function postingAddonForSubscriptionEvent(input: {
   return null;
 }
 
+// S868 (REVIEW-S868, Noam's go 2026-12-06): the Posting add-on is no longer
+// sold to new accounts. Accounts that already have it keep it and can remove
+// it. Flip to true to sell it again.
+export const POSTING_ADDON_ON_SALE = false;
+
 // What the billing page's Posting card should offer.
 //   unavailable  add-on price not set: no buy button (admins see "Coming soon")
 //   on_bought    on, paid as a subscription item (can be removed)
@@ -956,7 +961,9 @@ export type PostingAddonOffer =
   | "add"
   /** S734: Free with no live subscription: buy Posting on its own ($49). */
   | "add_free"
-  | "needs_growth";
+  | "needs_growth"
+  /** S868: not sold to accounts that do not already have it. */
+  | "not_sold";
 export function postingAddonOffer(input: {
   priceConfigured: boolean;
   plan: string | null | undefined;
@@ -964,10 +971,13 @@ export function postingAddonOffer(input: {
   addonItemId: string | null | undefined;
   hasSubscription: boolean;
   subscriptionStatus: string | null | undefined;
+  /** S868: defaults to POSTING_ADDON_ON_SALE; tests pass true to check the sale path. */
+  onSale?: boolean;
 }): PostingAddonOffer {
   const on = canUseRobotPosting({ plan: input.plan, posting_addon_active: input.addonActive });
   if (on && input.addonItemId) return "on_bought";
   if (on) return "on_included";
+  if (!(input.onSale ?? POSTING_ADDON_ON_SALE)) return "not_sold";
   if (!input.priceConfigured) return "unavailable";
   if (
     isPaidPlan(input.plan) &&

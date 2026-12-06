@@ -140,7 +140,7 @@ ok("visits table is closed to the public", /enable row level security/.test(mig)
   ok("no visitors, no percent", sectionReach([]).every((r: { count: number; pct: number | null }) => r.count === 0 && r.pct === null));
   ok("too few visitors, no headline", halfwayLine(reach) === null);
   const many = Array.from({ length: 30 }, (_, i) => ({ visitor: `v${i}`, section: i < 10 ? "pricing" : "video" }));
-  ok("names where half are gone", halfwayLine(sectionReach(many)) === 'Half of visitors are gone before "It already runs on our own rentals".');
+  ok("names where half are gone", halfwayLine(sectionReach(many)) === 'Half of visitors are gone before "It already runs for our launch partner".');
   const deep = Array.from({ length: 30 }, (_, i) => ({ visitor: `v${i}`, section: "closing" }));
   ok("says when most reach the bottom", halfwayLine(sectionReach(deep)) === "More than half of visitors reach the bottom of the page.");
   ok("start date is a date", /^\d{4}-\d{2}-\d{2}$/.test(SECTION_COUNT_STARTED));

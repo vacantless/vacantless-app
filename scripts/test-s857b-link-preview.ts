@@ -23,7 +23,7 @@ ok("uses next/og", og.includes('from "next/og"'));
 ok("twitter image reuses the opengraph one", tw.includes("./opengraph-image") && tw.includes("size") && tw.includes("contentType"));
 ok("homepage sets the large twitter card", page.includes('twitter: { card: "summary_large_image" }'));
 ok("metadataBase is the www address", layout.includes('metadataBase: new URL("https://www.vacantless.com")'));
-ok("headline words match the homepage Hero", og.includes("Fill the vacancy.") && og.includes("Then the rental runs itself.") && page.includes("Fill the vacancy.") && page.includes("Then the rental runs itself."));
+ok("headline words match the homepage Hero", og.includes("Every renter answered") && og.includes("and booked.") && og.includes("You only show up.") && page.includes("Every renter answered and booked.") && page.includes("You only show up."));
 ok("free line is one the homepage states", og.includes("Free for one rental.") && page.includes("Free for one rental."));
 ok("no invented price", !/\$|CA\$|\d+ a month/.test(og));
 ok("literal brand hex, no css vars", og.includes("#17362f") && og.includes("#176044") && !og.includes("var(--"));

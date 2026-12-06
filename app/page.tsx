@@ -5,8 +5,8 @@ import { VendorCostTable } from "@/components/vendor-cost-table";
 import { SavingsBand } from "@/components/savings-band";
 import { MarketingHeader } from "@/components/marketing-chrome";
 import { OPERATOR_LINE } from "@/lib/operator-line";
-import { LEASING_PROOF_STATS, POSTING_PROOF, PROOF } from "@/lib/proof-stats";
-import { TIERS, FREE_RENTAL_POSTING_LINE, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, POSTING_ADDON, EXTRA_RENTAL } from "@/lib/billing";
+import { LEASING_PROOF_STATS, PROOF } from "@/lib/proof-stats";
+import { TIERS, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, EXTRA_RENTAL } from "@/lib/billing";
 import { HOW_TO_COUNT_WORD } from "@/lib/how-to-videos";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -19,13 +19,13 @@ export const metadata = {
   alternates: { canonical: "https://www.vacantless.com/" },
   // S790b: the title and description say the whole job, not only showings:
   // this is what Google results and link previews show first.
-  title: "Vacantless - Fill the vacancy, then the rental runs itself",
+  title: "Vacantless - Every renter answered and booked, Marketplace included",
   description:
-    "Ads posted to Kijiji, Rentals.ca and Zumper, every renter answered and booked, then rent, repairs, LTB notices, turnovers and taxes. Free for one rental, paid plans from CA$29 a month.",
+    "For Ontario rental operators and landlords: every renter from Facebook Marketplace, Kijiji, Rentals.ca and Zumper answered and booked, then rent, LTB notices and taxes. Free for one rental, paid plans from CA$29 a month.",
   openGraph: {
-    title: "Vacantless - Fill the vacancy, then the rental runs itself",
+    title: "Vacantless - Every renter answered and booked, Marketplace included",
     description:
-      "Ads posted, every renter answered and booked, then rent, repairs, LTB notices, turnovers and taxes. Free for one rental.",
+      "Every renter answered and booked, Facebook Marketplace included, then rent, LTB notices and taxes. Free for one rental.",
     url: "https://www.vacantless.com",
     siteName: "Vacantless",
     type: "website",
@@ -155,13 +155,13 @@ function Hero() {
     <section className="relative isolate border-b border-[#d9e1dc] bg-gradient-to-b from-white to-[#edf5f0]/90">
       <div className="mx-auto grid w-[min(1120px,calc(100%-32px))] items-center gap-12 py-14 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <div className="max-w-[590px]">
-          <Eyebrow>For Canadian landlords and property managers</Eyebrow>
+          <Eyebrow>For Ontario rental operators and landlords</Eyebrow>
           <h1 className="mb-[16px] max-w-[19ch] text-[clamp(2.2rem,4.6vw,3.4rem)] font-extrabold leading-[1.04] tracking-tight">
-            <span className="block">Fill the vacancy.{" "}</span>
-            <span className="block">Then the rental runs itself.</span>
+            <span className="block">Every renter answered and booked.{" "}</span>
+            <span className="block">You only show up.</span>
           </h1>
           <p className="mb-[26px] max-w-[34rem] text-[clamp(1.1rem,1.8vw,1.32rem)] font-semibold leading-[1.4] text-[#203029]">
-            Ads posted and kept up, every renter answered and booked, then rent, repairs, notices and taxes on any paid plan.
+            Facebook Marketplace, Kijiji, Rentals.ca, Zumper or your own link: each renter gets a reply in seconds, books a time and is reminded. You and the owner see it all in one list.
           </p>
           {/* S859b (REVIEW-S857-UI-DESIGN item 4a): two buttons, Start free
               then See a live account; Talk to our team is a text link. */}
@@ -190,7 +190,7 @@ function Hero() {
           {/* S799: say the Canadian fit in the first screen; the tools a
               visitor compares us with cannot post to Kijiji or fill an N4. */}
           <p className="mt-2 max-w-[34rem] text-[0.86rem] leading-snug text-[#59655f]">
-            Made for Canada: Kijiji, Rentals.ca, Zumper and Ontario&apos;s LTB forms.
+            Made in Toronto for Ontario: Marketplace, Kijiji, Rentals.ca, Zumper and the LTB forms. Your data is stored in Canada.
           </p>
         </div>
         {/* S859f: on phones the figures come before the product preview, so a
@@ -237,7 +237,7 @@ function HeroProofBar({ inline = false }: { inline?: boolean }) {
           ))}
         </ul>
         <p className="mt-3 text-[0.78rem] leading-snug text-[#59655f]">
-          On our own rentals in Windsor, Ontario, since May 2026. Your results will vary.
+          On rentals in Windsor, Ontario run by our launch partner, a company our founder is a partner in, since May 2026. Your results will vary.
         </p>
         <p className="mt-1 text-[0.86rem] font-semibold leading-snug text-[#384a42]">
           {WORKS_WITH_LINE}
@@ -253,7 +253,7 @@ function HeroProofBar({ inline = false }: { inline?: boolean }) {
    reminders + YES confirm + auto-release, rent-increase reminders with N1, the
    N4 / N12 tools (app/tools), the T776 package (Books & Tax). */
 const STOP_DOING: string[] = [
-  "Typing the same ad on four sites",
+  "Answering Marketplace messages one by one",
   "Answering \u201cis this still available?\u201d",
   "Driving to showings nobody comes to",
   "Missing the rent increase date",
@@ -418,9 +418,9 @@ function LeasingProof() {
   return (
     <section id="leasing" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
-        <SectionHead title="It already runs on our own rentals.">
-          Vacantless started as the system for the rentals its founder runs.
-          Here is what it has handled there since May 2026.
+        <SectionHead title="It already runs for our launch partner.">
+          A Windsor rental operator our founder is a partner in has leased with
+          Vacantless since May 2026. Here is what it has handled.
         </SectionHead>
         <div className="grid gap-4 sm:grid-cols-3">
           {LEASING_STATS.map((s) => (
@@ -438,8 +438,8 @@ function LeasingProof() {
           ))}
         </div>
         <p className="mt-4 text-[0.82rem] leading-relaxed text-[#59655f]">
-          Figures are from rentals the founder runs in Windsor, Ontario.
-          Your own results will vary.
+          Figures are from our launch partner’s rentals in Windsor, Ontario.
+          Our founder is a partner in that company. Your own results will vary.
         </p>
       </div>
     </section>
@@ -518,7 +518,7 @@ const HOW_STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Press Set Live",
-    body: "Your rental goes up on your Facebook Page and Marketplace. On every plan, we post one rental to Rentals.ca and Zumper too. Kijiji charges its own ad fee. With Posting, we post every rental. Every renter lands in the same place.",
+    body: "Your rental goes up on your Facebook Page, and the Marketplace kit fills in the Marketplace form. Put your booking link in any Kijiji, Rentals.ca or Zumper ad. Every renter lands in the same place.",
   },
   {
     title: "Show up",
@@ -1026,7 +1026,7 @@ function Pricing() {
     <section id="pricing" className="py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Priced by how many rentals you have.">
-          Free for one rental. Every paid plan has every feature. Pay yearly and get two months free.
+          Free for one rental. 2 to 5 rentals: Starter. 6 to 25: Growth. 26 to 75: Portfolio. Every paid plan has every feature. Pay yearly and get two months free.
         </SectionHead>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {PLANS.map((p) => (
@@ -1114,13 +1114,13 @@ function Pricing() {
             </div>
           </details>
           <p className="mt-4 text-[0.84rem] text-[#59655f]">
-            {PAID_SUPPORT_LINE}. More than 75 rentals? Portfolio adds CA${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental a month.
+            {PAID_SUPPORT_LINE}. More than 75 rentals? Portfolio adds CA${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental a month, or{" "}
+            <a href={CONTACT_HREF} className="font-semibold text-[#15211d] underline">talk to us</a>.
           </p>
         </div>
         <VendorCostTable className="mt-4" rowsFolded />
         {/* S835h: the two extras sit side by side on a wide screen. */}
-        <div className="mt-4 grid gap-4 lg:grid-cols-2 lg:items-start">
-          <PostingAddonCard />
+        <div className="mt-4">
           <RentOnlyCard />
         </div>
         <div className="mt-4 flex flex-col items-start justify-between gap-3 rounded-lg border border-[#6ca58d] bg-[#f4f7f5] p-[18px] sm:flex-row sm:items-center">
@@ -1177,68 +1177,6 @@ function RentOnlyCard() {
   );
 }
 
-/* S722: the Posting add-on gets its own card. Every line is live: sign in once
-   (S705-S717), free ads post as soon as the robot has them ready (S754 standing
-   setting; "approve each one" stays as a Billing switch), Kijiji
-   bills its own fee per ad on the landlord's account (S713). Add-on needs a
-   paid plan (lib/billing.ts canUseRobotPosting). */
-const POSTING_ADDON_INCLUDES: string[] = [
-  "We post your rental to Kijiji, Rentals.ca and Zumper for you",
-  "On your own accounts. You sign in to each site once",
-  "Ads go up as soon as they are ready, are kept up, and come down when the unit rents",
-  "Change the rent or photos, and we update your live ads",
-  "Every renter from those sites lands in the same list",
-];
-
-function PostingAddonCard() {
-  return (
-    <article
-      id="posting-addon"
-      className="grid gap-4 rounded-lg border border-[#d9e1dc] bg-white p-[22px] md:grid-cols-[minmax(0,240px)_1fr] md:items-start lg:grid-cols-1"
-    >
-      <div>
-        <p className="mb-1 text-[0.79rem] font-extrabold uppercase tracking-[0.08em] text-[var(--color-accent)]">
-          Add-on, any plan
-        </p>
-        <h3 className="mb-1 text-[1.08rem] font-semibold">Posting</h3>
-        <span className="block text-[1.9rem] font-extrabold leading-tight">
-          CA$49
-          <small className="text-[0.86rem] font-bold text-[#59655f]"> a month</small>
-        </span>
-      </div>
-      <div>
-        <ul className="mb-3 grid list-none gap-2 p-0">
-          {POSTING_ADDON_INCLUDES.map((f) => (
-            <li key={f} className="flex items-start gap-2 text-[0.86rem] leading-snug text-[#273832]">
-              <CheckMark />
-              {f}
-            </li>
-          ))}
-        </ul>
-        <p className="text-[0.84rem] leading-snug text-[#59655f]">
-          {FREE_RENTAL_POSTING_LINE} Facebook Page posting and the Marketplace kit are free on every plan. On a computer, the free Vacantless helper for Chrome fills in the Marketplace form for you.
-        </p>
-        {/* S737 (review item 12): what Posting did on real rentals. Figures
-            live in lib/proof-stats.ts and must stay true. */}
-        <div className="mt-4 rounded-lg border border-[#d9e1dc] bg-[#f4f7f5] p-4">
-          <p className="mb-1 text-[0.9rem] font-semibold text-[#15211d]">{POSTING_PROOF.title}</p>
-          <p className="text-[0.86rem] leading-snug text-[#273832]">{POSTING_PROOF.lines.join(" ")}</p>
-          <p className="mt-3 text-[0.86rem] leading-snug text-[#273832]">
-            <b className="text-[1.15rem] font-extrabold text-[#15211d]">{POSTING_PROOF.statValue}</b>{" "}
-            {POSTING_PROOF.statLabel} Every renter from every site lands in one list, with the booking link right away.
-          </p>
-          <p className="mt-2 text-[0.78rem] leading-snug text-[#59655f]">{POSTING_PROOF.footnote}</p>
-        </div>
-        {/* S742g: the one card on the page with no button (S740 review, item 3). */}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <SecondaryButton href="/signup?plan=posting">Start free, add Posting</SecondaryButton>
-          <span className="text-[0.84rem] text-[#59655f]">You add it on your Billing page after your first rental is in.</span>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 const PLANS: {
   name: string;
   price: string;
@@ -1259,9 +1197,6 @@ const PLANS: {
     priceNote: "a month",
     body: TIERS.free.blurb,
     includes: TIERS.free.features,
-    // S734: Posting works on Free too (review item 5). S767: the one Free
-    // rental is robot-posted to Rentals.ca and Zumper free; Posting covers more.
-    addon: "Posting, CA$49 a month, posts every other rental for you. See below.",
     cta: "Start free",
     href: "/signup",
   },
@@ -1280,7 +1215,6 @@ const PLANS: {
         `Up to ${(t.textCap ?? 0).toLocaleString("en-CA")} texts a month from your own number`,
         "Every feature listed below",
       ],
-      addon: `We post one rental for you free. Add Posting, CA$${Math.round(POSTING_ADDON.priceCents / 100)} a month, for the rest. See below.`,
       cta: `Choose ${t.name}`,
       href: `/signup?plan=${k}`,
       featured: k === "growth",
@@ -1362,6 +1296,10 @@ const QUESTIONS: { q: string; a: string }[] = [
   {
     q: "Who sees my renters' details?",
     a: "You and the teammates you add. We do not sell personal information.",
+  },
+  {
+    q: "Where is my data, and who holds the rent?",
+    a: "Your data is stored in Canada. Rent goes from the tenant's bank to yours through your own Stripe or Rotessa account. Vacantless never holds your money.",
   },
 ];
 

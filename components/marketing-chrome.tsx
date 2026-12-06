@@ -15,12 +15,12 @@ export const MARKETING_LINKS: Array<{ key: string; href: string; label: string }
   { key: "how", href: "/#how", label: "How it works" },
   { key: "pricing", href: "/#pricing", label: "Plans" },
   { key: "howto", href: "/how-to", label: "How-to videos" },
-  { key: "compare", href: "/compare/showinghero", label: "Vs ShowingHero" },
+  { key: "tools", href: "/tools", label: "Free tools" },
   { key: "realtors", href: "/realtors", label: "For realtors" },
   { key: "about", href: "/about", label: "About" },
 ];
 
-export type MarketingKey = "about" | "realtors" | "compare" | "howto" | "home";
+export type MarketingKey = "about" | "realtors" | "compare" | "tools" | "howto" | "home";
 
 export function MarketingHeader({ active }: { active?: MarketingKey }) {
   const cls = (k: string) =>

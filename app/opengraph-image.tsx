@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 // homepage Hero headline and its free-plan line (app/page.tsx). ImageResponse
 // cannot read CSS variables, so the hex values are app/globals.css
 // --color-primary (#17362f) and --color-accent-strong (#176044).
-export const alt = "Vacantless - Fill the vacancy. Then the rental runs itself.";
+export const alt = "Vacantless - Every renter answered and booked. You only show up.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -23,18 +23,19 @@ export default function OpengraphImage() {
           color: "#ffffff",
         }}
       >
-        <div style={{ display: "flex", fontSize: 40, fontWeight: 700, color: "#9fd8bf", marginBottom: 36 }}>
+        <div style={{ display: "flex", fontSize: 40, fontWeight: 700, color: "#9fd8bf", marginBottom: 28 }}>
           Vacantless
         </div>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 84, fontWeight: 800, lineHeight: 1.05 }}>
-          <div style={{ display: "flex" }}>Fill the vacancy.</div>
-          <div style={{ display: "flex" }}>Then the rental runs itself.</div>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 76, fontWeight: 800, lineHeight: 1.05 }}>
+          <div style={{ display: "flex" }}>Every renter answered</div>
+          <div style={{ display: "flex" }}>and booked.</div>
+          <div style={{ display: "flex" }}>You only show up.</div>
         </div>
         <div
           style={{
             display: "flex",
             alignSelf: "flex-start",
-            marginTop: 48,
+            marginTop: 40,
             padding: "14px 28px",
             borderRadius: 12,
             background: "#176044",

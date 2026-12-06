@@ -104,7 +104,7 @@ export const HOME_SECTIONS: readonly { id: string; label: string }[] = [
   { id: "stop-doing", label: "What you stop doing" },
   { id: "what-it-replaces", label: "What it replaces" },
   { id: "video", label: "See it work" },
-  { id: "leasing", label: "It already runs on our own rentals" },
+  { id: "leasing", label: "It already runs for our launch partner" },
   { id: "automations", label: "Then it runs the rest" },
   { id: "less-typing", label: "Less typing. Brighter photos." },
   { id: "how", label: "Set up in one sitting" },

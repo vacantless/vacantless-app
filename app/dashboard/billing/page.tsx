@@ -20,6 +20,7 @@ import {
   bandForRentals,
   PAID_FEATURE_GROUPS,
   PAID_SUPPORT_LINE,
+  POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 import {
   getStripe,
@@ -244,7 +245,7 @@ export default async function BillingPage(
 
   // S732: the founding offer with Posting, when the add-on price exists.
   const foundingPostingOffered =
-    foundingShown && foundingSpots > 0 && Boolean(postingAddonPriceId());
+    POSTING_ADDON_ON_SALE && foundingShown && foundingSpots > 0 && Boolean(postingAddonPriceId());
   const foundingWithPosting = foundingMonthlyCents({
     growthCents: TIERS.growth.priceCents,
     postingCents: POSTING_ADDON.priceCents,
@@ -804,7 +805,7 @@ export default async function BillingPage(
       <VendorCostTable className="mt-4" />
 
       {/* S713: the Posting add-on (CA$49 a month on top of Growth). */}
-      {addonOffer === "unavailable" ? (
+      {addonOffer === "not_sold" ? null : addonOffer === "unavailable" ? (
         viewerIsAdmin ? (
           <div
             id="posting-addon"
