@@ -107,6 +107,13 @@ ok("times-opened obeys its switch", reopen.includes("org.viewing_times_opened_en
 const avail = readFileSync("app/dashboard/availability/page.tsx", "utf8");
 ok("viewing times page says who is told", avail.includes("found no time that worked.") && avail.includes("When you open times at their building") && avail.includes("every-message#viewing_times_opened_enabled"));
 
+// S867: building visit messages sent through sendTenantMessageEmail each have a row.
+const ids = new Set(CATALOG_MESSAGES.map((m) => m.id));
+const bvs = readFileSync("lib/building-visit-server.ts", "utf8");
+const mact = readFileSync("app/dashboard/maintenance/actions.ts", "utf8");
+ok("extra job message is listed", ids.has("tenant-building-visit-extra-job") && mact.includes('"added_ask"'));
+ok("trade visit email is listed", ids.has("trade-building-visit") && bvs.includes("export async function sendTradeVisitEmail("));
+
 // 6. The notification events: every one lands in a group, and the agent list is real.
 const keys = new Set(NOTIFICATION_EVENTS.map((e) => e.key));
 ok("58 or more events", NOTIFICATION_EVENTS.length >= 58, NOTIFICATION_EVENTS.length);
