@@ -36,7 +36,7 @@ export const PUSH_KINDS: readonly PushKindInfo[] = [
   {
     kind: "emergency",
     label: "Emergency repairs",
-    hint: "A tenant reports an emergency (no heat, a leak, no power and so on).",
+    hint: "A tenant reports an emergency, or an urgent repair needs a stand-in trade.",
     events: [],
   },
   {

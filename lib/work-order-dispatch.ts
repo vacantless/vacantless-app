@@ -331,6 +331,10 @@ export function dispatchErrorMessage(code: string | undefined): string | null {
       return "Dispatch cancelled.";
     case "completed":
       return "Dispatch marked complete.";
+    case "standin_not_needed":
+      return "This job no longer needs a stand-in. Nothing was sent.";
+    case "standin_missing":
+      return "This trade has no stand-in with an email. Pick one under Trades, Edit.";
     default:
       return null;
   }

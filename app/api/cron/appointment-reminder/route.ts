@@ -22,6 +22,7 @@ import { formatDayWindow } from "@/lib/repair-scheduling";
 import { localDateString } from "@/lib/leasing-snapshot";
 import { canUseRepairSms } from "@/lib/billing";
 import { runVisitFollowupsForOrg } from "@/lib/visit-followup-server";
+import { runStandinAlertsForOrg } from "@/lib/standin-server";
 
 // Repair-appointment reminder sweep (S387, Slice 4) — the close-out of the
 // repair-scheduling matcher (work_order_appointments, 0095). For each CONFIRMED
@@ -177,6 +178,18 @@ export async function GET(req: NextRequest) {
     } catch (e: any) {
       summary.errors++;
       summary.details.push({ org: org?.id, error: `visit_followup:${String(e?.message ?? e)}` });
+    }
+  }
+
+  // S867: stand-in trade alerts for urgent jobs (one phone alert per dispatch,
+  // daytime only; nothing is sent to a trade). Per-org isolation.
+  for (const org of (orgs ?? []) as any[]) {
+    try {
+      const st = await runStandinAlertsForOrg(admin, org, { nowMs, dry });
+      if (st.details.length > 0) summary.details.push({ org: org.id, standin: st.details, alerted: st.alerted });
+    } catch (e: any) {
+      summary.errors++;
+      summary.details.push({ org: org?.id, error: `standin:${String(e?.message ?? e)}` });
     }
   }
 

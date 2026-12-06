@@ -97,6 +97,7 @@ import {
   unlistDirectoryTrade,
   addDirectoryTradeToRolodex,
   dispatchWorkOrderToTrade,
+  sendToStandin,
   approveDispatchSchedule,
   completeDispatch,
   cancelDispatch,
@@ -133,6 +134,8 @@ import {
   yourRatingLine,
 } from "@/lib/trade-ratings";
 import { requestNow } from "@/lib/request-time";
+import { standinReason, standinLine } from "@/lib/standin";
+import { isoDateInTz } from "@/lib/entry-notice";
 
 // Public app origin for the tenant pick-your-times link (matches lib/email.ts).
 const APP_ORIGIN = process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com";
@@ -197,6 +200,7 @@ type TradeRow = {
   city: string | null;
   supplier_window_rules?: unknown;
   may_enter_alone?: boolean;
+  standin_trade_contact_id?: string | null;
 };
 
 
@@ -788,7 +792,7 @@ export default async function MaintenancePage(
       .order("created_at", { ascending: false }),
     supabase
       .from("trade_contacts")
-      .select("id, name, trade_type, phone, email, note, archived, directory_opt_in, supplier_window_rules, city, may_enter_alone")
+      .select("id, name, trade_type, phone, email, note, archived, directory_opt_in, supplier_window_rules, city, may_enter_alone, standin_trade_contact_id")
       .eq("organization_id", org.id)
       .order("archived", { ascending: true })
       .order("name", { ascending: true }),
@@ -1064,6 +1068,47 @@ export default async function MaintenancePage(
         list.push({ id: m.id, sender: m.sender, body: m.body, created_at: m.created_at });
         dispatchMessagesByDispatch.set(m.dispatch_id, list);
       }
+    }
+  }
+
+  // S867 (phase 2 item 5): urgent jobs whose usual trade declined, has not
+  // accepted within an hour, or offered a date past tomorrow. The card offers
+  // one tap to the trade's stand-in; nothing is sent by itself.
+  const standinByWo = new Map<string, { line: string; standin: TradeRow | null; usualName: string; open: boolean }>();
+  const standinCandidates = canDispatch ? allOrders.filter((o) => o.priority === "urgent" && isActiveStatus(o.status)) : [];
+  if (standinCandidates.length > 0) {
+    const { data: lastData } = await supabase
+      .from("work_order_dispatches")
+      .select("work_order_id, trade_contact_id, trade_name_snapshot, dispatch_status, offered_at, proposed_date, scheduled_for")
+      .eq("organization_id", org.id)
+      .in("work_order_id", standinCandidates.map((o) => o.id))
+      .order("offered_at", { ascending: false });
+    type LastRow = {
+      work_order_id: string;
+      trade_contact_id: string | null;
+      trade_name_snapshot: string | null;
+      dispatch_status: string;
+      offered_at: string | null;
+      proposed_date: string | null;
+      scheduled_for: string | null;
+    };
+    const lastByWo = new Map<string, LastRow>();
+    for (const d of (lastData ?? []) as LastRow[]) if (!lastByWo.has(d.work_order_id)) lastByWo.set(d.work_order_id, d);
+    const nowMs = requestNow();
+    const todayLocal = isoDateInTz(nowMs, (org as { booking_timezone?: string | null }).booking_timezone ?? null);
+    for (const o of standinCandidates) {
+      const latest = lastByWo.get(o.id) ?? null;
+      const reason = standinReason({ priority: o.priority, jobOpen: true, latest, todayLocal, nowMs });
+      if (!reason || !latest) continue;
+      const usual = trades.find((t) => t.id === latest.trade_contact_id) ?? null;
+      const cand = usual?.standin_trade_contact_id ? trades.find((t) => t.id === usual.standin_trade_contact_id) ?? null : null;
+      const standin = cand && !cand.archived && !!cand.email?.trim() ? cand : null;
+      standinByWo.set(o.id, {
+        line: standinLine(latest.trade_name_snapshot ?? usual?.name ?? "", reason, latest),
+        standin,
+        usualName: usual?.name ?? latest.trade_name_snapshot ?? "this trade",
+        open: latest.dispatch_status !== "declined",
+      });
     }
   }
 
@@ -2205,8 +2250,31 @@ export default async function MaintenancePage(
                 {canDispatch &&
                   (() => {
                     const disp = activeDispatchByWo.get(o.id);
+                    const sb = standinByWo.get(o.id);
                     return (
                       <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50/70 p-3">
+                        {sb && (
+                          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                            <p className="text-sm font-medium text-amber-900">{sb.line}</p>
+                            {sb.standin ? (
+                              <form action={sendToStandin} className="mt-2 flex flex-wrap items-center gap-2">
+                                <input type="hidden" name="work_order_id" value={o.id} />
+                                <SubmitButton className={SECONDARY_ACTION_CLASS} pendingLabel="Sending…">
+                                  Send to {sb.standin.name}
+                                </SubmitButton>
+                                <span className="text-xs text-amber-900">
+                                  {sb.open ? `This takes the job back from ${sb.usualName} and tells them.` : "Your stand-in for this trade."}
+                                </span>
+                              </form>
+                            ) : (
+                              <p className="mt-1 text-xs text-amber-900">
+                                {sb.open ? "Cancel the dispatch to send it to another trade. " : "Send it to another trade below. "}
+                                To make this one tap next time, pick a stand-in for {sb.usualName} under{" "}
+                                <a href="#trades" className="font-medium underline">Trades, Edit</a>.
+                              </p>
+                            )}
+                          </div>
+                        )}
                         {disp ? (
                           <div>
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2755,6 +2823,21 @@ export default async function MaintenancePage(
                       <label className="flex items-start gap-2 text-xs text-gray-700">
                         <input type="checkbox" name="may_enter_alone" value="1" defaultChecked={!!t.may_enter_alone} className="mt-0.5" />
                         <span>I authorize this trade to go into a unit on their own when the tenant is out (after a proper notice of entry). Tenants are told who is coming in.</span>
+                      </label>
+                      <label className="grid gap-1 text-xs text-gray-700">
+                        <span>Stand-in for urgent jobs</span>
+                        <select name="standin_trade_contact_id" defaultValue={t.standin_trade_contact_id ?? ""} className={inputCls}>
+                          <option value="">None</option>
+                          {dispatchableTrades
+                            .filter((x) => x.id !== t.id)
+                            .map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name}
+                                {x.trade_type ? `, ${x.trade_type}` : ""}
+                              </option>
+                            ))}
+                        </select>
+                        <span className="text-gray-500">If this trade can&apos;t take an urgent job within an hour, we offer this one. You press Send.</span>
                       </label>
                       <div className="flex items-center gap-2">
                         <SubmitButton className={`${SECONDARY_ACTION_CLASS} justify-center`} pendingLabel="Saving…">

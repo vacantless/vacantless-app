@@ -491,6 +491,17 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     code: { push: ["lib/incident-notify-server.ts"] },
   },
   {
+    id: "you-alert-standin",
+    group: "you",
+    goesTo: "Each teammate who turned emergency alerts on, on each device they chose.",
+    includes: "What went wrong and your stand-in's name. The job goes only when you press Send.",
+    title: "Alert: an urgent repair needs a stand-in",
+    when: "Once per offer, 8 am to 9 pm. The trade declined, waited an hour, or offered a later date.",
+    channels: ["alert"],
+    control: { type: "elsewhere", href: "/dashboard/me#alerts", label: "My settings, Phone and computer alerts" },
+    code: { push: ["lib/standin-server.ts"] },
+  },
+  {
     id: "you-alert-rent-failed",
     group: "you",
     goesTo: "Account owners who turned alerts on, on each device they chose.",

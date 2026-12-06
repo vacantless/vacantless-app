@@ -60,6 +60,8 @@ import { splitAddressUnit } from "@/lib/address-unit";
 import { parseJobMinutes } from "@/lib/visit-plan";
 import { canFold, foldStatus, addedJobAskText, type FoldOrder } from "@/lib/visit-fold";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
+import { standinReason, validStandin } from "@/lib/standin";
+import { isActiveStatus as isOpenWorkOrderStatus } from "@/lib/work-orders";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
 import {
   validateDayWindow,
@@ -716,6 +718,10 @@ export async function updateTradeContact(formData: FormData) {
   if (!check.ok) redirect(`${BASE}?trade=${check.code}`);
 
   const supabase = createClient();
+  // S867: the stand-in must be another live trade of this account with an
+  // email (RLS scopes the read to the caller's org).
+  const { data: candRows } = await supabase.from("trade_contacts").select("id, archived, email");
+  const standinId = validStandin(id, s(formData, "standin_trade_contact_id"), (candRows ?? []) as { id: string; archived: boolean; email: string | null }[]);
   await supabase
     .from("trade_contacts")
     .update({
@@ -728,6 +734,7 @@ export async function updateTradeContact(formData: FormData) {
       // S864g: written authorization to enter on its own when the tenant is out.
       may_enter_alone: formData.get("may_enter_alone") === "1",
       may_enter_alone_at: formData.get("may_enter_alone") === "1" ? new Date().toISOString() : null,
+      standin_trade_contact_id: standinId,
     })
     .eq("id", id);
 
@@ -1269,6 +1276,97 @@ export async function cancelDispatch(formData: FormData) {
 
   revalidatePath(BASE);
   redirect(`${BASE}?disp=${d ? "cancelled" : "wrong_state"}`);
+}
+
+// S867 (phase 2 item 5): one tap to send an urgent job to the usual trade's
+// stand-in when the usual trade declined, has not accepted within an hour, or
+// offered a date later than tomorrow. Cancels the open offer (the trade is
+// told, as with Cancel dispatch), then dispatches to the stand-in through the
+// normal path. Never runs by itself.
+export async function sendToStandin(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?disp=forbidden`);
+  const org = await requireIncidentDispatch("");
+  if (!org.dispatch_terms_accepted_at) redirect(`${BASE}?disp=terms_required`);
+
+  const workOrderId = s(formData, "work_order_id");
+  if (!workOrderId) redirect(`${BASE}?disp=notfound`);
+  const supabase = createClient();
+
+  const { data: wo } = await supabase
+    .from("work_orders")
+    .select("id, status, priority")
+    .eq("id", workOrderId)
+    .maybeSingle();
+  if (!wo) redirect(`${BASE}?disp=notfound`);
+  const w = wo as { id: string; status: string; priority: string };
+
+  const { data: lastRows } = await supabase
+    .from("work_order_dispatches")
+    .select("id, trade_contact_id, dispatch_status, offered_at, proposed_date, scheduled_for, operator_note, trade_email_snapshot, trade_name_snapshot")
+    .eq("work_order_id", workOrderId)
+    .order("offered_at", { ascending: false })
+    .limit(1);
+  const latest = ((lastRows ?? []) as {
+    id: string;
+    trade_contact_id: string | null;
+    dispatch_status: string;
+    offered_at: string | null;
+    proposed_date: string | null;
+    scheduled_for: string | null;
+    operator_note: string | null;
+    trade_email_snapshot: string | null;
+    trade_name_snapshot: string | null;
+  }[])[0] ?? null;
+  const reason = standinReason({
+    priority: w.priority,
+    jobOpen: isOpenWorkOrderStatus(w.status),
+    latest,
+    todayLocal: isoDateInTz(Date.now(), org.booking_timezone),
+    nowMs: Date.now(),
+  });
+  if (!reason || !latest?.trade_contact_id) redirect(`${BASE}?disp=standin_not_needed#wo-${workOrderId}`);
+
+  const { data: usual } = await supabase
+    .from("trade_contacts")
+    .select("standin_trade_contact_id")
+    .eq("id", latest!.trade_contact_id as string)
+    .maybeSingle();
+  const standinId = (usual as { standin_trade_contact_id: string | null } | null)?.standin_trade_contact_id ?? null;
+  const { data: st } = standinId
+    ? await supabase.from("trade_contacts").select("id, archived, email").eq("id", standinId).maybeSingle()
+    : { data: null };
+  const stand = st as { id: string; archived: boolean; email: string | null } | null;
+  if (!stand || stand.archived || !/@/.test(stand.email ?? "")) redirect(`${BASE}?disp=standin_missing#wo-${workOrderId}`);
+
+  // Pull the open offer first (the one-active-dispatch index requires it).
+  if (latest!.dispatch_status !== "declined") {
+    const { data: pulled } = await supabase
+      .from("work_order_dispatches")
+      .update({ dispatch_status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("id", latest!.id)
+      .in("dispatch_status", ACTIVE_DISPATCH_STATUSES as unknown as string[])
+      .select("id");
+    if (!pulled || pulled.length === 0) redirect(`${BASE}?disp=wrong_state#wo-${workOrderId}`);
+    const ctx = await dispatchPartyContext(supabase, workOrderId);
+    await sendOrgNotification({
+      client: supabase,
+      org: notifyOrgOf(org),
+      eventKey: "dispatch.cancelled.trade",
+      audienceEmail: latest!.trade_email_snapshot,
+      vars: {
+        org_name: org.name ?? "Your property manager",
+        property_address: ctx.propertyAddress ?? "the property",
+        trade_name: latest!.trade_name_snapshot ?? "there",
+        job_title: ctx.jobTitle,
+      },
+    });
+  }
+
+  const fd = new FormData();
+  fd.set("work_order_id", workOrderId);
+  fd.set("trade_contact_id", stand!.id);
+  fd.set("operator_note", latest!.operator_note ?? "");
+  await dispatchWorkOrderToTrade(fd);
 }
 
 // S329: the operator replies to a trade's question on a dispatch (the dashboard
