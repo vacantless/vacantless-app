@@ -142,7 +142,7 @@ async function main() {
   ok("Free card does not promise posting", !TIERS.free.features.some((f) => promise.test(f)));
   ok("paid feature groups do not promise posting", !PAID_FEATURE_GROUPS.flatMap((g) => g.items).some((f) => promise.test(f)));
   ok("Fill pack copy does not promise posting", !promise.test([FILL_PACK_COPY.body, ...FILL_PACK_COPY.includes, FILL_PACK_COPY.kijiji].join(" ")));
-  ok("Fill pack: second live rental, applications, Kijiji helper", FILL_PACK_COPY.includes.some((f) => f.includes("on top of Free's one")) && FILL_PACK_COPY.includes.some((f) => f.includes("Applications")) && FILL_PACK_COPY.includes.some((f) => f.includes("Kijiji: we fill the form")));
+  ok("Fill pack: second live rental, applications, helper fill", FILL_PACK_COPY.includes.some((f) => f.includes("on top of Free's one")) && FILL_PACK_COPY.includes.some((f) => f.includes("Applications")) && FILL_PACK_COPY.includes.some((f) => f.includes("we fill the form, you press Post")));
   ok("Fill pack does not promise texts (Free has no renter texts)", !/text/i.test([FILL_PACK_COPY.body, ...FILL_PACK_COPY.includes].join(" ")));
   ok("homepage: no ROBOT_RENTALS_BY_PLAN, no posted-for-you plan lines", !home.includes("ROBOT_RENTALS_BY_PLAN") && !home.includes("rentals posted for you") && !home.includes("ads we posted for you"));
   ok("homepage Kijiji FAQ: paid straight to Kijiji", home.includes("You do, straight to Kijiji, when you press Post."));

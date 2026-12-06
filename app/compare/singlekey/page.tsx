@@ -1,3 +1,4 @@
+import { HELPER_FILL_LINE, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import { ComparePage, type CompareRow } from "@/components/compare-page";
 
 // S859h: Vacantless and SingleKey. SingleKey screens and guarantees; Vacantless
@@ -28,7 +29,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Ads on rental sites",
-    us: "Your Facebook Page, free. Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit to copy. Kijiji charges its own fee for each ad.",
+    us: `Your Facebook Page, free. ${HELPER_FILL_LINE}. ${KIT_OTHER_LINE}. Kijiji charges its own fee for each ad.`,
     them: "Not named on their tenant report page.",
   },
   {

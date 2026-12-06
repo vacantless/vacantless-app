@@ -9,6 +9,7 @@
 // purchasable paid plans (S299/S541 Stripe-product migrations). `core`/`plus` are the
 // retired leasing-era plans — recognized for any pre-migration org (see
 // isAnyPaidPlan / the entitlements matrix) but never offered for sale.
+import { HELPER_FILL_LINE, KIT_OTHER_LINE, KIT_SITES_LINE, KIJIJI_FILL_ON_STORE } from "@/lib/posting-copy";
 export type PlanKey =
   | "trial"
   | "free"
@@ -570,8 +571,8 @@ export const TIERS: Record<TierKey, TierInfo> = {
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
       "Posts to your Facebook Page, free",
       // S868j: no robot posting for new accounts on any plan.
-      "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer",
-      "Rentals.ca, Zumper and other sites: a ready kit to copy",
+      HELPER_FILL_LINE,
+      KIT_SITES_LINE,
       // S790b: unit progress links are on every plan (S788/S789).
       "Turnover links for your crew: each unit's stage, Drive photos pulled in",
       // S868e: PAD rent moved to paid plans. Free records rent by hand.
@@ -669,7 +670,7 @@ export const PAID_FEATURE_GROUPS: { head: string; items: string[] }[] = [
       "Booking pages, instant replies and reminders for every rental",
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
       // S868j: no plan posts for you. The helper fills the forms.
-      "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit to copy",
+      `${HELPER_FILL_LINE}. ${KIT_OTHER_LINE}`,
       "Renter wrote in a chat? Send the screenshot and they land in your list, with a reply ready",
       "Quick replies: ready answers on pets, parking and utilities, written for you",
     ],
@@ -929,7 +930,7 @@ export const FREE_RENTAL_POSTING_LINE = POSTING_ADDON_ON_SALE
 // S868j (Noam 2026-12-06): how every account made from the cutover on posts,
 // on every plan and with a Fill pack. We never post for them.
 export const SELF_POSTING_LINE =
-  "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Rentals.ca, Zumper and other sites: a ready kit to copy, with your booking link.";
+  `${HELPER_FILL_LINE}. ${KIT_SITES_LINE}, with your booking link.`;
 export function postingLineFor(legacyFreeRental: boolean): string {
   return legacyFreeRental ? FREE_RENTAL_POSTING_LINE : SELF_POSTING_LINE;
 }
@@ -940,7 +941,9 @@ export const FREE_RENTAL_POSTING_SHORT = "Free for one rental";
 export const POSTING_ADDON_NOTE_ON_SALE = "Part of the Posting add-on. $49 a month.";
 // S868j: true for every account (a new one never had a free robot rental).
 export const POSTING_ADDON_NOTE_NOT_SOLD =
-  "Post this one yourself. Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit with your booking link.";
+  KIJIJI_FILL_ON_STORE
+    ? "Post this one yourself. Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit with your booking link."
+    : "Post this one yourself with the ready kit and your booking link.";
 export const POSTING_ADDON_NOTE = POSTING_ADDON_ON_SALE ? POSTING_ADDON_NOTE_ON_SALE : POSTING_ADDON_NOTE_NOT_SOLD;
 export const POSTING_ADDON_HREF = "/dashboard/billing#posting-addon";
 

@@ -1,7 +1,7 @@
 // S802 (REVIEW-S799 item 9): which how-to videos the "?" in the dashboard
 // header opens on each page. First match wins, so longer paths come first.
 // A page with no match gets the full list of videos instead.
-import { HOW_TO_VIDEOS } from "./how-to-videos";
+import { HOW_TO_SHOWN, HOW_TO_VIDEOS } from "./how-to-videos";
 
 export const HELP_EMAIL = "hello@vacantless.com";
 
@@ -58,10 +58,10 @@ export type HelpVideo = (typeof HOW_TO_VIDEOS)[number];
 /** The videos for a page, most useful first; [] means show the full list. */
 export function helpVideosFor(pathname: string | null | undefined): HelpVideo[] {
   const p = (pathname ?? "").split(/[?#]/)[0].replace(/\/+$/, "") || "/";
-  if (p === "/dashboard") return HOME_VIDEOS.map((n) => HOW_TO_VIDEOS.find((v) => v.n === n)!).filter(Boolean);
+  if (p === "/dashboard") return HOME_VIDEOS.map((n) => HOW_TO_SHOWN.find((v) => v.n === n)!).filter(Boolean);
   for (const [prefix, nums] of PAGE_HELP_ROUTES) {
     const hit = prefix.endsWith("/") ? p.startsWith(prefix) && p.length > prefix.length : p === prefix || p.startsWith(prefix + "/");
-    if (hit) return nums.map((n) => HOW_TO_VIDEOS.find((v) => v.n === n)!).filter(Boolean);
+    if (hit) return nums.map((n) => HOW_TO_SHOWN.find((v) => v.n === n)!).filter(Boolean);
   }
   return [];
 }

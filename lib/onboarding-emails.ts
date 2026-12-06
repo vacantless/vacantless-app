@@ -7,6 +7,7 @@
 // Each account gets each email once (organizations.onboarding_email_step).
 // Accounts made before this shipped never get them: the cron passes a cutoff.
 // Pure, so the wording and the timing are unit tested.
+import { HELPER_FILL_SITES } from "@/lib/posting-copy";
 import type { Stage } from "./new-account-watch";
 import { HOW_TO_COUNT_WORD } from "./how-to-videos";
 import { MARKETPLACE_HELPER_INSTALL_URL } from "./marketplace-helper";
@@ -79,8 +80,8 @@ export function decideOnboardingEmail(args: {
     const steps = [
       "1. Add your rental.",
       "2. Set the times you can show it.",
-      "3. Connect your rental sites. One site is enough to begin: your Facebook Page, the helper for Marketplace, Kijiji, Rentals.ca or Zumper. Add the others later.",
-      "4. Press Set Live. We post it on every site you connected.",
+      "3. Connect your rental sites. One site is enough to begin: your Facebook Page, or the helper for Marketplace on a computer. Add the others later.",
+      `4. Press Set Live. Your Facebook Page posts from here. For ${HELPER_FILL_SITES}, the helper fills the form and you press Post. Other sites get a ready kit to copy.`,
     ].join("\n");
     const nextLine = next
       ? `Your next step: ${next.line}`

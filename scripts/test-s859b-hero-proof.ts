@@ -30,7 +30,7 @@ ok("bar reads the figures from PROOF", bar.includes("PROOF.inquiries") && bar.in
 ok("no hard-coded figures in the bar", !bar.includes(String(PROOF.inquiries)) && !bar.includes(String(PROOF.viewings)));
 ok("bar keeps the honest label", bar.includes("Your results will vary") && bar.includes("Windsor"));
 ok("9 in 10 is of renters who booked", bar.includes("of renters who booked"));
-ok("works-with line names, no logos", bar.includes("Works with Kijiji, Rentals.ca, Zumper, Facebook Marketplace, Stripe and Rotessa.") && !/<img|<Image/.test(bar));
+ok("works-with line names, no logos", bar.includes("Answers renters from Facebook Marketplace, Kijiji and Zumper. Collects rent through your own Stripe or Rotessa account.") && !/<img|<Image/.test(bar));
 // S859f: phones see the figures before the product preview; desktop keeps the band.
 ok("phones: bar before the preview", hero.indexOf("<HeroProofBar inline />") > 0 && hero.indexOf("<HeroProofBar inline />") < hero.indexOf("<ProductPreview />"));
 ok("desktop: band after the grid", hero.lastIndexOf("<HeroProofBar />") > hero.indexOf("<ProductPreview />"));

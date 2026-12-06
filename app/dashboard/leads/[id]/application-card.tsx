@@ -49,7 +49,7 @@ const BANNERS: Record<string, { tone: "ok" | "warn" | "err"; text: string }> = {
   exists: { tone: "warn", text: "That person already has an open application here." },
   contact: { tone: "err", text: "Add an email or phone number for that person first." },
   error: { tone: "err", text: "Couldn't create the application. Please try again." },
-  upgrade: { tone: "warn", text: "Rental applications come with Starter and up." },
+  upgrade: { tone: "warn", text: "Rental applications come with Landlord and up." },
   ext_sent: { tone: "ok", text: "Application link sent. They got an email with your own application form." },
   ext_copy: { tone: "warn", text: "They have no email on file, so copy your application link below and text it." },
   credit_emailed: { tone: "ok", text: "Credit check asked for. They got an email with your credit check link." },
@@ -117,7 +117,7 @@ export function ApplicationCard(p: {
         <h3 className="text-xs font-medium uppercase tracking-wider text-gray-500">Application and offer</h3>
         <p className="mt-3 text-sm text-gray-500">
           Signed rental applications and offers are part of{" "}
-          <span className="font-medium text-gray-700">Starter and up</span>.{" "}
+          <span className="font-medium text-gray-700">Landlord and up</span>.{" "}
           <Link href="/dashboard/billing" className="font-medium text-brand hover:underline">
             Upgrade
           </Link>

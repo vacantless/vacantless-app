@@ -102,7 +102,7 @@ type RentalLaunchState = {
  * operator's behalf. Exact wording is Noam's.
  */
 const POSTING_SAFETY_PROMISE =
-  "We post on your own accounts and save the link to every ad. A site's fee always waits for you.";
+  "Ads go up on your own accounts. We save the link to every ad. A site's fee always waits for you.";
 
 const LAUNCH_STATE_CLASS: Record<RentalLaunchState["tone"], string> = {
   ready: "border-sky-200 bg-sky-50 text-sky-700",

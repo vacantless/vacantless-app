@@ -1,3 +1,4 @@
+import { HELPER_FILL_SITES, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
@@ -124,7 +125,7 @@ export default async function SitesSetupPage(
           // S868j: accounts made from 2026-12-07 get no robot posting. They
           // still connect sites so renters' emails reach Vacantless.
           !access.addonActive && !access.legacyFreeRental
-            ? "Connect a site once so renters who write there reach you here. Marketplace and Kijiji: we fill the form, you press Post. Use the helper on a computer. Other sites get a ready kit to copy."
+            ? `Connect a site once so renters who write there reach you here. ${HELPER_FILL_SITES}: we fill the form, you press Post. Use the helper on a computer. ${KIT_OTHER_LINE}.`
             : firstTime
             ? "Connect a site once. After that, we post your rental there and keep the ad up."
             : "Sign in to each site. After that, post a rental and it goes up on every connected site. We keep the ads up and take them down when it rents. If a site signs you out, we tell you."

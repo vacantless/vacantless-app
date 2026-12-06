@@ -7,6 +7,7 @@
 // (claude/AUDIT-S777-MARKETING-COVERAGE.md). A video is a how-to from
 // lib/how-to-videos until its friction video is filmed; null = no video yet.
 
+import { HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE } from "@/lib/posting-copy";
 export type FrictionPage = {
   slug: string;
   /** The problem as a landlord would search it. */
@@ -135,13 +136,13 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "Take every ad down the day the unit rents.",
     ],
     how: [
-      "The helper fills in the Marketplace and Kijiji forms on a computer. You press Post.",
+      `The helper fills in the ${HELPER_FILL_SITES} ${KIJIJI_FILL_ON_STORE ? "forms" : "form"} on a computer. You press Post.`,
       "Other sites get a ready kit with your booking link.",
       "Rented? You see every ad still up, so none is left behind.",
     ],
     plan: "Free for one rental. Kijiji charges its own ad fee.",
-    video: 4,
-    film: { seconds: 39, youtube: "QAaUbTm_voM" },
+    // S870c: the video and film showed robot posting; hidden until re-shot.
+    video: null,
   },
   {
     slug: "late-rent",
@@ -155,7 +156,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
     how: [
       "Rent by pre-authorized debit through your own Stripe or Rotessa account.",
       "A free N4 for unpaid rent and N8 for rent that is always late.",
-      "On Growth, the Ontario Board forms fill from your tenant's details.",
+      "On a paid plan, the Ontario Board forms fill from your tenant's details.",
     ],
     plan: "The N4 and N8 tools are free. Rent collection is on any paid plan.",
     video: 9,
@@ -171,7 +172,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
     ],
     how: [
       "A free calculator fills the N1 with this year's guideline.",
-      "On Growth, we email you before the last day to serve.",
+      "On a paid plan, we email you before the last day to serve.",
     ],
     plan: "The calculator is free. Reminders are on any paid plan.",
     video: 9,
@@ -237,7 +238,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
     ],
     how: [
       "Free tools fill the N4, N8, N12 and N1 and check the dates.",
-      "On Growth, the other Board forms fill from your tenant's details.",
+      "On a paid plan, the other Board forms fill from your tenant's details.",
     ],
     plan: "The tools are free, no sign-up.",
     video: 9,

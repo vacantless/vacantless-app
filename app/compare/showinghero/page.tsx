@@ -1,3 +1,4 @@
+import { HELPER_FILL_LINE, KIT_SITES_LINE } from "@/lib/posting-copy";
 import { LEASING_PROOF_STATS } from "@/lib/proof-stats";
 import {
   MarketingCta,
@@ -60,7 +61,7 @@ const COMPARE_ROWS: Row[] = [
   },
   {
     topic: "Rental sites",
-    us: "Your Facebook Page, free. Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Rentals.ca, Zumper and other sites: a ready kit to copy, with your booking link. Kijiji charges its own fee for each ad.",
+    us: `Your Facebook Page, free. ${HELPER_FILL_LINE}. ${KIT_SITES_LINE}, with your booking link. Kijiji charges its own fee for each ad.`,
     them: "25+ listing sites, not named on their pricing page. None is named as Canadian (see the next row).",
   },
   {

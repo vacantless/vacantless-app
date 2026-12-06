@@ -134,7 +134,7 @@ export async function TeamSection({
           )}
           {limit === 0 ? (
             <p className="mt-2 text-sm text-gray-600">
-              Teammates come with Starter and up. Right now only you can sign in.{" "}
+              Teammates come with Landlord and up. Right now only you can sign in.{" "}
               <Link href="/dashboard/billing" className="font-medium text-brand underline">
                 See prices
               </Link>
@@ -142,7 +142,7 @@ export async function TeamSection({
           ) : left === 0 ? (
             <p className="mt-2 text-sm text-gray-600">
               {limit === 1
-                ? "Your one helper seat is in use. Remove them or cancel the invite to add someone else. Starter and up come with more seats."
+                ? "Your one helper seat is in use. Remove them or cancel the invite to add someone else. Landlord and up come with more seats."
                 : `All ${limit} teammate seats are in use. Remove someone or cancel an invite to add another.`}
             </p>
           ) : (

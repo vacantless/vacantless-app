@@ -53,7 +53,7 @@
       "addon": "Option Publication",
       "addonSub": "Avec Publication, nous publions vos annonces ici pour vous, sur votre propre compte. 49 $ par mois, avec Gratuit ou Growth. Vous approuvez chaque annonce d'abord.",
       "addonOff": "Votre propre annonce",
-      "addonSubOff": "Publiez celle-ci vous-même. Kijiji : nous remplissons le formulaire, vous appuyez sur Publier, avec l'assistant sur un ordinateur. Autres sites : une trousse prête avec votre lien de réservation."
+      "addonSubOff": "Publiez celle-ci vous-même avec la trousse prête et votre lien de réservation."
     },
     "buttons": {
       "login": "Ajoutez votre compte {name}",

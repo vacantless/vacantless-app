@@ -13,7 +13,7 @@ export const metadata = {
 
 // Operator + address live in lib/operator-line (one source of truth, S729).
 const GOVERNING_LAW = "the Province of Ontario, Canada";
-const LAST_UPDATED = "November 6, 2026";
+const LAST_UPDATED = "December 6, 2026";
 const CONTACT_EMAIL = "hello@vacantless.com";
 
 export default function TermsPage() {
@@ -69,7 +69,7 @@ export default function TermsPage() {
         <P>
           Vacantless is not a bank, money transmitter, or payment processor and
           never holds your funds. Where you collect rent through the Service, the
-          payment is processed by a third party (Stripe), you are the merchant
+          payment is processed by a third party (Stripe or Rotessa), you are the merchant
           of record, and funds settle directly
           to you. Those processors charge their own fees, set and deducted by
           them; Vacantless adds no fee of its own on rent payments. Your use of a
@@ -81,10 +81,11 @@ export default function TermsPage() {
         <H2>Subscriptions, billing, and cancellation</H2>
         <List
           items={[
-            "Vacantless offers a Free plan, paid Starter, Growth and Portfolio plans and a paid Posting add-on. Paid subscription fees are separate from any fees a rental site or payment processor charges.",
-            "Paid plans are billed in advance on a recurring monthly basis until cancelled. Prices are in CAD unless stated otherwise and do not include sales tax. Where we are required to charge GST/HST or another sales tax, it is added to the price and shown on your invoice.",
+            "Vacantless offers a Free plan, paid Landlord and Operator plans, and the Fill pack, a one-time purchase for one rental for 30 days. Fees we charge are separate from any fees a rental site (for example Kijiji's ad fee) or a payment processor charges.",
+            "Paid plans are billed in advance, monthly or yearly as you choose, and renew until cancelled. The Fill pack is charged once and never renews. Prices are in CAD unless stated otherwise and do not include sales tax. Where we are required to charge GST/HST or another sales tax, it is added to the price and shown on your invoice.",
             "You can cancel at any time. Cancellation stops future billing; your paid access continues until the end of the current billing period.",
-            "Except where required by law, subscription fees already paid are non-refundable, including for partial periods.",
+            "Except where required by law or stated here, fees already paid are non-refundable, including for partial periods. The Fill pack is refunded in full if you email hello@vacantless.com within 7 days of paying and, by then, no ad for that rental has gone live and no renter has written in about it.",
+            "Plans we no longer sell, such as Growth or the Posting add-on, continue on the terms you bought them under.",
             "We may change plan features or pricing with reasonable notice; changes take effect at your next billing period.",
           ]}
         />

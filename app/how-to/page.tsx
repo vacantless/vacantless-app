@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { MarketingHeader } from "@/components/marketing-chrome";
 import { VacantlessMark } from "../../components/vacantless-mark";
-import { HOW_TO_COUNT_WORD, HOW_TO_VIDEOS, howToVideoSrc, howToPosterSrc } from "@/lib/how-to-videos";
+import { HOW_TO_COUNT_WORD, HOW_TO_SHOWN, howToVideoSrc, howToPosterSrc } from "@/lib/how-to-videos";
 
 // S726: the how-to videos (recorded on the S712 test account, captions
 // only). Public, so the welcome email and the getting-started page can link
@@ -29,7 +29,7 @@ export default function HowToPage() {
           Each one walks a real screen in Vacantless with captions, so you can watch with the sound off.
         </p>
         <ol className="mt-10 grid list-none gap-8 p-0 sm:grid-cols-2">
-          {HOW_TO_VIDEOS.map((v) => (
+          {HOW_TO_SHOWN.map((v, i) => (
             <li key={v.n} id={`video-${v.n}`} className="scroll-mt-6">
               <video
                 className="aspect-video w-full rounded-lg border border-[#d9e1dc] bg-[#edf5f0]"
@@ -40,7 +40,7 @@ export default function HowToPage() {
                 playsInline
               />
               <h2 className="mt-3 text-[1.1rem] font-bold">
-                {v.n}. {v.title} <span className="text-[0.85rem] font-semibold text-[#59655f]">({v.seconds} s)</span>
+                {i + 1}. {v.title} <span className="text-[0.85rem] font-semibold text-[#59655f]">({v.seconds} s)</span>
               </h2>
               <p className="mt-1 text-[0.95rem] leading-relaxed text-[#59655f]">{v.line}</p>
             </li>

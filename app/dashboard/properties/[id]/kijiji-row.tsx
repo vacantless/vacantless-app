@@ -1,4 +1,5 @@
 "use client";
+import { KIJIJI_FILL_ON_STORE } from "@/lib/posting-copy";
 
 import { useEffect, useState } from "react";
 import {
@@ -204,6 +205,9 @@ export function KijijiRow({ propertyId, kit }: { propertyId: string; kit: Kijiji
             </div>
           ) : null}
         </div>
+      ) : !KIJIJI_FILL_ON_STORE && (helper === "old" || helper === "absent") ? (
+        // S870c: the Store helper (1.2.8) cannot fill Kijiji yet, so offer the kit only.
+        <p className="mt-2 text-[12px] text-gray-600">Copy the kit below into Kijiji&apos;s form. You press Post.</p>
       ) : helper === "old" ? (
         <p className="mt-2 text-[12px] text-amber-800">
           Your Vacantless helper is an older version. Update it in Chrome, then reload this page.

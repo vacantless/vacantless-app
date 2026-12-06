@@ -336,7 +336,7 @@ const REPORT_INFO: Record<string, string> = {
 const REPORT_ERROR: Record<string, string> = {
   forbidden: "You don't have permission to triage tenant reports.",
   notfound: "That report could not be found.",
-  locked: "Tenant issue reporting comes with Starter and up. Upgrade to turn it on.",
+  locked: "Tenant issue reporting comes with Landlord and up. Upgrade to turn it on.",
   failed: "Something went wrong handling that report. Please try again.",
   message: "That one is a message, not a repair. Mark it handled instead.",
 };
@@ -1586,7 +1586,7 @@ export default async function MaintenancePage(
                 <p className="mt-1 text-sm text-gray-600">
                   Give each tenancy a private link to report a maintenance problem with photos or a
                   short video. Reports land here for you to approve as a repair. No tenant
-                  account needed. Available on Starter and up.
+                  account needed. Available on Landlord and up.
                 </p>
               </div>
               <Link

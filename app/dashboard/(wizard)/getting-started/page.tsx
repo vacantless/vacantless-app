@@ -24,7 +24,7 @@ import { FocusActiveStep } from "./focus-step";
 import { distributionWizardEnabled } from "@/lib/stage-wizard-nav";
 import { teammateLimit } from "@/lib/team";
 import { TRANSLATE_HINT, TRANSLATE_LANGUAGE_NAMES } from "@/lib/translate-hint";
-import { HOW_TO_PATH, HOW_TO_COUNT_WORD, HOW_TO_VIDEOS } from "@/lib/how-to-videos";
+import { HOW_TO_PATH, HOW_TO_COUNT_WORD, HOW_TO_SHOWN } from "@/lib/how-to-videos";
 
 export const dynamic = "force-dynamic";
 
@@ -315,7 +315,7 @@ export default async function GettingStartedPage(props: GettingStartedPageProps)
       <div className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
         <p className="font-medium text-gray-900">Prefer to watch? {HOW_TO_COUNT_WORD} short videos, about a minute each.</p>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-          {HOW_TO_VIDEOS.map((v) => (
+          {HOW_TO_SHOWN.map((v) => (
             <a
               key={v.n}
               href={`${HOW_TO_PATH}#video-${v.n}`}

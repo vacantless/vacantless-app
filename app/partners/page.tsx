@@ -21,9 +21,9 @@ const PARTNER_EMAIL = "partners@vacantless.com";
 
 /** Monthly plan prices in dollars (lib/billing.ts PLANS). Commission is worked out from these. */
 const PLANS: { name: string; price: number; rentals: string }[] = [
-  { name: "Portfolio", price: 149, rentals: "up to 75 rentals" },
-  { name: "Growth", price: 79, rentals: "up to 25 rentals" },
-  { name: "Starter", price: 29, rentals: "up to 5 rentals" },
+  { name: "Operator 75", price: 149, rentals: "up to 75 rentals" },
+  { name: "Operator 25", price: 79, rentals: "up to 25 rentals" },
+  { name: "Landlord", price: 29, rentals: "up to 9 rentals" },
 ];
 const BONUS_MONTHS = 2;
 const SHARE = 0.2;

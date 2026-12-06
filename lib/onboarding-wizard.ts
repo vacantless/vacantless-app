@@ -146,7 +146,7 @@ const STEP_DEFS: StepDef[] = [
     group: "start",
     label: "Get renter emails here",
     description:
-      "Kijiji, Rentals.ca and Zumper email you when a renter writes. Send those emails to your Vacantless address once. Each renter then lands on Today and gets your booking link. Done when the first one comes in.",
+      "Kijiji and Zumper email you when a renter writes. Send those emails to your Vacantless address once. Each renter then lands on Today and gets your booking link. Done when the first one comes in.",
     href: "/dashboard/sites?from=getting-started#renter-emails",
     cta: "Set it up",
   },
@@ -155,7 +155,7 @@ const STEP_DEFS: StepDef[] = [
     group: "start",
     label: "Set your rental live",
     description:
-      "Press Set Live on your rental. Then post it: the helper fills the Kijiji form, and other sites get a ready kit. Done when one ad is live.",
+      "Press Set Live on your rental. Then post it: the helper fills the form or you copy the ready kit, and you press Post. Done when one ad is live.",
     href: "/dashboard/properties",
     cta: "Post my rental",
   },

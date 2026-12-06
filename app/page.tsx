@@ -1,3 +1,4 @@
+import { HELPER_FILL_LINE, HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE } from "@/lib/posting-copy";
 import { HOME_SECTIONS } from "@/lib/stranger-funnel";
 import Link from "next/link";
 import { RentCostTable } from "@/components/rent-cost-table";
@@ -22,7 +23,7 @@ export const metadata = {
   // this is what Google results and link previews show first.
   title: "Vacantless - Every renter answered and booked",
   description:
-    "For Ontario rental operators and landlords: every renter from Kijiji, Rentals.ca, Zumper or your own link answered and booked. Marketplace chats too: share a screenshot and the reply is ready to paste. Then rent, LTB notices and taxes. Free for one rental, paid plans from CA$29 a month.",
+    "For Ontario landlords and rental operators: every renter from Facebook Marketplace, Kijiji or your own link answered and booked. A Marketplace chat? Share a screenshot and the reply is ready to paste. Then rent, LTB notices and taxes. Free for one rental, paid plans from CA$29 a month.",
   openGraph: {
     title: "Vacantless - Every renter answered and booked",
     description:
@@ -157,13 +158,13 @@ function Hero() {
     <section className="relative isolate border-b border-[#d9e1dc] bg-gradient-to-b from-white to-[#edf5f0]/90">
       <div className="mx-auto grid w-[min(1120px,calc(100%-32px))] items-center gap-12 py-14 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
         <div className="max-w-[590px]">
-          <Eyebrow>For Ontario rental operators and landlords</Eyebrow>
+          <Eyebrow>For Ontario landlords and rental operators</Eyebrow>
           <h1 className="mb-[16px] max-w-[19ch] text-[clamp(2.2rem,4.6vw,3.4rem)] font-extrabold leading-[1.04] tracking-tight">
             <span className="block">Every renter answered and booked.{" "}</span>
             <span className="block">You only show up.</span>
           </h1>
           <p className="mb-[26px] max-w-[34rem] text-[clamp(1.1rem,1.8vw,1.32rem)] font-semibold leading-[1.4] text-[#203029]">
-            Renters from Kijiji, Rentals.ca, Zumper or your own link get a reply in seconds. A Marketplace chat? Share a screenshot and the reply is ready to paste. Each renter books a time and is reminded.
+            A Marketplace chat? Share a screenshot and the reply is ready to paste, with your next open times. Renters from Kijiji, Zumper or your own link get a reply in seconds. Each renter books a time and is reminded.
           </p>
           {/* S859b (REVIEW-S857-UI-DESIGN item 4a): two buttons, Start free
               then See a live account; Talk to our team is a text link. */}
@@ -188,6 +189,14 @@ function Hero() {
           <p className="max-w-[34rem] text-[0.86rem] font-semibold leading-snug text-[#59655f]">
             <span className="text-[var(--color-accent-strong)]">Free for one rental.</span>{" "}
             Paid plans from CA$29 a month. No card to start. Cancel any time.
+          </p>
+          {/* S870c (REVIEW-S870): one door for the buyer who fills a unit every month. */}
+          <p className="mt-2 max-w-[34rem] text-[0.86rem] leading-snug text-[#59655f]">
+            Run 10 or more rentals?{" "}
+            <a href="#pricing" className="font-semibold text-[#15211d] underline underline-offset-2">
+              See the Operator plans
+            </a>
+            . Vacantless works beside Buildium or Yardi; it does not replace them.
           </p>
           {/* S799: say the Canadian fit in the first screen; the tools a
               visitor compares us with cannot post to Kijiji or fill an N4. */}
@@ -214,7 +223,7 @@ const HERO_PROOF: readonly { value: string; label: string }[] = [
   { value: PROOF.withinHour, label: "of renters who booked did it within an hour" },
 ];
 const WORKS_WITH_LINE =
-  "Works with Kijiji, Rentals.ca, Zumper, Facebook Marketplace, Stripe and Rotessa.";
+  "Answers renters from Facebook Marketplace, Kijiji and Zumper. Collects rent through your own Stripe or Rotessa account.";
 
 function HeroProofBar({ inline = false }: { inline?: boolean }) {
   return (
@@ -260,7 +269,7 @@ const STOP_DOING: string[] = [
   "Driving to showings nobody comes to",
   "Missing the rent increase date",
   "Paying for an N4 or N12",
-  "Shoeboxing receipts for the T776",
+  "Typing rent receipts and T776 lines in January",
   // S790b: unit progress links (S788), repairs from a link (S759), Drive
   // photo pull (S789).
   "Chasing a vacancy schedule by email",
@@ -459,7 +468,7 @@ function SeeItWork() {
   return (
     <section id="video" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
-        <SectionHead title="See it work in 48 seconds.">
+        <SectionHead title="See it work in 37 seconds.">
           A renter asks, books and confirms, and the landlord sees it all in one
           list. Made on a test account with made-up renters.{" "}
           <Link href="/how-to" className="font-semibold text-[#15211d] underline">
@@ -469,7 +478,7 @@ function SeeItWork() {
         </SectionHead>
         <video
           className="aspect-video w-full rounded-lg border border-[#d9e1dc] bg-[#edf5f0] shadow-sm"
-          src="/videos/ad-short.mp4"
+          src="/videos/ad-short.mp4?v=s870"
           poster="/videos/ad-short.jpg"
           autoPlay
           muted
@@ -656,7 +665,7 @@ function Automations() {
     <section id="automations" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Then it runs the rest.">
-          One ad, filled in for Marketplace and Kijiji, with a ready kit for every other site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
+          One ad, filled in for {HELPER_FILL_SITES}, with a ready kit for every other site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
         </SectionHead>
         <div className="grid gap-12 sm:gap-16">
           {AUTOMATIONS.map((a, i) => (
@@ -1262,7 +1271,7 @@ const PLANS: {
         `Up to ${t.rentalCap} rentals`,
         "Rent by pre-authorized debit, through your own Stripe or Rotessa",
         // S868j: no plan posts for you. The helper fills the forms.
-        "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer",
+        HELPER_FILL_LINE,
         `Up to ${(t.textCap ?? 0).toLocaleString("en-CA")} texts a month from your own number`,
         "Every feature listed below",
       ],
@@ -1363,6 +1372,10 @@ const QUESTIONS: { q: string; a: string }[] = [
   {
     q: "Who pays the Kijiji fee?",
     a: "You do, straight to Kijiji, when you press Post. We add nothing. Rentals.ca and Zumper are free.",
+  },
+  {
+    q: "Do I need Chrome?",
+    a: `On a computer, yes, for the helper that fills the ${HELPER_FILL_SITES} ${KIJIJI_FILL_ON_STORE ? "forms" : "form"}. On Android, the phone shortcut is added from Chrome. Replies, booking and reminders work in any browser.`,
   },
   {
     q: "Can I get my Fill pack money back?",

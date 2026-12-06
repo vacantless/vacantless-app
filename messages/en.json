@@ -53,7 +53,7 @@
       "addon": "Posting add-on",
       "addonSub": "With Posting we post your ads here for you, on your own account. $49 a month, on Free or Growth. You approve each ad first.",
       "addonOff": "Your own ad",
-      "addonSubOff": "Post this one yourself. Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit with your booking link."
+      "addonSubOff": "Post this one yourself with the ready kit and your booking link."
     },
     "buttons": {
       "login": "Add your {name} account",

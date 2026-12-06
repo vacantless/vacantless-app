@@ -3094,7 +3094,7 @@ export default async function PropertyDetailPage(
       : searchParams.run === "conciergeupgrade"
         ? {
             tone: "warning",
-            title: "Done-for-you posting comes with Starter and up.",
+            title: "Done-for-you posting comes with Landlord and up.",
             body:
               "Pick Starter or above on Billing to hand posting to our desk.",
           }

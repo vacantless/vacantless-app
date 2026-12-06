@@ -10,11 +10,13 @@
 // S838 recount (2026-11-23, same rule: leads; renters with any showing; first
 // showing booked within an hour of the lead): 331 leads, 122 with a viewing,
 // 107 of the 122 within an hour (88%, still "nearly 9 in 10").
+// S870c recount (2026-12-06, same rule): 348 leads, 131 with a viewing, 111
+// of the 131 within an hour (85%, so "More than 8 in 10", no longer "nearly 9").
 export const PROOF = {
-  inquiries: 331,
-  viewings: 122,
-  withinHour: "Nearly 9 in 10",
-  countedOn: "2026-11-23",
+  inquiries: 348,
+  viewings: 131,
+  withinHour: "More than 8 in 10",
+  countedOn: "2026-12-06",
 } as const;
 
 export const LEASING_PROOF_STATS: readonly { value: string; label: string }[] = [

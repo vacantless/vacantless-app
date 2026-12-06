@@ -25,6 +25,7 @@
 
 import { createHash } from "node:crypto";
 import { HOW_TO_VIDEOS } from "@/lib/how-to-videos";
+import { HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE, KIT_SITES_LINE } from "@/lib/posting-copy";
 
 export const PARTNER_COURSE_PATH = "/dashboard/partner-course";
 export const PASS_PERCENT = 80;
@@ -96,7 +97,7 @@ export const LESSONS: Lesson[] = [
     reading: [
       "You sell Vacantless to landlords with 1 to 75 rentals who lease their own units, and to small property managers. They are busy, often not tech people, and lose money every week a unit sits empty.",
       "Vacantless fills a vacancy faster: it answers every renter, books viewings and sends reminders. After the lease it keeps the tenancy: rent, repairs, Ontario forms and the books.",
-      "Plans: free for one rental. Starter CA$29 a month, Growth CA$79, Portfolio CA$149. We do not post ads for new accounts: the helper fills the Marketplace and Kijiji forms and the landlord presses Post.",
+      `Plans: free for one rental. Landlord CA$29 a month for up to 9 rentals, Operator from CA$79, and a CA$59 Fill pack for one more vacancy. We do not post ads for new accounts: the helper fills the ${HELPER_FILL_SITES} ${KIJIJI_FILL_ON_STORE ? "forms" : "form"} and the landlord presses Post.`,
       "What you earn for each landlord who signs up through your link and pays:",
       "- A signing bonus equal to their first 2 monthly payments, once both clear.",
       "- Then 20% of each payment for the next 12 months.",
@@ -122,11 +123,11 @@ export const LESSONS: Lesson[] = [
     key: "renters-and-sites",
     title: "Answering renters and posting to the sites",
     readingSeconds: 90,
-    videos: [3, 4, 12],
+    videos: [3, 12],
     checks: [],
     reading: [
       "Most landlords spend their evenings answering the same Marketplace questions. Vacantless drafts the reply with the booking link, and Quick replies answer a chat in one tap.",
-      "The ad goes to the landlord's Facebook Page and Marketplace in one click. For Kijiji, the helper fills the form and the landlord presses Post. Rentals.ca, Zumper and other sites get a ready kit with the booking link. When the unit rents, Vacantless lists every ad still up.",
+      `The ad goes to the landlord's Facebook Page, and the helper fills the ${HELPER_FILL_SITES} form for the landlord to press Post. ${KIT_SITES_LINE.replace(": a ready kit to copy", " get a ready kit with the booking link")}. When the unit rents, Vacantless lists every ad still up.`,
       "Never promise a landlord a number of renters or a days-to-lease figure. Say what it does, not what it will achieve.",
     ],
   },
@@ -248,10 +249,10 @@ export type Question = { id: string; prompt: string; options: string[]; answer: 
 export const QUESTIONS: Question[] = [
   { id: "q01", prompt: "Who is Vacantless built for?", options: ["Large property management firms with hundreds of units", "Landlords with 1 to 75 rentals who lease their own units", "Renters looking for an apartment", "Real estate agents only"], answer: 1 },
   { id: "q02", prompt: "What does the free plan include?", options: ["Unlimited rentals", "One rental", "Three rentals for 30 days", "Nothing; there is no free plan"], answer: 1 },
-  { id: "q03", prompt: "What does the Growth plan cost?", options: ["CA$29 a month", "CA$49 a month", "CA$79 a month", "CA$149 a month"], answer: 2 },
-  { id: "q04", prompt: "A landlord on Growth pays for 2 months. What is your signing bonus?", options: ["CA$79", "CA$158", "CA$50", "20% of CA$79"], answer: 1 },
+  { id: "q03", prompt: "What does the Operator 25 plan cost?", options: ["CA$29 a month", "CA$49 a month", "CA$79 a month", "CA$149 a month"], answer: 2 },
+  { id: "q04", prompt: "A landlord on Operator 25 pays for 2 months. What is your signing bonus?", options: ["CA$79", "CA$158", "CA$50", "20% of CA$79"], answer: 1 },
   { id: "q05", prompt: "After the signing bonus, what do you earn on each payment?", options: ["10% for 6 months", "20% for the next 12 months", "20% for as long as they stay", "Nothing more"], answer: 1 },
-  { id: "q06", prompt: "Which of these earns no commission?", options: ["A Starter plan payment", "A Portfolio plan payment", "A landlord on the free plan", "A yearly Growth payment"], answer: 2 },
+  { id: "q06", prompt: "Which of these earns no commission?", options: ["A Landlord plan payment", "An Operator 75 plan payment", "A landlord on the free plan", "A yearly Operator 25 payment"], answer: 2 },
   { id: "q07", prompt: "A landlord cancels 40 days after their first payment. What happens to the signing bonus?", options: ["You keep it", "No bonus is owed, and any bonus paid comes off your next payout", "It is halved", "It is paid in 12 parts"], answer: 1 },
   { id: "q08", prompt: "When is the CA$50 first-landlord bonus paid?", options: ["When you pass the test", "When you sign the agreement", "When your first credited landlord's signing bonus is paid", "When a landlord signs up for free"], answer: 2 },
   { id: "q09", prompt: "When does a landlord count as yours?", options: ["When you first talk to them", "When they first create their Vacantless account through your link", "When they mention your name", "When they open your link, even if they had an account already"], answer: 1 },

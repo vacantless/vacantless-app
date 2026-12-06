@@ -207,7 +207,7 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     audience: "tenant",
     label: "Repair visit reminder - notify the tenant",
     description:
-      "Once you confirm a repair appointment, the tenant gets a reminder the day before and again the same day so they're home for the arrival window. Goes to the tenant on the job's tenancy. Email is included on every plan. On Growth and up, a text also goes out from your own number when texting is on. On unless you turn it off.",
+      "Once you confirm a repair appointment, the tenant gets a reminder the day before and again the same day so they're home for the arrival window. Goes to the tenant on the job's tenancy. Email is included on every plan. On paid plans, a text also goes out from your own number when texting is on. On unless you turn it off.",
     tokens: [...COMMON_TOKENS, "tenant_first_name", "job_title", "appointment_window", "reminder_lead"],
     defaultSubject: "Reminder: your repair visit {{reminder_lead}}",
     defaultBody:

@@ -86,7 +86,7 @@ export function MarketingKitCard({
               Marketing kit
             </h3>
             <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-brand">
-              Starter and up
+              Landlord and up
             </span>
           </div>
           <p className="text-xs text-gray-500">
@@ -107,7 +107,7 @@ export function MarketingKitCard({
       {locked ? (
         <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-xs text-gray-600">
           <p className="mb-2 font-medium text-gray-800">
-            The marketing kit comes with Starter and up.
+            The marketing kit comes with Landlord and up.
           </p>
           <p className="mb-3">
             Turn your listing into one link and a printable QR code. Every

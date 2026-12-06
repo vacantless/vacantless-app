@@ -277,7 +277,7 @@ export function LeaseUploadPrefill({
         if (result.reason === "empty") {
           setStatus({ kind: "empty" });
         } else if (result.reason === "locked") {
-          setStatus({ kind: "error", message: "Lease import comes with Starter and up. Fill the form manually below." });
+          setStatus({ kind: "error", message: "Lease import comes with Landlord and up. Fill the form manually below." });
         } else if (result.reason === "limit") {
           setStatus({ kind: "error", message: "You've reached this month's lease-import limit. Fill the form manually below, or try again next month." });
         } else {

@@ -1,3 +1,4 @@
+import { HELPER_FILL_LINE, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import { LEASING_PROOF_STATS } from "@/lib/proof-stats";
 import {
   MarketingCta,
@@ -41,7 +42,7 @@ const FOR_YOU: string[] = [
   "An email the moment a renter asks or books.",
   "Every renter for every listing in one list, with their answers and notes.",
   "Your name and colours on every page and email renters see.",
-  "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit to copy, with your booking link. Kijiji charges its own fee for each ad.",
+  `${HELPER_FILL_LINE}. ${KIT_OTHER_LINE}, with your booking link. Kijiji charges its own fee for each ad.`,
 ];
 
 export default function RealtorsPage() {

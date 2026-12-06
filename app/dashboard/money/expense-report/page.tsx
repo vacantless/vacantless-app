@@ -25,7 +25,7 @@ export default async function ExpenseReportPage(props: { searchParams: Promise<R
         <BrandBanner eyebrow="Money" title="Expense report" subtitle="Every cost, by category, with a total for each." icon={<Icons.list className="h-6 w-6" />} />
         <EmptyState
           icon={<Icons.list className="h-5 w-5" />}
-          title="Part of Starter and up, from $29 a month"
+          title="Part of Landlord and up, from $29 a month"
           description="Lists every expense and repair cost by category, with a total for each and a CSV for your accountant."
           cta={{ href: "/dashboard/billing", label: "See prices" }}
         />

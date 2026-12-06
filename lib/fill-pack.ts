@@ -17,6 +17,7 @@
 // days), the day-25 "pack ends soon" and day-30 emails, and a self-serve refund
 // button (refunds are made by us in Stripe; the webhook then ends the pack).
 
+import { HELPER_FILL_LINE, HELPER_FILL_SITES, KIT_SITES_LINE } from "@/lib/posting-copy";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canUseRentalApplications } from "@/lib/billing";
 
@@ -106,11 +107,11 @@ export const FILL_PACK_COPY = {
   price: "$59 once, no subscription",
   short: "$59 once for one rental, 30 days",
   body:
-    "For one vacant rental, for 30 days. It goes live next to your free one. For Marketplace and Kijiji, we fill the form and you press Post, with the helper on a computer. Every other site gets a ready kit. Applications and the signed offer are included.",
+    `For one vacant rental, for 30 days. It goes live next to your free one. For ${HELPER_FILL_SITES}, we fill the form and you press Post, with the helper on a computer. Every other site gets a ready kit. Applications and the signed offer are included.`,
   includes: [
     "One more live rental for 30 days, on top of Free's one",
-    "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer",
-    "Rentals.ca, Zumper and other sites: a ready kit to copy",
+    HELPER_FILL_LINE,
+    KIT_SITES_LINE,
     "Applications and a signed offer online",
     "Not rented by day 30? One more 30 days free, with one tap",
     "No subscription. It never renews by itself",

@@ -28,8 +28,9 @@ ok("every route prefix is a real dashboard page", () => {
 ok("pages get the right video first", () => {
   assert.deepEqual(nums("/dashboard/properties"), [1]);
   assert.deepEqual(nums("/dashboard/properties/new"), [1]);
-  assert.deepEqual(nums("/dashboard/properties/abc-123"), [1, 4]);
-  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [1, 4]);
+  // S870c: video 4 (robot posting) is retired, so it never opens from the "?".
+  assert.deepEqual(nums("/dashboard/properties/abc-123"), [1]);
+  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [1]);
   assert.deepEqual(nums("/dashboard/availability"), [2]);
   assert.deepEqual(nums("/dashboard/leads/xyz"), [3, 11, 6]);
   assert.deepEqual(nums("/dashboard/leads"), [3, 12]);
@@ -38,7 +39,7 @@ ok("pages get the right video first", () => {
   assert.deepEqual(nums("/dashboard/"), [3, 6]);
   assert.deepEqual(nums("/dashboard/leasing"), [3, 6]);
   assert.deepEqual(nums("/dashboard/reports"), [6, 3]);
-  assert.deepEqual(nums("/dashboard/sites"), [4]);
+  assert.deepEqual(nums("/dashboard/sites"), []);
   assert.deepEqual(nums("/dashboard/showing-agents"), [5, 8]);
   assert.deepEqual(nums("/dashboard/showings"), [6]);
   assert.deepEqual(nums("/dashboard/settings/notifications"), [7]);

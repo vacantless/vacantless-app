@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (await postLeaseRouteWalled()) return new Response("Not found", { status: 404 });
   const org = await getCurrentOrg();
   if (!org) return NextResponse.redirect(new URL("/login", req.url));
-  if (!canUseBooks(org)) return new NextResponse("Part of Starter and up.", { status: 403 });
+  if (!canUseBooks(org)) return new NextResponse("Part of Landlord and up.", { status: 403 });
   if (!(await currentUserCan("view_reports"))) return new NextResponse("Forbidden", { status: 403 });
 
   const todayIso = new Date().toISOString().slice(0, 10);

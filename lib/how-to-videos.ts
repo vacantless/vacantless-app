@@ -16,9 +16,17 @@ export const HOW_TO_VIDEOS: { n: number; title: string; line: string; seconds: n
   { n: 12, title: "From your phone", line: "Screenshot a Marketplace chat, tap Share, then Send to Vacantless. The renter is saved and your reply is copied, ready to paste.", seconds: 42 },
 ];
 
+// S870c (REVIEW-S870): video 4 shows robot posting ("every rental posts
+// itself"), which no new account can get since 2026-12-07. Hidden from every
+// list until it is re-shot as "Post your ad" once helper 1.5.0 is on the Store.
+// The mp4 stays in public/videos; nothing links to it.
+export const HOW_TO_RETIRED: ReadonlySet<number> = new Set([4]);
+/** The videos people should see: every list and count reads this. */
+export const HOW_TO_SHOWN = HOW_TO_VIDEOS.filter((v) => !HOW_TO_RETIRED.has(v.n));
+
 // S729: the count in words, so headings never go stale when a video is added.
 const COUNT_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
-export const HOW_TO_COUNT_WORD = COUNT_WORDS[HOW_TO_VIDEOS.length] ?? String(HOW_TO_VIDEOS.length);
+export const HOW_TO_COUNT_WORD = COUNT_WORDS[HOW_TO_SHOWN.length] ?? String(HOW_TO_SHOWN.length);
 
 // S816: a version stamp per video (first 8 of the md5 of the mp4 then the jpg),
 // so a re-shot video or poster can never come from a browser's old copy, and the

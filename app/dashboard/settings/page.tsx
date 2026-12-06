@@ -1,3 +1,4 @@
+import { HELPER_FILL_SITES, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import { feedPath } from "@/lib/feed-key";
 import { CREDIT_CHECK_ONE_LINE, CREDIT_CHECK_ONTARIO_LINE, LTB_CHECK_LINE } from "@/lib/credit-check";
 import { safeTenancyBack } from "@/lib/rent-return";
@@ -1347,7 +1348,7 @@ export default async function SettingsPage(
               <p className="mt-1 max-w-2xl text-sm text-gray-600">
                 {/* S868j: accounts made from 2026-12-07 get no robot posting. */}
                 {robotPostingAccess.setup && !robotPostingAccess.addonActive && !robotPostingAccess.legacyFreeRental
-                  ? "Connect each site once so renters who write there reach you here. Marketplace and Kijiji: we fill the form, you press Post. Use the helper on a computer. Other sites: a ready kit to copy."
+                  ? `Connect each site once so renters who write there reach you here. ${HELPER_FILL_SITES}: we fill the form, you press Post. Use the helper on a computer. ${KIT_OTHER_LINE}.`
                   : robotPostingAccess.setup
                   ? "Sign in to each site once. After that we post your ads for you as soon as they are ready. We never see your password."
                   : POSTING_ADDON_ON_SALE
@@ -2167,7 +2168,7 @@ export default async function SettingsPage(
                   </>
                 ) : (
                   <>
-                    Texting renters comes with Starter and up. Renters on your account get every message
+                    Texting renters comes with Landlord and up. Renters on your account get every message
                     by email.{" "}
                     <Link href="/dashboard/billing" className="font-medium underline">
                       See prices
@@ -2197,7 +2198,7 @@ export default async function SettingsPage(
             )}
             {smsFlash === "upgrade" && (
               <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-                Texting renters comes with Starter and up.{" "}
+                Texting renters comes with Landlord and up.{" "}
                 <Link href="/dashboard/billing" className="font-medium underline">
                   Upgrade to turn it on
                 </Link>
@@ -2206,7 +2207,7 @@ export default async function SettingsPage(
             )}
             {!canRenterSms && smsFlash !== "upgrade" && (
               <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-2 text-xs text-gray-500">
-                Texting renters comes with Starter and up. On your current plan we send
+                Texting renters comes with Landlord and up. On your current plan we send
                 confirmations and reminders by email.
               </div>
             )}

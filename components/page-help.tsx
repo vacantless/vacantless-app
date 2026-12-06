@@ -5,7 +5,7 @@
 // videos, and an email link.
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { HOW_TO_PATH, HOW_TO_VIDEOS, howToVideoSrc, howToPosterSrc } from "@/lib/how-to-videos";
+import { HOW_TO_PATH, HOW_TO_SHOWN, HOW_TO_VIDEOS, howToVideoSrc, howToPosterSrc } from "@/lib/how-to-videos";
 import { HELP_EMAIL, helpVideosFor } from "@/lib/page-help";
 
 export function PageHelp() {
@@ -108,14 +108,14 @@ export function PageHelp() {
 
             {videos.length === 0 && (
               <ol className="mt-3 space-y-1 text-sm">
-                {HOW_TO_VIDEOS.map((v) => (
+                {HOW_TO_SHOWN.map((v, i) => (
                   <li key={v.n}>
                     <button
                       type="button"
                       onClick={() => setPlaying(v.n)}
                       className={`text-left underline-offset-2 hover:underline ${v.n === playing ? "font-semibold" : ""}`}
                     >
-                      {v.n}. {v.title} <span className="text-slate-500">({v.seconds} s)</span>
+                      {i + 1}. {v.title} <span className="text-slate-500">({v.seconds} s)</span>
                     </button>
                   </li>
                 ))}

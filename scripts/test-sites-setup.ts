@@ -131,9 +131,9 @@ const home = read("app/page.tsx");
 ok("homepage step 3 is Set Live, not paste", home.includes('title: "Press Set Live"') && !home.includes("Paste it into Facebook Marketplace, Kijiji or any ad"));
 // S868f: Marketplace is named by how it works (a shared screenshot), not as a channel like the others.
 ok(
-  "homepage hero names the channels (S868f wording)",
-  home.includes("Renters from Kijiji, Rentals.ca, Zumper or your own link get a reply in seconds.") &&
-    home.includes("A Marketplace chat? Share a screenshot and the reply is ready to paste."),
+  "homepage hero names the channels (S870c: Marketplace first, no Rentals.ca)",
+  home.includes("Renters from Kijiji, Zumper or your own link get a reply in seconds.") &&
+    home.includes("A Marketplace chat? Share a screenshot and the reply is ready to paste"),
 );
 ok("homepage names the T776 and the accountant zip", home.includes("T776 rental tax summary") && home.includes("One zip for your accountant"));
 ok("homepage names rent collection in the automations", home.includes("Rent in on the first"));

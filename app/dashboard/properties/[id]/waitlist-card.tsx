@@ -75,7 +75,7 @@ function flashMessage(flash: string | undefined): { text: string; ok: boolean } 
     case "needcontact":
       return { text: "Add an email or phone so they can be reached.", ok: false };
     case "locked":
-      return { text: "Notifying the waiting list comes with Starter and up.", ok: false };
+      return { text: "Notifying the waiting list comes with Landlord and up.", ok: false };
     case "forbidden":
       return { text: "You don't have permission to manage the waiting list.", ok: false };
     default:
