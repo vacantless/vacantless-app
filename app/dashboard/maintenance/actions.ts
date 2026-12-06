@@ -692,6 +692,9 @@ export async function createTradeContact(formData: FormData) {
     email: check.value.email,
     note: s(formData, "note") || null,
     city: s(formData, "city") || null,
+    // S864g: written authorization to enter on its own when the tenant is out.
+    may_enter_alone: formData.get("may_enter_alone") === "1",
+    may_enter_alone_at: formData.get("may_enter_alone") === "1" ? new Date().toISOString() : null,
   });
 
   revalidatePath(BASE);
@@ -720,6 +723,9 @@ export async function updateTradeContact(formData: FormData) {
       email: check.value.email,
       note: s(formData, "note") || null,
       city: s(formData, "city") || null,
+      // S864g: written authorization to enter on its own when the tenant is out.
+      may_enter_alone: formData.get("may_enter_alone") === "1",
+      may_enter_alone_at: formData.get("may_enter_alone") === "1" ? new Date().toISOString() : null,
     })
     .eq("id", id);
 
@@ -1978,7 +1984,7 @@ async function applyBuildingTime(
     }));
     code = "visit_moved_ask";
   } else {
-    const r = await sendVisitNotices(supabase as any, org, appointmentId, title, w, units, kind === "first" ? "notice" : "update");
+    const r = await sendVisitNotices(supabase as any, org, appointmentId, title, w, units, kind === "first" ? "notice" : "update", wo.trade_contact_id);
     code = r.valid ? (r.toPrint > 0 ? "visit_booked_print" : "visit_booked") : "visit_booked_not_notice";
   }
 

@@ -48,6 +48,21 @@ function emailsOf(u: VisitUnitRow): { name: string | null; email: string }[] {
     .map((t) => ({ name: t.name, email: (t.email as string).trim() }));
 }
 
+/** The job's trade and whether the landlord authorized it to enter alone. */
+export async function loadTradeEntry(
+  db: SupabaseClient,
+  tradeContactId: string | null,
+): Promise<{ name: string | null; email: string | null; mayEnterAlone: boolean }> {
+  if (!tradeContactId) return { name: null, email: null, mayEnterAlone: false };
+  const { data } = await db
+    .from("trade_contacts")
+    .select("name, email, may_enter_alone")
+    .eq("id", tradeContactId)
+    .maybeSingle();
+  const t = data as { name: string | null; email: string | null; may_enter_alone: boolean | null } | null;
+  return { name: t?.name ?? null, email: t?.email ?? null, mayEnterAlone: !!t?.may_enter_alone };
+}
+
 export type NoticeSummary = { emailed: number; toPrint: number; valid: boolean; reason: string | null };
 
 /**
@@ -64,7 +79,9 @@ export async function sendVisitNotices(
   w: VisitWindow,
   units: VisitUnitRow[],
   kind: "notice" | "update" = "notice",
+  tradeContactId: string | null = null,
 ): Promise<NoticeSummary> {
+  const trade = await loadTradeEntry(db, tradeContactId);
   const check = checkNotice(w, org.booking_timezone);
   const valid = check.valid;
   const reason = check.valid ? null : check.reason;
@@ -88,6 +105,7 @@ export async function sendVisitNotices(
       firstName: first,
       contactName: org.name,
       contactPhone: (org.showing_arrival_phone || org.public_contact_phone || "").trim() || null,
+      tradeEntersAlone: trade.mayEnterAlone ? trade.name || "The technician" : null,
     });
     const recipients = u.email_notice_consent ? emailsOf(u) : [];
     let sent = 0;
@@ -190,9 +208,8 @@ export async function sendTradeVisitEmail(
   },
 ): Promise<boolean> {
   if (!p.tradeContactId) return false;
-  const { data: trade } = await db.from("trade_contacts").select("name, email").eq("id", p.tradeContactId).maybeSingle();
-  const t = trade as { name: string | null; email: string | null } | null;
-  const email = (t?.email ?? "").trim();
+  const t = await loadTradeEntry(db, p.tradeContactId);
+  const email = (t.email ?? "").trim();
   if (!/@/.test(email)) return false;
   const notes = (await loadBuildingNotes(db, org.id, [p.buildingKey])).get(p.buildingKey) ?? [];
   const text = tradeVisitText({
@@ -213,10 +230,11 @@ export async function sendTradeVisitEmail(
     buildingNotes: notes.map((n) => `${n.label}: ${n.body}`),
     scope: p.scope,
     landlordPhone: (org.showing_arrival_phone || org.public_contact_phone || "").trim() || null,
+    mayEnterAlone: t.mayEnterAlone,
   });
   const res = await sendTenantMessageEmail({
     tenant_email: email,
-    tenant_name: t?.name ?? null,
+    tenant_name: t.name ?? null,
     org_name: org.name,
     brand_color: org.brand_color,
     logo_url: org.logo_url,

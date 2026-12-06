@@ -192,6 +192,7 @@ type TradeRow = {
   directory_opt_in: boolean;
   city: string | null;
   supplier_window_rules?: unknown;
+  may_enter_alone?: boolean;
 };
 
 
@@ -764,7 +765,7 @@ export default async function MaintenancePage(
       .order("created_at", { ascending: false }),
     supabase
       .from("trade_contacts")
-      .select("id, name, trade_type, phone, email, note, archived, directory_opt_in, supplier_window_rules, city")
+      .select("id, name, trade_type, phone, email, note, archived, directory_opt_in, supplier_window_rules, city, may_enter_alone")
       .eq("organization_id", org.id)
       .order("archived", { ascending: true })
       .order("name", { ascending: true }),
@@ -2670,6 +2671,7 @@ export default async function MaintenancePage(
                         {[t.phone, t.email].filter(Boolean).join(" · ") || "No contact details"}
                       </p>
                       {t.note && <p className="mt-1 text-xs text-gray-500">{t.note}</p>}
+                      {t.may_enter_alone && <p className="mt-1 text-xs text-gray-500">Can go in on their own when the tenant is out</p>}
                     </div>
                   </div>
                   <details className="mt-2">
@@ -2682,6 +2684,10 @@ export default async function MaintenancePage(
                       <input name="email" defaultValue={t.email ?? ""} placeholder="Email" className={inputCls} />
                       <input name="city" defaultValue={t.city ?? ""} placeholder="City" className={inputCls} />
                       <input name="note" defaultValue={t.note ?? ""} placeholder="Note" className={inputCls} />
+                      <label className="flex items-start gap-2 text-xs text-gray-700">
+                        <input type="checkbox" name="may_enter_alone" value="1" defaultChecked={!!t.may_enter_alone} className="mt-0.5" />
+                        <span>I authorize this trade to go into a unit on their own when the tenant is out (after a proper notice of entry). Tenants are told who is coming in.</span>
+                      </label>
                       <div className="flex items-center gap-2">
                         <SubmitButton className={`${SECONDARY_ACTION_CLASS} justify-center`} pendingLabel="Saving…">
                           Save
@@ -2787,6 +2793,13 @@ export default async function MaintenancePage(
             <div className="sm:col-span-2">
               <label className={labelCls}>Note (optional)</label>
               <input name="note" placeholder="Rates, hours, who to ask for…" className={inputCls} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-2 text-xs text-gray-700">
+                        <input type="checkbox" name="may_enter_alone" value="1" className="mt-0.5" />
+                        <span>I authorize this trade to go into a unit on their own when the tenant is out (after a proper notice of entry). Tenants are told who is coming in.</span>
+                      </label>
+                      
             </div>
             <div className="sm:col-span-2">
               <SubmitButton className={SECONDARY_ACTION_CLASS} pendingLabel="Adding…">

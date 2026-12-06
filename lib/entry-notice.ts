@@ -111,6 +111,8 @@ export type NoticeInput = {
   /** LTB email service: a contact name and phone must be on the notice. */
   contactName?: string | null;
   contactPhone?: string | null;
+  /** S864g: the trade's name when the landlord authorized it to enter alone. */
+  tradeEntersAlone?: string | null;
 };
 
 /** The email (or printed) text for one unit. Only this unit's address and
@@ -122,13 +124,16 @@ export function noticeText(n: NoticeInput): { subject: string; body: string } {
   const head = n.valid
     ? `This is your written notice of entry.`
     : `This is to let you know about a visit.`;
+  const letIn = n.tradeEntersAlone
+    ? `${n.tradeEntersAlone} may let themselves in if you are out.`
+    : `We or our superintendent will let the technician in.`;
   const accessLine =
     n.access === "home"
       ? `You told us you can be home then. Thank you.`
       : n.access === "entry_ok"
-        ? `You told us it is OK to go in if you are out, so you don't need to be home. We or our superintendent will let the technician in.`
+        ? `You told us it is OK to go in if you are out, so you don't need to be home. ${letIn}`
         : n.valid
-          ? `You don't need to be home. We or our superintendent will let the technician in.`
+          ? `You don't need to be home. ${letIn}`
           : `We will only go in if you are home or agree, unless it is an emergency.`;
   const subject = `${n.valid ? "Notice of entry" : "Visit"}: ${n.jobTitle}, ${dateLabel(n.date)}`;
   const body =
@@ -187,12 +192,18 @@ export function tradeVisitText(p: {
   buildingNotes: string[];
   scope: string | null;
   landlordPhone: string | null;
+  /** S864g: the landlord authorized this trade to enter on its own. */
+  mayEnterAlone?: boolean;
 }): { subject: string; body: string } {
   const ordered = [...p.units].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || (a.address ?? "").localeCompare(b.address ?? ""));
   const accessText: Record<UnitAccess, string> = {
     home: "tenant home",
-    entry_ok: `tenant OK if out; landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
-    landlord: `landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
+    entry_ok: p.mayEnterAlone
+      ? `tenant OK if out; you may enter on your own (access from the landlord on the day${p.landlordPhone ? `, ${p.landlordPhone}` : ""})`
+      : `tenant OK if out; landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
+    landlord: p.mayEnterAlone
+      ? `tenant may be out; you may enter on your own (access from the landlord on the day${p.landlordPhone ? `, ${p.landlordPhone}` : ""})`
+      : `landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
   };
   const lines = ordered.map((u, i) => {
     const bits = [`${u.order ?? i + 1}. ${u.address ?? "Unit"}`];

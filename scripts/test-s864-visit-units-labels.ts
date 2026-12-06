@@ -174,6 +174,12 @@ ok("entry ok wording", nOk.body.includes("OK to go in if you are out") && nOk.bo
 ok("under 24h is not called a notice", !nShort.body.includes("notice of entry") && nShort.body.includes("only go in if you are home"));
 ok("no other unit named", !nLand.body.includes("Unit 1") && !nLand.body.includes("Lower"));
 
+// S864g: trusted trade enters alone (landlord's written authorization)
+const nAlone = noticeText({ ...base, access: "landlord", valid: true, tradeEntersAlone: "Keystone Mechanical" });
+ok("notice names the trade entering alone", nAlone.body.includes("Keystone Mechanical may let themselves in if you are out.") && !nAlone.body.includes("superintendent"));
+const nHomeAlone = noticeText({ ...base, access: "home", valid: true, tradeEntersAlone: "Keystone Mechanical" });
+ok("home unit wording unchanged when trusted", nHomeAlone.body.includes("You told us you can be home then."));
+
 // Days that work: aggregate, latest of earliest starts, no names
 const d1 = { answered_at: T, availability: [W("2026-12-14", 570, 1020), W("2026-12-15", 480, 1020)] };
 const d2 = { answered_at: T, availability: [W("2026-12-14", 480, 600), W("2026-12-16", 480, 600)] };
@@ -198,6 +204,14 @@ ok("trade email ordered", tv.body.indexOf("1. Lower") < tv.body.indexOf("2. Unit
 ok("trade email access lines", tv.body.includes("tenant home") && tv.body.includes("landlord or super lets you in (call 416-555-0100)") && tv.body.includes("tenant OK if out; landlord or super lets you in"));
 ok("trade email must reach + note + scope + notes", tv.body.includes("must reach this unit") && tv.body.includes("note: dog") && tv.body.includes("Job: Ductless") && tv.body.includes("Thermostat"));
 ok("trade email one visit", tv.body.includes("One visit for all units"));
+const tvAlone = tradeVisitText({
+  orgName: "Davis", jobTitle: "Annual furnace maintenance", building: "506 Manning Ave", date: "2026-12-08", start: 510, end: 750,
+  units: [{ address: "Unit 2", order: 1, expectedMinute: null, access: "landlord", mustAccess: false, note: null }],
+  buildingNotes: [], scope: null, landlordPhone: "416-555-0100", mayEnterAlone: true,
+});
+ok("trusted trade email: may enter on own, no codes", tvAlone.body.includes("you may enter on your own (access from the landlord on the day, 416-555-0100)") && !/code|lockbox/i.test(tvAlone.body));
+const mig7 = readFileSync("supabase/migrations/0357_trade_may_enter_alone.sql", "utf8");
+ok("mig 0357 additive default off", mig7.includes("may_enter_alone boolean not null default false"));
 ok("trade email has no codes", !/code|lockbox|password/i.test(tv.body));
 
 // Keystone asks "does Monday or Tuesday work?": day-long trade windows
