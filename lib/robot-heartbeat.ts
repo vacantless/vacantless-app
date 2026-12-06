@@ -55,3 +55,64 @@ export function shouldNudgePostNow(approvedAt: string[], now: Date): boolean {
     return mins >= NUDGE_AFTER_MINUTES && mins < NUDGE_UNTIL_MINUTES;
   });
 }
+
+// S871 (REVIEW-S870 hygiene): the home computer quiet with nothing waiting.
+// Rentals.ca posts, takedowns and renewals all run there. From S871 the worker's
+// home-heartbeat.yml checks in every 2 hours even on a quiet day, so 12 hours of
+// silence means the Mac is off, asleep or the runner stopped. One email per
+// quiet spell (worker_heartbeats.quiet_alert_sent_at), sent from the 15-minute
+// timer, plus a line in the 8 AM health email while it lasts.
+export const HOME_QUIET_HOURS = 12;
+export const RUNBOOK_IF_AWAY = "claude/RUNBOOK-IF-NOAM-IS-AWAY.md";
+
+export type HomeBeat = { lastSeenAt: string | null; quietAlertSentAt: string | null };
+
+/** Whole hours since the home computer last checked in, or null if it never has. */
+export function homeQuietHours(lastSeenAt: string | null | undefined, now: Date): number | null {
+  const seen = lastSeenAt ? Date.parse(lastSeenAt) : NaN;
+  if (!Number.isFinite(seen)) return null;
+  return Math.floor(hoursBetween(seen, now.getTime()));
+}
+
+/** True when the one "home computer is quiet" email for this quiet spell is due. */
+export function runnerQuietAlertDue(beat: HomeBeat | null | undefined, now: Date): boolean {
+  if (!beat?.lastSeenAt) return false; // never checked in: no home computer set up
+  const hours = homeQuietHours(beat.lastSeenAt, now);
+  if (hours === null || hours < HOME_QUIET_HOURS) return false;
+  const seen = Date.parse(beat.lastSeenAt);
+  const sent = beat.quietAlertSentAt ? Date.parse(beat.quietAlertSentAt) : NaN;
+  return !(Number.isFinite(sent) && sent >= seen);
+}
+
+function torontoWhen(iso: string): string {
+  return new Date(iso).toLocaleString("en-CA", {
+    timeZone: "America/Toronto",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+/** The health email line while the home computer is quiet, or null. */
+export function homeQuietLine(lastSeenAt: string | null | undefined, now: Date): string | null {
+  const hours = homeQuietHours(lastSeenAt, now);
+  if (hours === null || hours < HOME_QUIET_HOURS || !lastSeenAt) return null;
+  return `The home computer has not checked in for ${hours} hours (last ${torontoWhen(lastSeenAt)}). Rentals.ca posts, takedowns and renewals wait until it is back. Check the Mac is on and awake and the GitHub runner is running.`;
+}
+
+/** The one email to Vacantless staff when the home computer goes quiet. */
+export function runnerQuietEmail(lastSeenAt: string, now: Date): { subject: string; body: string } {
+  const hours = homeQuietHours(lastSeenAt, now) ?? HOME_QUIET_HOURS;
+  return {
+    subject: `Home computer quiet for ${hours} hours`,
+    body: [
+      `The home computer (the Mac that runs the GitHub runner "noam-mac") has not checked in for ${hours} hours. It last checked in ${torontoWhen(lastSeenAt)}, Toronto time.`,
+      "While it is quiet, Rentals.ca posts, Rentals.ca takedowns and the free-ad renewals wait. Kijiji, Zumper, Marketplace and everything else keep running.",
+      "To fix it: make sure the Mac is on, awake and online. Then open GitHub, vacantless-worker, Settings, Actions, Runners: noam-mac should say Idle. If it says Offline, open Terminal and run: cd ~/actions-runner && ./svc.sh start",
+      `If Noam is away, the steps for whoever covers are in the project doc ${RUNBOOK_IF_AWAY}.`,
+      "You get this email once per quiet spell. It comes again only after the computer checks in and then goes quiet again.",
+    ].join("\n\n"),
+  };
+}

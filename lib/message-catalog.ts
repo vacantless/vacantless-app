@@ -768,7 +768,7 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     group: "vacantless",
     goesTo: "Vacantless staff.",
     title: "Our daily checks",
-    when: "Each morning, and when a background job or texting setup fails.",
+    when: "Each morning. Also when a background job or texting fails, or the home computer goes quiet.",
     channels: ["email"],
     control: { type: "always" },
     code: {
@@ -776,6 +776,7 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
         "app/api/cron/health-digest/route.ts",
         "app/api/cron/new-account-watch/route.ts",
         "app/api/cron/sweep-all/route.ts",
+        "lib/runner-quiet-server.ts",
       ],
     },
   },

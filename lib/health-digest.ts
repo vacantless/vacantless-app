@@ -14,7 +14,7 @@ export const DIGEST_TIMEZONE = "America/Toronto";
 import { disabledSweeps } from "@/lib/cron-sweeps";
 import { appErrorLines } from "@/lib/app-errors";
 import { coverageLabel } from "@/lib/posting-coverage";
-import { homeRunnerLine, type HomeRunnerFacts } from "@/lib/robot-heartbeat";
+import { homeQuietLine, homeRunnerLine, type HomeRunnerFacts } from "@/lib/robot-heartbeat";
 import { formCheckLines, type FormCheckFacts } from "@/lib/form-check-health";
 
 export type SweepRunRow = {
@@ -216,6 +216,11 @@ export function healthSections(input: HealthInput): HealthSection[] {
   // S859g: the home computer (Rentals.ca posts) silent while a post waits.
   const home = homeRunnerLine(input.homeRunner, input.now);
   if (home) robotLines.push(home);
+  // S871: the home computer quiet 12+ hours even with nothing waiting.
+  else if (input.homeRunner?.checked) {
+    const quiet = homeQuietLine(input.homeRunner.lastSeenAt, input.now);
+    if (quiet) robotLines.push(quiet);
+  }
   // S862: a site whose post form no longer fills (daily dark form check).
   robotLines.push(...formCheckLines(input.formChecks, input.now));
   if (robotLines.length) out.push({ title: "Posting to sites", lines: robotLines });

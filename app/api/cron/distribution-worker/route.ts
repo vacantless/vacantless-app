@@ -41,6 +41,7 @@ import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-pos
 import { standingApprovalApplies, standingApprovalAudit, STANDING_APPROVAL_SOURCE } from "@/lib/posting-autopilot";
 import { triggerPostNow } from "@/lib/post-now";
 import { shouldNudgePostNow, NUDGE_UNTIL_MINUTES } from "@/lib/robot-heartbeat";
+import { runRunnerQuietAlert } from "@/lib/runner-quiet-server";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
 import {
   daysParked,
@@ -96,6 +97,8 @@ type Summary = {
   sweptAlerts: number;
   /** S859g: an approved post waited 20+ minutes, so the robot was asked to run again. */
   postNowNudge?: boolean;
+  /** S871: the home computer quiet 12+ hours: one staff email per quiet spell. */
+  runnerQuiet?: string;
   /**
    * S681: why the sweep did nothing, when it did nothing. The first version
    * returned a bare 0 on error, so a swallowed PostgREST failure looked exactly
@@ -383,6 +386,15 @@ export async function GET(req: NextRequest) {
     }
   } catch {
     // Best effort: the scheduled run is the fallback.
+  }
+
+  // S871: the home computer (Rentals.ca posts, takedowns, renewals) quiet for
+  // 12 hours emails staff once. Runs before the dark gate: it is an alert, not
+  // posting.
+  try {
+    base.runnerQuiet = await runRunnerQuietAlert(admin);
+  } catch {
+    base.runnerQuiet = "error";
   }
 
   // Env dark gate (posting only).
