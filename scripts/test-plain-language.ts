@@ -55,6 +55,8 @@ const SURFACES: Surface[] = [
   // section 1, minus the four self-guided ones listed in BEING_REMOVED).
   { file: "app/dashboard/properties/[id]/publish-everywhere.tsx", mode: "ui" },
   { file: "app/dashboard/properties/[id]/marketplace-row.tsx", mode: "ui" },
+  // S868h: "Fill Kijiji for me" and its copy kit.
+  { file: "app/dashboard/properties/[id]/kijiji-row.tsx", mode: "ui" },
   { file: "components/marketplace-kit-steps.tsx", mode: "ui" },
   // S853: the sales partner course.
   { file: "app/dashboard/partner-course/page.tsx", mode: "ui" },
@@ -108,6 +110,8 @@ const SURFACES: Surface[] = [
   { file: "lib/posted-results.ts", mode: "ui" },
   // S734 wave 2: where renters come from, on the rental.
   { file: "app/dashboard/properties/[id]/renter-sources-card.tsx", mode: "ui" },
+  // S868c: past renters who may fit.
+  { file: "app/dashboard/properties/[id]/past-renters-card.tsx", mode: "ui" },
   // S831: the monthly report card and its actions.
   { file: "app/dashboard/properties/[id]/monthly-report-card.tsx", mode: "ui" },
   { file: "app/dashboard/properties/[id]/vht-card.tsx", mode: "ui" },

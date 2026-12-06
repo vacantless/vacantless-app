@@ -219,8 +219,9 @@ for (const key of REVEAL_KEYS) {
 ok("every reveal has complete copy, a relative href, and no em dashes", copyOk);
 ok("rent collection activation points at Money", revealCopy("rent_collection").ctaPath === "/dashboard/money");
 ok(
-  "rent collection copy says included free",
-  revealCopy("rent_collection").body.includes("included free on your plan"),
+  "rent collection copy says paid plans, not free (S868e)",
+  revealCopy("rent_collection").body.includes("included on every paid plan, from Landlord") &&
+    !revealCopy("rent_collection").body.includes("included free"),
 );
 ok(
   "upgrade ask does not sell rent collection",

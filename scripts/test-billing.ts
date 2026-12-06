@@ -515,12 +515,16 @@ ok("canUseRenterSms: pilot true", canUseRenterSms("pilot") === true);
 ok("canUseRenterSms: core true (legacy leasing tier)", canUseRenterSms("core") === true);
 ok("canUseRenterSms: null false", canUseRenterSms(null) === false);
 
-// --- Rent-collection gate (Free+; trial remains off) -----------------------
-ok("canCollectRentByPlan: free true", canCollectRentByPlan("free") === true);
+// --- Rent-collection gate (S868e: paid plans and pilot; Free and trial off) -
+ok("canCollectRentByPlan: free false (S868e)", canCollectRentByPlan("free") === false);
 ok(
-  "rent_collection: free true (repositioned free S594)",
-  hasEntitlement("free", "rent_collection") === true,
+  "rent_collection: free false (S868e, was free since S594)",
+  hasEntitlement("free", "rent_collection") === false,
 );
+ok("canCollectRentByPlan: starter true (S868e Landlord)", canCollectRentByPlan("starter") === true);
+ok("canCollectRentByPlan: portfolio true", canCollectRentByPlan("portfolio") === true);
+ok("canCollectRentByPlan: pilot true", canCollectRentByPlan("pilot") === true);
+ok("canCollectRentByPlan: null false", canCollectRentByPlan(null) === false);
 ok("canCollectRentByPlan: growth true", canCollectRentByPlan("growth") === true);
 ok("canCollectRentByPlan: premium true", canCollectRentByPlan("premium") === true);
 ok("canCollectRentByPlan: managed true", canCollectRentByPlan("managed") === true);
@@ -725,7 +729,7 @@ ok("TIER_KEYS order", JSON.stringify(TIER_KEYS) === '["free","starter","growth",
 ok("Free $0", TIERS.free.priceCents === 0);
 ok("S779 bands: Starter $29, Growth $79, Portfolio $149", TIERS.starter.priceCents === 2900 && TIERS.growth.priceCents === 7900 && TIERS.portfolio.priceCents === 14900);
 ok("S779 yearly = ten months", ["starter", "growth", "portfolio"].every((k) => TIERS[k as "growth"].yearlyCents === TIERS[k as "growth"].priceCents * 10));
-ok("S779 caps 5/25/75 and texts 200/500/1000", TIERS.starter.rentalCap === 5 && TIERS.growth.rentalCap === 25 && TIERS.portfolio.rentalCap === 75 && TIERS.starter.textCap === 200 && TIERS.growth.textCap === 500 && TIERS.portfolio.textCap === 1000);
+ok("S868e caps 9/25/75 (Landlord 9, was 5) and texts 200/500/1000", TIERS.starter.rentalCap === 9 && TIERS.growth.rentalCap === 25 && TIERS.portfolio.rentalCap === 75 && TIERS.starter.textCap === 200 && TIERS.growth.textCap === 500 && TIERS.portfolio.textCap === 1000);
 ok("Premium $249", TIERS.premium.priceCents === 24900);
 ok("Managed $399", TIERS.managed.priceCents === 39900);
 ok(
@@ -734,7 +738,7 @@ ok(
     TIERS.growth.priceCents < TIERS.premium.priceCents &&
     TIERS.premium.priceCents < TIERS.managed.priceCents,
 );
-ok("Growth is the highlighted tier", TIERS.growth.highlight === true);
+ok("S868e: Landlord (starter) is the highlighted tier", TIERS.starter.highlight === true && !TIERS.growth.highlight);
 // S299: the paid tiers now carry their price-id env names, so they are
 // config-shape purchasable; Free ($0) is never purchasable. (The live runtime
 // gate is isBillingConfigured in lib/stripe.ts, which checks the env VALUES.)
@@ -855,18 +859,24 @@ ok("photoCapForPlan managed -> premium cap", photoCapForPlan("managed") === PREM
   ok("onboarding reads the same line", readFileSync("lib/onboarding.ts", "utf8").includes("freeCapLine()"));
 }
 
-// S767 (item F), S832b: every account's one free robot rental.
+// S767 (item F), S832b, S868e: the robot allowance by plan.
 {
-  const free = { plan: "free", posting_addon_active: false };
-  const freeNull = { plan: null, posting_addon_active: false };
-  const growth = { plan: "growth", posting_addon_active: false };
-  const addon = { plan: "free", posting_addon_active: true };
-  ok("free, no other robot rental -> robot posts", robotPostingAllowedFor(free, { otherRobotRentals: 0 }));
-  ok("free (null plan) counts as Free", robotPostingAllowedFor(freeNull, { otherRobotRentals: 0 }));
-  ok("free, another robot rental -> Posting needed", !robotPostingAllowedFor(free, { otherRobotRentals: 1 }));
+  const OLD = "2026-11-01T00:00:00Z";
+  const NEW = "2026-12-08T00:00:00Z";
+  const free = { plan: "free", posting_addon_active: false, created_at: OLD };
+  const freeNull = { plan: null, posting_addon_active: false, created_at: OLD };
+  const freeNew = { plan: "free", posting_addon_active: false, created_at: NEW };
+  const growth = { plan: "growth", posting_addon_active: false, created_at: OLD };
+  const addon = { plan: "free", posting_addon_active: true, created_at: NEW };
+  ok("free made before the cutover, no other robot rental -> robot posts", robotPostingAllowedFor(free, { otherRobotRentals: 0 }));
+  ok("free (null plan) made before the cutover counts as Free", robotPostingAllowedFor(freeNull, { otherRobotRentals: 0 }));
+  ok("free, another robot rental -> not allowed", !robotPostingAllowedFor(free, { otherRobotRentals: 1 }));
+  ok("S868e: free made after the cutover -> no free robot rental", !robotPostingAllowedFor(freeNew, { otherRobotRentals: 0 }));
+  ok("S868j: growth made after the cutover -> no robot rental", !robotPostingAllowedFor({ plan: "growth", posting_addon_active: false, created_at: NEW }, { otherRobotRentals: 0 }));
+  ok("S868e: free with no created_at fails closed", !robotPostingAllowedFor({ plan: "free", posting_addon_active: false }, { otherRobotRentals: 0 }));
   ok("free, no rental named -> not allowed", !robotPostingAllowedFor(free, null));
-  ok("S832b: growth without Posting gets its one free robot rental", robotPostingAllowedFor(growth, { otherRobotRentals: 0 }));
-  ok("S832b: growth without Posting, another robot rental -> Posting needed", !robotPostingAllowedFor(growth, { otherRobotRentals: 1 }));
+  ok("S832b: growth without Posting gets a robot rental", robotPostingAllowedFor(growth, { otherRobotRentals: 0 }));
+  ok("S868j: growth made before the cutover, 1 other robot rental -> not allowed (one, any plan)", !robotPostingAllowedFor(growth, { otherRobotRentals: 1 }));
   ok("add-on -> every rental", robotPostingAllowedFor(addon, { otherRobotRentals: 5 }));
   ok("no org -> closed", !robotPostingAllowedFor(null, { otherRobotRentals: 0 }));
   ok("setup: free yes", canSetUpRobotSites(free) && canSetUpRobotSites(freeNull));
@@ -874,9 +884,20 @@ ok("photoCapForPlan managed -> premium cap", photoCapForPlan("managed") === PREM
   ok("setup: add-on yes", canSetUpRobotSites(addon) && canSetUpRobotSites({ plan: "growth", posting_addon_active: true }));
   ok("setup: no org no", !canSetUpRobotSites(null));
   ok("free line: no parentheses or em dash", !/[()\u2014]/.test(FREE_RENTAL_POSTING_LINE));
-  ok("free line says every plan", FREE_RENTAL_POSTING_LINE.startsWith("On every plan"));
+  ok("S868j: legacy posting line names the one free rental, no plan allowances", FREE_RENTAL_POSTING_LINE.includes("one rental we post") && !FREE_RENTAL_POSTING_LINE.includes("Fill pack"));
   const mig = readFileSync("supabase/migrations/0322_every_account_one_robot_rental.sql", "utf8");
   ok("SQL twin: no plan check, other rentals' live robot ads", !mig.includes("o.plan") && mig.includes("lp.property_id <> r.property_id") && mig.includes("'kijiji', 'rentals_ca', 'zumper'"));
+  const mig3 = readFileSync("supabase/migrations/0363_fill_packs.sql", "utf8");
+  ok(
+    "S868j: SQL twin keeps the add-on, live ads and in-progress checks, adds the created_at cutover, no packs",
+    mig3.includes("public.org_can_use_robot_posting(p_organization_id)") &&
+      mig3.includes("lp.status = 'live'") &&
+      mig3.includes("oi.status = 'in_progress'") &&
+      mig3.includes("oi.id <> p_item_id") &&
+      mig3.includes("o.created_at < timestamptz '2026-12-07 00:00:00-05'") &&
+      !mig3.includes("from public.fill_packs fp") &&
+      !mig3.includes("org_robot_rental_allowance"),
+  );
   const acc = readFileSync("lib/robot-posting-access.ts", "utf8");
   ok("access reads live robot-site ads, not live rentals", acc.includes('.from("listing_posts")') && acc.includes("ROBOT_PORTALS"));
   ok("gap: access counts robot posts under way for other rentals", acc.includes('.from("distribution_run_items")') && acc.includes('.eq("status", "in_progress")'));

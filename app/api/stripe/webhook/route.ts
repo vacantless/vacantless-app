@@ -20,6 +20,7 @@ import { recordSubscriptionPayment, recordSubscriptionRefund } from "@/lib/subsc
 import { claimStripeEvent, releaseStripeEvent } from "@/lib/stripe-event-claim";
 import { notifyRentPaymentFailed } from "@/lib/rent-failed-notify";
 import { recordStripeNsf } from "@/lib/nsf-charge-server";
+import { fillPackEndsAt } from "@/lib/fill-pack";
 import {
   planForPriceId,
   planForSubscriptionEvent,
@@ -376,6 +377,68 @@ async function applyConciergePack(
   return { matched: true as const, orgId, period, quantity };
 }
 
+// S868e: a paid Fill pack (CA$59, one rental, 30 days). Idempotent on the
+// PaymentIntent id (unique), so a Stripe retry writes nothing twice. An error
+// (the table missing included) throws, so Stripe retries until it lands.
+async function applyFillPack(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  session: Stripe.Checkout.Session,
+) {
+  const orgId = (session.metadata?.org_id as string | undefined) || session.client_reference_id || null;
+  const propertyId = (session.metadata?.property_id as string | undefined) || null;
+  const paymentIntentId =
+    typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id ?? null;
+  if (!orgId || !propertyId || !paymentIntentId || session.payment_status === "unpaid") {
+    return { matched: false as const };
+  }
+  const start = new Date();
+  const { error } = await admin.from("fill_packs").upsert(
+    {
+      organization_id: orgId,
+      property_id: propertyId,
+      stripe_payment_intent: paymentIntentId,
+      amount_cents: session.amount_total ?? null,
+      starts_at: start.toISOString(),
+      ends_at: fillPackEndsAt(start).toISOString(),
+    },
+    { onConflict: "stripe_payment_intent", ignoreDuplicates: true },
+  );
+  if (error) throw error;
+  return { matched: true as const, orgId, propertyId };
+}
+
+// S868e: a fully refunded Fill pack ends now. Matched by PaymentIntent id; a
+// charge that is not a pack matches no row. A missing table (0363 not
+// applied) is not an error here, so other refunds still go through.
+async function applyFillPackRefund(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  charge: Stripe.Charge,
+) {
+  const fullyRefunded =
+    charge.refunded === true ||
+    (typeof charge.amount_refunded === "number" &&
+      typeof charge.amount === "number" &&
+      charge.amount > 0 &&
+      charge.amount_refunded >= charge.amount);
+  if (!fullyRefunded) return { matched: false as const };
+  const paymentIntentId =
+    typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id ?? null;
+  if (!paymentIntentId) return { matched: false as const };
+  const now = new Date().toISOString();
+  const { data, error } = await admin
+    .from("fill_packs")
+    .update({ refunded_at: now, ends_at: now })
+    .eq("stripe_payment_intent", paymentIntentId)
+    .is("refunded_at", null)
+    .select("id");
+  if (error) {
+    const code = (error as { code?: string }).code ?? "";
+    if (code === "42P01" || code === "PGRST205") return { matched: false as const };
+    throw error;
+  }
+  return { matched: (data ?? []).length > 0 };
+}
+
 // Flip a paid deposit to 'refunded' when its charge is fully refunded. Matches
 // the org by the stored PaymentIntent id. Order-independent (audit C4): it acts
 // on any matched org whose deposit isn't already 'refunded', regardless of the
@@ -658,6 +721,10 @@ export async function POST(req: NextRequest) {
           await applyConciergePack(admin, session);
           break;
         }
+        if (session.metadata?.kind === "fill_pack") {
+          await applyFillPack(admin, session);
+          break;
+        }
         // The one-time pilot deposit is recognized SOLELY by its stamped kind
         // (audit C3). startDepositCheckout always sets metadata.kind='pilot_deposit'
         // on the session, so this is precise; a future one-time payment Checkout
@@ -736,6 +803,8 @@ export async function POST(req: NextRequest) {
       }
       case "charge.refunded": {
         await applyDepositRefund(admin, event.data.object as Stripe.Charge);
+        // S868e: a refunded Fill pack ends now.
+        await applyFillPackRefund(admin, event.data.object as Stripe.Charge);
         // S855b: a refunded subscription payment (no saved payment: nothing to do).
         const refund = refundFromCharge(event.data.object as unknown as Parameters<typeof refundFromCharge>[0]);
         if (refund) {

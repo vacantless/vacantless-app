@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
+import { canCollectRentByPlan } from "@/lib/billing";
 import { getStripe } from "@/lib/stripe";
 import {
   rentCapabilityRequest,
@@ -124,6 +125,8 @@ export async function startStripeConnect(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rent", `${SETTINGS}?forbidden=1`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${SETTINGS}?stripeconnect=plan#stripe-rent`);
 
   const stripe = getStripe();
   if (!stripe) redirect(`${SETTINGS}?stripeconnect=notconfigured#stripe-rent`);

@@ -18,6 +18,7 @@ import { PageHelp } from "@/components/page-help";
 import {
   helperAdList,
   helperSaveCapturedAds,
+  helperSaveKijijiAds,
   helperSaveMarkedRented,
   helperSaveRejectedAds,
   helperSaveRenewedAds,
@@ -196,6 +197,7 @@ export default async function DashboardLayout({
         saveRejected={helperSaveRejectedAds}
         saveMarkedRented={helperSaveMarkedRented}
         saveReplied={helperSaveRepliedChats}
+        saveKijiji={helperSaveKijijiAds}
       />
     </div>
   );

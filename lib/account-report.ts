@@ -381,7 +381,7 @@ export function buildAccountReport(input: AccountReportInput & { adExpenses?: re
   // Income and expenses.
   h.push(heading("Income and expenses", "From your income statement on the Money page."));
   if (!money) {
-    h.push(`<p style="font-size:14px;margin:0">Books are part of Starter and up. Ad costs entered on Reports: ${dollars(adsMonthCents)} in ${esc(monthOnly)}, ${dollars(adsYtdCents)} this year.</p>`);
+    h.push(`<p style="font-size:14px;margin:0">Books are part of Landlord and up. Ad costs entered on Reports: ${dollars(adsMonthCents)} in ${esc(monthOnly)}, ${dollars(adsYtdCents)} this year.</p>`);
   } else if (!money.hasRecords) {
     h.push(`<p style="font-size:14px;margin:0">No rent or expenses are recorded here this year, so there is no income figure to show. If you keep your books somewhere else, that is where income lives. Ad costs entered on Reports: ${dollars(adsMonthCents)} in ${esc(monthOnly)}, ${dollars(adsYtdCents)} this year.</p>`);
   } else {

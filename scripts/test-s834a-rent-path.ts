@@ -52,7 +52,7 @@ const allRent = [rentWelcome?.body, rentWelcome?.subject, decideRentOnboardingEm
 ok("no em dash in rent emails", !allRent.includes("—"));
 
 // 4. Sign-up and onboarding proof lines.
-ok("rent trust lines", authTrustFor("rent") === RENT_TRUST && RENT_TRUST.includes("Free on every rental"));
+ok("rent trust lines (S868e: Landlord, not free)", authTrustFor("rent") === RENT_TRUST && RENT_TRUST.some((l) => l.startsWith("Landlord: $290 a year")) && !RENT_TRUST.some((l) => /free/i.test(l)));
 ok("leasing trust lines by default", authTrustFor(null) === LEASING_TRUST && authTrustFor("growth") === LEASING_TRUST);
 
 // 5. Wiring, read from the files.
@@ -74,7 +74,7 @@ ok("return and refresh carry back", (connect.match(/backQuery\(formData\.get\("b
 const section = read("components/tenancy-stripe-rent-section.tsx");
 ok("Connect Stripe button on the tenancy", section.includes(">\n            Connect Stripe") || section.includes("Connect Stripe\n"));
 ok("method label keeps its capital", !section.includes("method.label.toLowerCase()"));
-ok("money page says Starter for the lease reader", read("app/dashboard/money/page.tsx").includes("On Starter and up, drop in the signed lease"));
+ok("money page says Landlord for the lease reader (S868e)", read("app/dashboard/money/page.tsx").includes("On Landlord and up, drop in the signed lease"));
 ok("cost table names the bank check", read("components/rent-cost-table.tsx").includes("STRIPE_PAD.bankCheckCents"));
 const signup = read("app/signup/page.tsx");
 ok("show password button", signup.includes("setShowPassword") && signup.includes('{showPassword ? "Hide" : "Show"}'));

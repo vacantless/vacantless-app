@@ -22,6 +22,7 @@ import { gateRenterEmail, kindFromTags } from "@/lib/renter-email-block";
 import { renterUnsubscribeUrl } from "@/lib/renter-unsubscribe-server";
 import { demoEmail, isDemoEmail } from "@/lib/demo-account";
 import { MARKETPLACE_HELPER_INSTALL_URL } from "@/lib/marketplace-helper";
+import { pastRenterInviteLines, senderFooterLine } from "@/lib/past-renters-fit";
 
 const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 
@@ -2199,6 +2200,113 @@ export async function sendRentedNoticeEmail(p: RentedNoticePayload): Promise<Sen
     subject,
     htmlContent: rentedNoticeHtml(p),
     tags: ["kind:rented_notice"],
+  };
+  try {
+    const res = await brevoFetch({
+      method: "POST",
+      headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return { sent: false, reason: `brevo_${res.status}:${detail.slice(0, 200)}` };
+    }
+    return { sent: true, subject };
+  } catch (e) {
+    return { sent: false, reason: `fetch_error:${(e as Error).message}` };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// S868c: "Past renters who may fit". Sent only when the landlord taps Send on
+// the rental page, to a renter who asked about another of their rentals in the
+// last six months. Plain and short, from the landlord's name, with the
+// unsubscribe link. Marketing kind: an unsubscribed renter never gets it.
+// ---------------------------------------------------------------------------
+
+export type PastRenterInvitePayload = {
+  lead_id: string;
+  property_id: string;
+  renter_name: string | null;
+  renter_email: string | null;
+  org_name: string | null;
+  brand_color: string | null;
+  logo_url: string | null;
+  mail_alias?: string | null;
+  reply_to_email: string | null;
+  /** The rental they asked about before. */
+  asked_address: string | null;
+  asked_at: string;
+  /** The rental that is available now. */
+  property_address: string | null;
+  beds: number | null;
+  rent_cents: number | null;
+  time_zone?: string | null;
+  /** CASL sender identification (S868g). The send is refused without an address. */
+  mailing_address: string | null;
+  contact_phone?: string | null;
+  contact_email?: string | null;
+};
+
+export function pastRenterInviteContent(p: PastRenterInvitePayload): { subject: string; html: string } {
+  const brand = p.brand_color || DEFAULT_BRAND_COLOR;
+  const org = escapeHtml(p.org_name || "Our leasing team");
+  const hi = escapeHtml(firstName(p.renter_name));
+  const url = listingUrl(p.property_id);
+  const { subject, lines } = pastRenterInviteLines({
+    askedAddress: p.asked_address,
+    askedAt: p.asked_at,
+    address: p.property_address,
+    beds: p.beds,
+    rentCents: p.rent_cents,
+    bookingUrl: url,
+    timeZone: p.time_zone ?? undefined,
+  });
+  const [askedLine, availLine] = lines;
+  const closingLine = lines[3] ?? "";
+  const sender =
+    senderFooterLine({
+      orgName: p.org_name,
+      mailingAddress: p.mailing_address,
+      phone: p.contact_phone,
+      email: p.contact_email || p.reply_to_email,
+    }) ?? "";
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f4f5;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#18181b;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e4e4e7;">
+    <div style="height:6px;background:${escapeHtml(brand)};"></div>
+    <div style="padding:28px 28px 24px;">
+      <p style="margin:0 0 16px;font-size:16px;">Hi ${hi},</p>
+      <p style="margin:0 0 16px;">${escapeHtml(askedLine)}</p>
+      <p style="margin:0 0 16px;">${escapeHtml(availLine)}</p>
+      <p style="margin:0 0 16px;">Book a viewing: <a href="${escapeHtml(url)}" style="color:${escapeHtml(brand)};font-weight:600;">${escapeHtml(url)}</a></p>
+      <p style="margin:0 0 16px;">${escapeHtml(closingLine)}</p>
+      <p style="margin:24px 0 0;color:#52525b;">${org}</p>
+    </div>
+    <div style="padding:14px 28px;background:#fafafa;border-top:1px solid #e4e4e7;font-size:13px;line-height:1.5;color:#52525b;">
+      <p style="margin:0 0 8px;">${escapeHtml(sender)}</p>
+      You are receiving this because you asked about one of our rentals in the last six months.${unsubscribeFooterHtml(renterUnsubscribeUrl(p.lead_id), brand)}
+    </div>
+  </div>
+</body></html>`;
+  return { subject, html };
+}
+
+/** Best-effort. Never throws. */
+export async function sendPastRenterInvite(p: PastRenterInvitePayload): Promise<SendResult> {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) return { sent: false, reason: "no_api_key" };
+  if (!p.renter_email) return { sent: false, reason: "no_renter_email" };
+  // CASL: no mailing address, no send.
+  if (!(p.mailing_address ?? "").trim()) return { sent: false, reason: "no_mailing_address" };
+  const { subject, html } = pastRenterInviteContent(p);
+  const body = {
+    sender: senderOf(p.mail_alias, p.org_name),
+    to: [{ email: p.renter_email, ...(p.renter_name ? { name: p.renter_name } : {}) }],
+    replyTo: replyToOf(p.reply_to_email, p.org_name),
+    subject,
+    htmlContent: html,
+    tags: ["kind:past_renter_invite"],
   };
   try {
     const res = await brevoFetch({

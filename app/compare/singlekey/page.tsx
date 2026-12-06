@@ -28,7 +28,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Ads on rental sites",
-    us: "Your Facebook Page, free. On every plan, we post one rental to Kijiji, Rentals.ca and Zumper. Kijiji charges its own fee for each ad.",
+    us: "Your Facebook Page, free. Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit to copy. Kijiji charges its own fee for each ad.",
     them: "Not named on their tenant report page.",
   },
   {
@@ -53,7 +53,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Rent collection",
-    us: "Free on every rental, with or without a plan. Tenants pay by pre-authorized debit into your own Stripe or Rotessa account.",
+    us: "On Landlord and up, from $290 a year for up to 9 rentals. Tenants pay by pre-authorized debit into your own Stripe or Rotessa account.",
     them: "Free for up to 3 payments a month, then $5 a payment up to 10 leases and $3 a payment above that.",
   },
   {

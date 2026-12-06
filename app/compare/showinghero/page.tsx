@@ -60,7 +60,7 @@ const COMPARE_ROWS: Row[] = [
   },
   {
     topic: "Rental sites",
-    us: "Your Facebook Page, free. On every plan, we post one rental to Kijiji, Rentals.ca and Zumper, on your own accounts. Kijiji charges its own fee for each ad. For other rentals, your booking link goes in your own ads.",
+    us: "Your Facebook Page, free. Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Rentals.ca, Zumper and other sites: a ready kit to copy, with your booking link. Kijiji charges its own fee for each ad.",
     them: "25+ listing sites, not named on their pricing page. None is named as Canadian (see the next row).",
   },
   {

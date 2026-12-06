@@ -8,8 +8,9 @@ import { settingsAccountStatusToSave, siteSigninLinksOn } from "@/lib/site-signi
 import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentOrg } from "@/lib/org";
+import { loadOrgMailingAddress } from "@/lib/past-renters-fit-server";
 import { getRoleForOrg } from "@/lib/membership";
-import { canUseRenterSms, POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE } from "@/lib/billing";
+import { canUseRenterSms, POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE, PAD_PLAN_LINE, PAD_PLAN_HREF, canCollectRentByPlan } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { isOwnNumberSmsConfigured, isSmsConfigured } from "@/lib/sms";
 import { orgHasSwitch } from "@/lib/platform-switches";
@@ -387,6 +388,9 @@ export default async function SettingsPage(
   // ads for you" and showed the Kijiji paid-ad limits to an account without
   // the Posting add-on. Read the add-on once and say what applies.
   const robotPostingAccess = await readRobotPostingAccess(supabase, org.id);
+  // S868g: the sender mailing address (CASL footer on renter marketing emails).
+  // Read on its own so the page still loads before migration 0364.
+  const mailing = await loadOrgMailingAddress(supabase, org.id);
   // Only listings that actually render a public /r page belong in the picker.
   // get_public_listing 404s 'draft' + 'off_market' (migration 0020), so a draft
   // (e.g. a freshly duplicated rental) would lead to a 404 - exclude both here.
@@ -1027,6 +1031,11 @@ export default async function SettingsPage(
                 blank.
               </div>
             )}
+            {searchParams.feed === "address_later" && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+                Contact details saved. The mailing address saves after an update.
+              </div>
+            )}
             {searchParams.feed === "error" && (
               <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
                 Something went wrong saving your contact details. Please try again.
@@ -1072,6 +1081,22 @@ export default async function SettingsPage(
                 />
                 <span className="mt-1 block text-xs text-gray-400">
                   Leave blank to use your reply-to email.
+                </span>
+              </label>
+              <label id="mailing-address" className="block scroll-mt-6 sm:col-span-2">
+                <span className="mb-1 block text-sm font-medium text-gray-700">
+                  Mailing address
+                </span>
+                <input
+                  name="mailing_address"
+                  autoComplete="street-address"
+                  placeholder="100 King St W, Unit 5, Toronto, Ontario"
+                  defaultValue={mailing.address ?? ""}
+                  disabled={!mailing.ready}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50"
+                />
+                <span className="mt-1 block text-xs text-gray-500">
+                  Shown at the bottom of emails you send to past renters. The law asks for it.
                 </span>
               </label>
               <label className="block sm:col-span-2">
@@ -1309,7 +1334,10 @@ export default async function SettingsPage(
             <div id="site-accounts" className="rounded-2xl border border-gray-200 bg-white p-5">
               <h3 className="text-base font-semibold text-gray-900">Your rental site accounts</h3>
               <p className="mt-1 max-w-2xl text-sm text-gray-600">
-                {robotPostingAccess.setup
+                {/* S868j: accounts made from 2026-12-07 get no robot posting. */}
+                {robotPostingAccess.setup && !robotPostingAccess.addonActive && !robotPostingAccess.legacyFreeRental
+                  ? "Connect each site once so renters who write there reach you here. Marketplace and Kijiji: we fill the form, you press Post. Use the helper on a computer. Other sites: a ready kit to copy."
+                  : robotPostingAccess.setup
                   ? "Sign in to each site once. After that we post your ads for you as soon as they are ready. We never see your password."
                   : POSTING_ADDON_ON_SALE
                     ? "With the Posting add-on you sign in to Kijiji, Rentals.ca and Zumper once. Then we post your ads there for you. We never see your password."
@@ -2103,7 +2131,7 @@ export default async function SettingsPage(
                       booking confirmation and a reminder on the day. If they have not confirmed,
                       they also get one the day before. They can reply to you, and can turn texts
                       off. We set up a local number for your account in about a minute.
-                      Included from Starter up, {textCapForPlan(org.plan)} texts a month for your account.
+                      Included from Landlord up, {textCapForPlan(org.plan)} texts a month for your account.
                     </p>
                     <button
                       type="submit"
@@ -2867,6 +2895,14 @@ export default async function SettingsPage(
               Something went wrong with the Rotessa connection. Please try again.
             </div>
           )}
+          {(searchParams.rotessa === "plan" || searchParams.stripeconnect === "plan") && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              {PAD_PLAN_LINE}{" "}
+              <Link href={PAD_PLAN_HREF} className="font-semibold underline">
+                Open Billing
+              </Link>
+            </div>
+          )}
           {searchParams.rotessa === "notconnected" && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               Connect your Rotessa account below before exporting rent payments.
@@ -2933,6 +2969,16 @@ export default async function SettingsPage(
             </div>
           )}
 
+          {/* S868e: Free records rent by hand; the connect buttons are gated
+              server-side too (canCollectRentByPlan). */}
+          {!canCollectRentByPlan(org.plan) && searchParams.rotessa !== "plan" && searchParams.stripeconnect !== "plan" && (
+            <div className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
+              {PAD_PLAN_LINE}{" "}
+              <Link href={PAD_PLAN_HREF} className="font-semibold underline">
+                Open Billing
+              </Link>
+            </div>
+          )}
           {/* S834a: Stripe first. No monthly fee and no approval wait makes it
               the quick start under 6 rentals; Rotessa is cheaper from 6. */}
           <StripeConnectSettingsCard

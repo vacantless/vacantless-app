@@ -18,7 +18,8 @@ import { VacantlessMark } from "./vacantless-mark";
 
 export const LEASING_TRUST = ["Reply in seconds", "One link to share", "Every renter tracked"] as const;
 /** S834a: the "Just collecting rent?" sign-up path (/signup?plan=rent). */
-export const RENT_TRUST = ["Free on every rental", "Rent goes to your own account", "See who paid"] as const;
+// S868e: PAD rent is on Landlord and up (was free on every rental).
+export const RENT_TRUST = ["Landlord: $290 a year, up to 9 rentals", "Rent goes to your own account", "See who paid"] as const;
 
 /** The proof lines for a sign-up or onboarding screen, by plan intent. */
 export function authTrustFor(plan: string | null | undefined): readonly string[] {

@@ -33,7 +33,7 @@ ok("sign-up page shows who is signed in", signup.includes("You're already signed
 ok("sign-up page checks for an existing account before other errors", signup.indexOf("signupHitExistingAccount(") < signup.indexOf("setError(error.message)"));
 
 // 6. Headers follow the plan picked.
-ok("growth header", signupEyebrow("growth") === "Growth plan");
+ok("growth header (S868e: sold as Operator 25)", signupEyebrow("growth") === "Operator 25 plan");
 ok("free header", signupEyebrow(null) === "Start free" && signupEyebrow("free") === "Start free");
 // S868f: plan=posting is a plain free sign-up while Posting is not sold.
 ok(

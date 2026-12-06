@@ -83,17 +83,19 @@ function sourceHas(path: string, name: string, pattern: RegExp) {
 sourceHas(
   "app/dashboard/properties/actions.ts",
   "shared live-cap count (publish, edit, relist, unarchive) excludes archived rows",
-  /\.select\("id", \{ count: "exact", head: true \}\)\s*\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", propertyId\)/,
+  // S868e: ids, not a count, so Fill pack rentals drop out; archived still excluded.
+  /\.select\("id"(?:, \{ count: "exact", head: true \})?\)\s*\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", propertyId\)/,
 );
 sourceHas(
   "app/dashboard/properties/actions.ts",
   "relistLeasedProperty cap count excludes archived rows",
-  /\.select\("id", \{ count: "exact", head: true \}\)\s*\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", propertyId\)/,
+  // S868e: ids, not a count, so Fill pack rentals drop out; archived still excluded.
+  /\.select\("id"(?:, \{ count: "exact", head: true \})?\)\s*\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", propertyId\)/,
 );
 sourceHas(
   "app/dashboard/properties/[id]/page.tsx",
   "property publish warning count excludes archived rows",
-  /\.select\("id", \{ count: "exact", head: true \}\)\s*(\.eq\("organization_id", p\.organization_id\)\s*)?\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", p\.id\)/,
+  /\.select\("id"(?:, \{ count: "exact", head: true \})?\)\s*(\.eq\("organization_id", p\.organization_id\)\s*)?\.eq\("status", "available"\)\s*\.is\("archived_at", null\)\s*\.neq\("id", p\.id\)/,
 );
 // S807: the property page no longer reads market-rent comps (demand check instead).
 sourceHas(

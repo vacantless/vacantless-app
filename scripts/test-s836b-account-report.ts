@@ -124,7 +124,7 @@ ok("one expense matches one cost", adsNotInBooks([{ amount_cents: 100, spent_on:
 
 // No books on the plan, and books with no records: say so, never $0.
 const r3 = buildAccountReport({ ...base, books: null });
-ok("no books: no money", r3.facts.money === null && r3.html.includes("Books are part of Starter and up"));
+ok("no books: no money", r3.facts.money === null && r3.html.includes("Books are part of Landlord and up"));
 const zero = { rentCents: 0, expenseCents: 0, rentCount: 0, expenseCount: 0 };
 const r4 = buildAccountReport({ ...base, books: { month: zero, ytd: zero } });
 ok("books kept elsewhere", r4.facts.money?.hasRecords === false && r4.html.includes("No books kept here") && r4.html.includes("No rent or expenses are recorded here this year"));

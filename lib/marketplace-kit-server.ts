@@ -21,12 +21,31 @@ export async function recordMarketplaceAd(
   admin: SupabaseClient,
   input: { orgId: string; propertyId: string; url: string | null; agentName: string; note?: string },
 ): Promise<RecordMarketplaceAdResult> {
-  const portal = "facebook";
   // S736: a facebook.com/share/... link from Facebook's app becomes the ad's own link.
   const resolved = await resolveMarketplaceAdUrl(input.url);
-  const check = validateListingPost({ portal, status: "live", url: resolved });
+  return recordLiveAdPost(admin, {
+    orgId: input.orgId,
+    propertyId: input.propertyId,
+    portal: "facebook",
+    url: resolved,
+    note: input.note ?? `Posted by ${input.agentName} from the Marketplace kit.`,
+  });
+}
+
+/**
+ * S868h: the site-neutral half of recordMarketplaceAd, also used for the
+ * Kijiji ads the helper saw the landlord post (lib/kijiji-helper-server).
+ * A live listing_posts row, the rental's run item follows it with live proof,
+ * and any stale desk request for the same site is closed.
+ */
+export async function recordLiveAdPost(
+  admin: SupabaseClient,
+  input: { orgId: string; propertyId: string; portal: "facebook" | "kijiji"; url: string | null; note: string },
+): Promise<RecordMarketplaceAdResult> {
+  const portal = input.portal;
+  const check = validateListingPost({ portal, status: "live", url: input.url });
   if (!check.ok) return { ok: false, code: check.code };
-  const url = resolved as string;
+  const url = input.url as string;
 
   const { data: inserted, error } = await admin
     .from("listing_posts")
@@ -38,7 +57,7 @@ export async function recordMarketplaceAd(
       url,
       status: "live",
       posted_on: new Date().toISOString().slice(0, 10),
-      notes: input.note ?? `Posted by ${input.agentName} from the Marketplace kit.`,
+      notes: input.note,
     })
     .select("id")
     .maybeSingle();

@@ -155,7 +155,7 @@ const STEP_DEFS: StepDef[] = [
     group: "start",
     label: "Set your rental live",
     description:
-      "Press Set Live on your rental. We post it to every site you connected and keep the ads up. Done when one ad is live.",
+      "Press Set Live on your rental. Then post it: the helper fills the Kijiji form, and other sites get a ready kit. Done when one ad is live.",
     href: "/dashboard/properties",
     cta: "Post my rental",
   },

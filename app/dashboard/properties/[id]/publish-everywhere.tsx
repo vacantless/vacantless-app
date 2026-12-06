@@ -36,6 +36,7 @@
 
 import { FACEBOOK_RENEW_CHECK, FACEBOOK_RENEW_HOW } from "@/lib/facebook-renew";
 import { MarketplaceRow, type MarketplaceKitData } from "./marketplace-row";
+import { KijijiRow, type KijijiKitData } from "./kijiji-row";
 import { BrokerageRequestCard, type BrokerageRequestCardData } from "./brokerage-request-card";
 import type { AdPreview } from "@/lib/ad-preview";
 import { useState } from "react";
@@ -311,10 +312,13 @@ function ChannelRow({
   wizardEnabled = false,
   live = null,
   addonLocked = false,
+  kijijiKit = null,
 }: {
   row: ResolvedRow;
   propertyId?: string;
   wizardEnabled?: boolean;
+  /** S868h: "Fill Kijiji for me" for an account without the Posting add-on. */
+  kijijiKit?: KijijiKitData | null;
   /** S713: a robot site and the org has no Posting add-on. */
   addonLocked?: boolean;
   /** S692: the one live rule (forYouLiveState) for this row, so the rail never
@@ -323,8 +327,11 @@ function ChannelRow({
 }) {
   const isLive = live?.isLive === true;
   const locked = addonLocked && !isLive;
+  const showKijiji = locked && row.key === "kijiji" && kijijiKit != null && propertyId != null;
   const chip = isLive
     ? { label: "On", cls: "bg-green-50 text-green-700" }
+    : showKijiji
+      ? { label: "Needs you", cls: SITE_WORD_CLASS["Needs you"] }
     : locked
       ? ADDON_CHIP
     : row.automationAction === "authorize"
@@ -381,6 +388,11 @@ function ChannelRow({
       {costLine ? (
         <p className="ml-10 text-[11px] leading-snug text-gray-500">{costLine}</p>
       ) : null}
+      {showKijiji ? (
+        <div className="ml-10">
+          <KijijiRow propertyId={propertyId as string} kit={kijijiKit as KijijiKitData} />
+        </div>
+      ) : null}
 
       {propertyId && row.automationAction ? (
         <div className="ml-10">
@@ -423,6 +435,7 @@ export function PublishEverywhere({
   wizardEnabled = false,
   shownChannelKeys = null,
   marketplaceKit = null,
+  kijijiKit = null,
   brokerage = null,
   renewDueKeys = [],
   robotPostingAllowed = false,
@@ -461,6 +474,8 @@ export function PublishEverywhere({
   shownChannelKeys?: readonly string[] | null;
   /** S712: the Facebook Marketplace kit (every org posts it from its own team). */
   marketplaceKit?: MarketplaceKitData | null;
+  /** S868h: the Kijiji kit the helper fills (accounts without the Posting add-on). */
+  kijijiKit?: KijijiKitData | null;
   /** S770: site keys whose live ad is due a renew (from lib/keep-fresh). */
   renewDueKeys?: readonly string[];
   /** S735: Realtor.ca through a partner agent (a request a person answers, never a tile). */
@@ -819,6 +834,7 @@ export function PublishEverywhere({
             postingBlocker={postingBlocker}
             listedByProfessional={String(basics.forRentBy ?? "").toLowerCase() === "professional"}
             marketplaceKit={marketplaceKit}
+            kijijiKit={robotPostingAllowed ? null : kijijiKit}
             brokerage={brokerage}
             robotPostingAllowed={robotPostingAllowed}
             capNotes={capNotes}
@@ -881,6 +897,7 @@ function ForYouHandoff({
   postingBlocker,
   listedByProfessional = false,
   marketplaceKit = null,
+  kijijiKit = null,
   brokerage = null,
   robotPostingAllowed = false,
   capNotes = {},
@@ -905,6 +922,7 @@ function ForYouHandoff({
   otherRows?: ResolvedRow[];
   liveStateFor?: (row: ResolvedRow) => { isLive: boolean; liveUrl: string | null } | null;
   marketplaceKit?: MarketplaceKitData | null;
+  kijijiKit?: KijijiKitData | null;
   brokerage?: BrokerageRequestCardData | null;
   robotPostingAllowed?: boolean;
   propertyId: string;
@@ -966,6 +984,7 @@ function ForYouHandoff({
             blockedHref={postingBlocker?.href ?? null}
             listedByProfessional={listedByProfessional}
             marketplaceKit={row.key === "facebook" ? marketplaceKit : null}
+            kijijiKit={row.key === "kijiji" ? kijijiKit : null}
             addonLocked={locked(row)}
             capNote={capNotes[row.key] ?? null}
             roomNote={roomNotes[row.key] ?? null}
@@ -982,6 +1001,7 @@ function ForYouHandoff({
             wizardEnabled={wizardEnabled}
             live={liveStateFor ? liveStateFor(r) : null}
             addonLocked={locked(r)}
+            kijijiKit={r.key === "kijiji" && linkIsLive ? kijijiKit : null}
           />
         );
         const otherBox = (list: ResolvedRow[]) =>
@@ -1050,6 +1070,7 @@ function ForYouRow({
   blockedHref = null,
   listedByProfessional = false,
   marketplaceKit = null,
+  kijijiKit = null,
   addonLocked = false,
   capNote = null,
   roomNote = null,
@@ -1063,6 +1084,8 @@ function ForYouRow({
   siteNote?: SiteRowNote | null;
   adPreview?: AdPreview | null;
   marketplaceKit?: MarketplaceKitData | null;
+  /** S868h: "Fill Kijiji for me" on a locked Kijiji row. */
+  kijijiKit?: KijijiKitData | null;
   /** S713: a robot site and the org has no Posting add-on. */
   addonLocked?: boolean;
   row: ResolvedRow;
@@ -1109,8 +1132,11 @@ function ForYouRow({
     choice: Boolean(siteNote?.choice),
   });
   const paid = row.mode === "paid_optin";
-  const stateChip =
-    word === "addon"
+  // S868h: without the Posting add-on, the landlord posts Kijiji with the helper.
+  const kijijiSelf = locked && row.key === "kijiji" && kijijiKit != null && linkIsLive && !postingBlocked;
+  const stateChip = kijijiSelf
+    ? { label: "Needs you", cls: SITE_WORD_CLASS["Needs you"] }
+    : word === "addon"
       ? ADDON_CHIP
       : { label: word, cls: SITE_WORD_CLASS[word] };
 
@@ -1143,14 +1169,16 @@ function ForYouRow({
         </p>
       ) : null}
 
-      {paid && !isLive && (
+      {paid && !isLive && !kijijiSelf && (
         <p className="mt-1.5 text-sm leading-relaxed text-gray-500">
           {PAID_SITE_LABEL[row.key] ?? "This site"} charges its own fee. You
           approve it here and pay the site with your own card.
         </p>
       )}
 
-      {locked ? null : postingBlocked && !isLive ? (
+      {locked ? (
+        kijijiSelf ? <KijijiRow propertyId={propertyId} kit={kijijiKit as KijijiKitData} /> : null
+      ) : postingBlocked && !isLive ? (
         <p className="mt-2 text-base leading-relaxed text-indigo-900/70">
           {blockedNeeds.length > 0 ? (
             <>

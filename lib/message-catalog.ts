@@ -243,6 +243,16 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     code: { send: ["sendPriceDropAlert"] },
   },
   {
+    id: "renter-past-fit",
+    group: "renters",
+    goesTo: "Renters who asked about another of your rentals in the last 6 months.",
+    title: "A rental that may fit you",
+    when: "When you tap Send under Past renters who may fit. Never at night. Never twice for the same rental. At most one every 14 days per renter.",
+    channels: ["email"],
+    control: { type: "button", where: "Rental page, past renters who may fit" },
+    code: { send: ["sendPastRenterInvite"] },
+  },
+  {
     id: "renter-waitlist",
     group: "renters",
     goesTo: "Renters on that waitlist.",

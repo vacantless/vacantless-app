@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createContext, Script } from "node:vm";
 import ts from "typescript";
 import * as billing from "../lib/billing";
+import { fillPackEndsAt } from "../lib/fill-pack";
 import * as subscriptionPayments from "../lib/subscription-payments";
 import {
   isRentReconcileEvent,
@@ -40,6 +41,8 @@ type OrgRow = {
 
 type FakeDb = {
   organizations: Map<string, OrgRow>;
+  /** S868e: Fill pack rows (applyFillPack / applyFillPackRefund). */
+  fillPacks?: Array<Record<string, unknown>>;
   updates: Array<{
     table: string;
     values: Record<string, unknown>;
@@ -60,6 +63,7 @@ class FakeQuery {
 
   select(columns: string) {
     this.selected = columns;
+    if (this.table === "fill_packs" && this.updateValues) return this.fillPackSelect();
     return this;
   }
 
@@ -68,8 +72,31 @@ class FakeQuery {
     return this;
   }
 
+  // S868e: fill_packs is a chainable builder (update().eq().is().select()).
+  private nulls: string[] = [];
+  is(column: string, value: null) {
+    if (value === null) this.nulls.push(column);
+    return this;
+  }
+  upsert(values: Record<string, unknown>, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    const rows = (this.db.fillPacks ??= []);
+    if (this.table === "fill_packs") {
+      const key = opts?.onConflict ?? "id";
+      if (!rows.some((r) => r[key] === values[key])) rows.push({ ...values, refunded_at: null });
+    }
+    return Promise.resolve({ error: null });
+  }
+  private fillPackSelect() {
+    const rows = (this.db.fillPacks ?? []).filter(
+      (r) => this.filters.every((f) => r[f.column] === f.value) && this.nulls.every((c) => r[c] == null),
+    );
+    if (this.updateValues) rows.forEach((r) => Object.assign(r, this.updateValues));
+    return Promise.resolve({ data: rows.map((r) => ({ id: r.stripe_payment_intent })), error: null });
+  }
+
   eq(column: string, value: unknown) {
     this.filters.push({ column, value });
+    if (this.table === "fill_packs") return this;
     if (!this.updateValues) return this;
 
     const rows = this.matchRows();
@@ -267,6 +294,9 @@ function loadRoute(event: FakeEvent, admin: unknown, subscriptions: Record<strin
             return { matched: true };
           },
         };
+      }
+      if (id === "@/lib/fill-pack") {
+        return { fillPackEndsAt };
       }
       if (id === "@/lib/stripe-event-claim") {
         // S748c: the once-per-event claim has its own suite
@@ -689,7 +719,41 @@ async function runS855b() {
   }
 }
 
-run().then(runS855b).then(runS797).then(runS712).then(runS713).then(() => {
+// S868e: a paid Fill pack writes one row; a retry writes nothing more; a full
+// refund ends it; a refund of some other charge leaves it alone.
+async function runS868e() {
+  const { admin, db } = createFakeAdmin([{ id: "org_fp", plan: "free" }]);
+  const session = {
+    id: "cs_fp",
+    mode: "payment",
+    payment_status: "paid",
+    payment_intent: "pi_fp",
+    amount_total: 5900,
+    client_reference_id: "org_fp",
+    metadata: { kind: "fill_pack", org_id: "org_fp", property_id: "prop_1" },
+  };
+  const first = await postEvent({ type: "checkout.session.completed", data: { object: session } }, admin);
+  await postEvent({ type: "checkout.session.completed", data: { object: session } }, admin);
+  const rows = db.fillPacks ?? [];
+  ok("S868e: fill_pack checkout writes one row", first.response.status === 200 && rows.length === 1);
+  const row = rows[0] ?? {};
+  ok(
+    "S868e: the row has the org, rental, amount and 30 days",
+    row.organization_id === "org_fp" &&
+      row.property_id === "prop_1" &&
+      row.amount_cents === 5900 &&
+      new Date(String(row.ends_at)).getTime() - new Date(String(row.starts_at)).getTime() === 30 * 24 * 3600 * 1000,
+  );
+  ok("S868e: a fill_pack checkout is not read as a subscription", first.retrieved.length === 0 && db.organizations.get("org_fp")?.plan === "free");
+  await postEvent({ type: "charge.refunded", data: { object: { id: "ch_x", payment_intent: "pi_other", amount: 100, amount_refunded: 100, refunded: true } } }, admin);
+  ok("S868e: another charge's refund leaves the pack", rows[0]?.refunded_at == null);
+  await postEvent({ type: "charge.refunded", data: { object: { id: "ch_fp", payment_intent: "pi_fp", amount: 5900, amount_refunded: 2000, refunded: false } } }, admin);
+  ok("S868e: a partial refund leaves the pack", rows[0]?.refunded_at == null);
+  const refunded = await postEvent({ type: "charge.refunded", data: { object: { id: "ch_fp", payment_intent: "pi_fp", amount: 5900, amount_refunded: 5900, refunded: true } } }, admin);
+  ok("S868e: a full refund ends the pack", refunded.response.status === 200 && rows[0]?.refunded_at != null && rows[0]?.ends_at === rows[0]?.refunded_at);
+}
+
+run().then(runS868e).then(runS855b).then(runS797).then(runS712).then(runS713).then(() => {
   console.log(`\nstripe-webhook: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 });

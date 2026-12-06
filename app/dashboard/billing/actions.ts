@@ -17,6 +17,15 @@ import {
 } from "@/lib/stripe";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import {
+  FILL_PACK_PRICE_CENTS,
+  FILL_PACK_PRICE_ENV,
+  canExtendFillPackFree,
+  extendedFillPackEnd,
+  fillPacksReady,
+  readActiveFillPackRentals,
+  readLatestFillPack,
+} from "@/lib/fill-pack";
+import {
   FOUNDING20_COUPON_ID,
   FOUNDING20_DISCOUNT_MONTHS,
   FOUNDING20_OFFER,
@@ -750,4 +759,107 @@ export async function setPostingAutopilot(formData: FormData) {
     .eq("id", org.id);
   if (error) redirect("/dashboard/billing?error=autopilot#posting-addon");
   redirect(`/dashboard/billing?autopilot=${on ? "on" : "off"}#posting-addon`);
+}
+
+// ---------------------------------------------------------------------------
+// S868e: the Fill pack. CA$59 once, one rental, 30 days (lib/fill-pack.ts).
+// One-time Checkout like the concierge pack: mode "payment", metadata.kind
+// "fill_pack" with the org and the rental. The webhook writes the fill_packs
+// row; nothing is granted here. No auto-renew.
+// ---------------------------------------------------------------------------
+
+function fillPackPropertyPath(propertyId: string, query: string): string | null {
+  const id = propertyId.trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  return `/dashboard/properties/${id}?${query}`;
+}
+
+export async function startFillPackCheckout(formData: FormData) {
+  const propertyId = String(formData.get("property_id") ?? "").trim();
+  const back = fillPackPropertyPath(propertyId, "fillpack=error");
+  if (!back) redirect("/dashboard/billing?error=checkout");
+
+  const org = await getCurrentOrg();
+  if (!org) redirect("/login");
+  await requireCapability("manage_billing", fillPackPropertyPath(propertyId, "fillpack=forbidden")!);
+
+  const supabase = createClient();
+  // The rental must be this account's (RLS) and not archived.
+  const { data: prop } = await supabase
+    .from("properties")
+    .select("id, archived_at")
+    .eq("id", propertyId)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  if (!prop || (prop as { archived_at: string | null }).archived_at) redirect(back!);
+
+  // Fails closed: no table yet (migration 0363 not applied) means no sale.
+  if (!(await fillPacksReady(supabase))) redirect(fillPackPropertyPath(propertyId, "fillpack=unavailable")!);
+  const active = await readActiveFillPackRentals(supabase, org.id);
+  if (active.has(propertyId)) redirect(fillPackPropertyPath(propertyId, "fillpack=active")!);
+
+  const stripe = getStripe();
+  if (!stripe) redirect(back!);
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const customerId = await ensureCustomer(org, user?.email ?? null);
+  if (!customerId) redirect(back!);
+
+  const envPrice = process.env[FILL_PACK_PRICE_ENV] || null;
+  const lineItem = envPrice
+    ? { price: envPrice, quantity: 1 }
+    : {
+        quantity: 1,
+        price_data: {
+          currency: "cad",
+          unit_amount: FILL_PACK_PRICE_CENTS,
+          product_data: { name: "Vacantless Fill pack: one rental, 30 days" },
+        },
+      };
+  const metadata = { kind: "fill_pack", org_id: org.id, property_id: propertyId };
+
+  const session = await stripe!.checkout.sessions.create({
+    mode: "payment",
+    customer: customerId,
+    line_items: [lineItem],
+    client_reference_id: org.id,
+    metadata,
+    payment_intent_data: { metadata, description: "Vacantless Fill pack" },
+    success_url: `${APP_BASE_URL}${fillPackPropertyPath(propertyId, "fillpack=paid")}`,
+    cancel_url: `${APP_BASE_URL}${fillPackPropertyPath(propertyId, "fillpack=cancel")}`,
+  });
+  if (!session.url) redirect(back!);
+  redirect(session.url);
+}
+
+// The one free 30-day extension, by one tap. Written with the service role
+// (signed-in accounts can only read fill_packs) after the checks below. The
+// update only matches a row not yet extended, so a double tap does nothing.
+export async function extendFillPack(formData: FormData) {
+  const propertyId = String(formData.get("property_id") ?? "").trim();
+  const back = fillPackPropertyPath(propertyId, "fillpack=error");
+  if (!back) redirect("/dashboard/properties");
+
+  const org = await getCurrentOrg();
+  if (!org) redirect("/login");
+  await requireCapability("manage_properties", fillPackPropertyPath(propertyId, "fillpack=forbidden")!);
+
+  const supabase = createClient();
+  const pack = await readLatestFillPack(supabase, org.id, propertyId);
+  if (!pack || !canExtendFillPackFree(pack)) redirect(fillPackPropertyPath(propertyId, "fillpack=noextend")!);
+
+  const admin = createAdminClient();
+  if (!admin) redirect(back!);
+  const { data, error } = await admin
+    .from("fill_packs")
+    .update({ ends_at: extendedFillPackEnd(pack!).toISOString(), extended: true })
+    .eq("id", pack!.id)
+    .eq("organization_id", org.id)
+    .eq("extended", false)
+    .is("refunded_at", null)
+    .select("id");
+  if (error || !data || data.length === 0) redirect(fillPackPropertyPath(propertyId, "fillpack=noextend")!);
+  redirect(fillPackPropertyPath(propertyId, "fillpack=extended")!);
 }

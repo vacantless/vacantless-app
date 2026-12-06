@@ -14,13 +14,15 @@
 import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 
 export function signupEyebrow(plan: string | null | undefined): string {
-  if (plan === "starter") return "Starter plan";
-  if (plan === "growth") return "Growth plan";
-  if (plan === "portfolio") return "Portfolio plan";
+  // S868e: Starter is sold as Landlord; growth and portfolio as Operator.
+  if (plan === "starter") return "Landlord plan";
+  if (plan === "growth") return "Operator 25 plan";
+  if (plan === "portfolio") return "Operator 75 plan";
   if (plan === "premium") return "Premium plan";
   // S868f: plan=posting is a plain free sign-up while Posting is not sold.
   if (plan === "posting" && POSTING_ADDON_ON_SALE) return "Start free, add Posting";
-  if (plan === "rent") return "Start free, collect rent";
+  // S868e: rent by pre-authorized debit is on Landlord and up, not Free.
+  if (plan === "rent") return "Landlord plan, collect rent";
   return "Start free";
 }
 
@@ -32,7 +34,7 @@ export function signupSubtitle(plan: string | null | undefined): string {
     return "First, set up your sign-in details. Next you'll name your business, then add Posting on your Billing page. No credit card to start.";
   }
   if (plan === "rent") {
-    return "First, set up your sign-in details. Next you'll name your business, then add your first tenant. No credit card to start.";
+    return "First, set up your sign-in details. Next you'll name your business, then pick how to pay for Landlord, $290 a year.";
   }
   return "First, set up your sign-in details. Next you'll name your business. No credit card to start.";
 }
@@ -57,6 +59,6 @@ export function signupHitExistingAccount(input: {
 /** S714d: the business-setup page names the real next step for a paid pick. */
 export function onboardingNextStep(plan: string | null | undefined): string {
   if (plan === "starter" || plan === "growth" || plan === "portfolio" || plan === "premium") return "Next: choose how to pay, then add your first rental.";
-  if (plan === "rent") return "Next: add your first tenant and connect Stripe or Rotessa.";
+  if (plan === "rent") return "Next: choose how to pay for Landlord, then add your first tenant.";
   return "Next: add your first rental.";
 }

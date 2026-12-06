@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCurrentOrg } from "@/lib/org";
 import { getRoleForOrg } from "@/lib/membership";
 import { roleCan } from "@/lib/roles";
@@ -33,6 +34,7 @@ import {
   readNextBill,
 } from "@/lib/stripe";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
+import { FILL_PACK_COPY, PRICING_CHOOSER, PRICING_LINES, readActiveFillPackRentals } from "@/lib/fill-pack";
 import { POSTING_AUTOPILOT_COPY } from "@/lib/posting-autopilot";
 import { adminEmails } from "@/lib/provisioning-server";
 import { isAdminEmail } from "@/lib/provisioning";
@@ -103,13 +105,16 @@ export default async function BillingPage(
 
   // S712: after a downgrade, rentals beyond the Free cap stay live. Say so
   // plainly here instead of taking ads down.
-  const { count: liveRentalCount } = await createClient()
+  const { data: liveRentalRows } = await createClient()
     .from("properties")
-    .select("id", { count: "exact", head: true })
+    .select("id")
     .eq("organization_id", org.id)
     .eq("status", "available")
     .is("archived_at", null);
-  const overCapNotice = overListingCapNotice(org.plan, liveRentalCount ?? 0);
+  // S868e: live rentals with an active Fill pack do not count against Free.
+  const packedRentals = await readActiveFillPackRentals(createClient(), org.id);
+  const liveRentalCount = ((liveRentalRows ?? []) as { id: string }[]).filter((r) => !packedRentals.has(r.id)).length;
+  const overCapNotice = overListingCapNotice(org.plan, liveRentalCount);
   // S779: door bands. Every unarchived rental counts toward a paid plan's
   // limit (organizations.rental_cap; null = no limit, grandfathered).
   const [{ count: rentalCountRaw }, { data: capRow }] = await Promise.all([
@@ -621,6 +626,49 @@ export default async function BillingPage(
           </div>
         </div>
       )}
+
+      {/* S868e: the chooser and the Fill pack band (lib/fill-pack). The pack is
+          bought on the rental itself, at Set Live. */}
+      <div className="mt-8 grid gap-3 sm:grid-cols-2">
+        {PRICING_CHOOSER.map((c) => (
+          <a
+            key={c.target}
+            href={c.target === "landlord" ? "#plan-starter" : "#fill-pack"}
+            className="rounded-xl border border-gray-200 bg-white px-4 py-3 hover:border-brand"
+          >
+            <span className="block text-sm font-semibold text-gray-900">{c.ask}</span>
+            <span className="block text-sm text-brand">{c.answer}</span>
+          </a>
+        ))}
+      </div>
+      <div id="fill-pack" className="mt-4 rounded-2xl border border-brand bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-lg font-bold text-gray-900">{FILL_PACK_COPY.name}</h3>
+          <span className="text-2xl font-bold text-gray-900">{FILL_PACK_COPY.price}</span>
+        </div>
+        <p className="mt-1 text-sm text-gray-600">{FILL_PACK_COPY.body}</p>
+        <ul className="mt-3 grid gap-1.5 text-sm text-gray-700 sm:grid-cols-2">
+          {FILL_PACK_COPY.includes.map((f) => (
+            <li key={f} className="flex items-start gap-2">
+              <span className="mt-0.5 text-brand">✓</span>
+              <span>{f}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-sm text-gray-600">
+          {FILL_PACK_COPY.kijiji} {FILL_PACK_COPY.refund}
+        </p>
+        <p className="mt-1 text-sm font-medium text-gray-800">{PRICING_LINES.vacancy}</p>
+        <p className="mt-3 text-sm text-gray-600">
+          Buy it on the rental, when you press Set Live.{" "}
+          <Link href="/dashboard/properties" className="font-semibold text-brand underline">
+            Open your rentals
+          </Link>
+        </p>
+      </div>
+      <p className="mt-3 text-sm text-gray-600">
+        {PRICING_LINES.landlord} {PRICING_LINES.increase}
+      </p>
 
       {/* Plan options — the live Free / Growth / Premium ladder plus dark
           Managed (S541). Free is the funnel baseline; paid cards subscribe via

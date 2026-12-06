@@ -97,7 +97,7 @@ import {
   tenantCommsOutboxEnabled,
 } from "@/lib/tenant-comms-schedule";
 import { getCurrentOrg } from "@/lib/org";
-import { canUseSms, canUseMarketRent } from "@/lib/billing";
+import { canUseSms, canUseMarketRent, PAD_PLAN_LINE, PAD_PLAN_HREF } from "@/lib/billing";
 import TenantMessageComposer, {
   type ComposerTenant,
   type ComposerTemplate,
@@ -382,6 +382,8 @@ const ROTESSA_SUCCESS: Record<string, string> = {
   stopcleared: "Rent keeps collecting on Rotessa as before.",
 };
 const ROTESSA_ERROR: Record<string, string> = {
+  // S868e: PAD rent is on paid plans (lib/billing PAD_PLAN_LINE).
+  plan: PAD_PLAN_LINE,
   notconnected: "Connect your Rotessa account in Settings before creating a customer.",
   noprimary: "This tenancy needs a primary tenant first.",
   noname: "Give the primary tenant a name before creating a Rotessa customer.",
@@ -421,6 +423,8 @@ const STRIPE_RENT_SUCCESS: Record<string, string> = {
   stopcleared: "The scheduled stop is cancelled. Monthly rent carries on.",
 };
 const STRIPE_RENT_ERROR: Record<string, string> = {
+  // S868e: PAD rent is on paid plans (lib/billing PAD_PLAN_LINE).
+  plan: PAD_PLAN_LINE,
   notconfigured: "Payments aren't configured on this deployment yet.",
   notconnected: "Set up Stripe rent collection in Settings first.",
   notready: "Finish your Stripe onboarding in Settings. It can't collect payments yet.",
@@ -1937,6 +1941,14 @@ export default async function TenancyDetailPage(
       {errMsg && (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
           {errMsg}
+          {(searchParams.rotessa === "plan" || searchParams.striperent === "plan") && (
+            <>
+              {" "}
+              <Link href={PAD_PLAN_HREF} className="font-semibold underline">
+                Open Billing
+              </Link>
+            </>
+          )}
         </p>
       )}
 
