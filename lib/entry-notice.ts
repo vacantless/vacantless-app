@@ -303,3 +303,108 @@ export function headsUpEmailText(p: {
     `Reply to this email if anything has changed.`;
   return { subject: `On the way: about ${p.minutes} minutes`, body: body.replace(/[\u2012-\u2015]/g, "-") };
 }
+
+// ---------------------------------------------------------------------------
+// S865 (phase 2 item 2): automatic follow-ups before a building visit is booked.
+// 1. A unit that has not answered its link 2 days after it was sent gets one
+//    reminder, and a second 2 days later. Never more than 2.
+// 2. Once the trade's windows are in, the best window is the one where the
+//    most units are home the whole time or said OK to enter while out. Units
+//    that answered but block it are asked once for that window: can they be
+//    home, or is it OK to go in while they're out? Asking never counts as a
+//    yes; only their answer on the link does.
+// Only between 9 am and 8 pm local, and never once the visit is booked.
+// ---------------------------------------------------------------------------
+
+export const FOLLOWUP_AFTER_MS = 48 * 3_600_000;
+export const FOLLOWUP_MAX = 2;
+/** The window asked about must start at least this far ahead. */
+export const BLOCKER_LEAD_MS = 48 * 3_600_000;
+
+export function followupHoursOk(nowMs: number, tz: string | null | undefined): boolean {
+  const h = parseInt(
+    new Date(nowMs).toLocaleString("en-US", { timeZone: tz || "America/Toronto", hour: "2-digit", hour12: false }),
+    10,
+  ) % 24;
+  return h >= 9 && h < 20;
+}
+
+/** Whether an unanswered unit is due a reminder now. */
+export function followupDue(
+  u: { answered_at: string | null; link_sent_at: string | null; followup_count: number; followup_last_at: string | null },
+  nowMs: number,
+): boolean {
+  if (u.answered_at || !u.link_sent_at) return false;
+  if (u.followup_count >= FOLLOWUP_MAX) return false;
+  const since = Math.max(Date.parse(u.link_sent_at), u.followup_last_at ? Date.parse(u.followup_last_at) : 0);
+  return nowMs - since >= FOLLOWUP_AFTER_MS;
+}
+
+export type BlockerPick = { window: DayWindow; key: string; ok: number; blockers: string[] };
+
+/**
+ * The best of the trade's windows (most units covered: home the whole window,
+ * or said OK to enter while out; then fewest unanswered; then earliest) among
+ * windows starting at least 48 hours ahead, and the answered units that block
+ * it. Null when there is no such window or nobody answered is blocking.
+ * Asks only when blockers are at most half the units (at least 1), so a
+ * window most units can't do is never pushed on them.
+ */
+export function bestWindowBlockers(
+  units: { id: string; answered_at: string | null; availability: unknown; entry_ok: boolean | null }[],
+  windows: DayWindow[],
+  startMsOf: (w: DayWindow) => number,
+  nowMs: number,
+): BlockerPick | null {
+  let best: (BlockerPick & { noAnswer: number; startMs: number }) | null = null;
+  for (const w of windows) {
+    const startMs = startMsOf(w);
+    if (startMs - nowMs < BLOCKER_LEAD_MS) continue;
+    let ok = 0;
+    let noAnswer = 0;
+    const blockers: string[] = [];
+    for (const u of units) {
+      const fit = unitFit(u, w);
+      if (fit === "no_answer") noAnswer++;
+      else if (fit === "whole" || u.entry_ok === true) ok++;
+      else blockers.push(u.id);
+    }
+    const cand = { window: w, key: `${w.date}|${w.start_minute}|${w.end_minute}`, ok, blockers, noAnswer, startMs };
+    if (
+      !best ||
+      cand.ok > best.ok ||
+      (cand.ok === best.ok && cand.noAnswer < best.noAnswer) ||
+      (cand.ok === best.ok && cand.noAnswer === best.noAnswer && cand.startMs < best.startMs)
+    ) {
+      best = cand;
+    }
+  }
+  if (!best || best.blockers.length === 0) return null;
+  if (best.blockers.length > Math.max(1, Math.floor(units.length / 2))) return null;
+  return { window: best.window, key: best.key, ok: best.ok, blockers: best.blockers };
+}
+
+export function followupEmailText(p: { firstName: string; jobTitle: string; unitAddress: string | null; nth: number }): { subject: string; body: string } {
+  const body =
+    `Hi ${p.firstName},\n\nWe're still arranging ${p.jobTitle}${p.unitAddress ? ` at ${p.unitAddress}` : ""}. ` +
+    `The technician does every unit on one visit, and we haven't heard which times work for you yet.\n\n` +
+    `Please pick the times you can be home on the page below. It takes a minute.`;
+  return { subject: p.nth > 1 ? "Last reminder: when can you be home for the visit?" : "Reminder: when can you be home for the visit?", body };
+}
+
+export function blockerEmailText(p: {
+  firstName: string;
+  jobTitle: string;
+  unitAddress: string | null;
+  window: DayWindow;
+  dateLabel: string;
+}): { subject: string; body: string } {
+  const when = `${p.dateLabel}, ${formatClock(p.window.start_minute)} to ${formatClock(p.window.end_minute)}`;
+  const body =
+    `Hi ${p.firstName},\n\nThe technician can do ${p.jobTitle}${p.unitAddress ? ` at ${p.unitAddress}` : ""} on ${when}. ` +
+    `Most units in the building can make that time.\n\n` +
+    `Could you be home then, or is it OK for the technician to go in while you're out? ` +
+    `Either way, please update your times on the page below. If neither works, just leave your times as they are and we'll look for another day.\n\n` +
+    `Nothing is booked yet. You'll get a written notice once it is.`;
+  return { subject: `Can the visit be ${p.dateLabel}?`, body };
+}

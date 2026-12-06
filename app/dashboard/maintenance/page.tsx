@@ -1083,7 +1083,7 @@ export default async function MaintenancePage(
       const woByAppt = new Map(buildingAppts.map((a) => [a.id, a.work_order_id]));
       const { data: unitData } = await supabase
         .from("work_order_appointment_units")
-        .select("id, appointment_id, availability, answered_at, link_sent_at, entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, property:properties(address), tenancy:tenancies(email_notice_consent, tenants(email))")
+        .select("id, appointment_id, availability, answered_at, link_sent_at, entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, followup_count, followup_last_at, blocker_asked_key, blocker_asked_at, property:properties(address), tenancy:tenancies(email_notice_consent, tenants(email))")
         .in("appointment_id", buildingAppts.map((a) => a.id));
       for (const u of (unitData ?? []) as any[]) {
         const woId = woByAppt.get(u.appointment_id);
@@ -1108,6 +1108,10 @@ export default async function MaintenancePage(
           move_asked_at: u.move_asked_at ?? null,
           move_answer: u.move_answer ?? null,
           email_notice_consent: !!ten?.email_notice_consent,
+          followup_count: Number(u.followup_count ?? 0),
+          followup_last_at: u.followup_last_at ?? null,
+          blocker_asked_key: u.blocker_asked_key ?? null,
+          blocker_asked_at: u.blocker_asked_at ?? null,
         });
         visitUnitsByWo.set(woId, list);
       }

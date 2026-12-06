@@ -32,7 +32,20 @@ export type VisitUnitView = {
   move_asked_at: string | null;
   move_answer: "yes" | "no" | null;
   email_notice_consent: boolean;
+  followup_count?: number;
+  followup_last_at?: string | null;
+  blocker_asked_key?: string | null;
+  blocker_asked_at?: string | null;
 };
+
+/** "Dec 9, 8:30 AM to 12:30 PM" from a stored "date|start|end" key. */
+function askedWindowLabel(key: string | null | undefined): string | null {
+  const [date, a, b] = (key ?? "").split("|");
+  const start = parseInt(a ?? "", 10);
+  const end = parseInt(b ?? "", 10);
+  if (!date || !Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return `${formatIsoDateShort(date)} ${formatWindowClock(start, end)}`;
+}
 
 export type NoticeLogView = {
   unit_id: string | null;
@@ -134,6 +147,17 @@ export function BuildingVisitPanel({
                     </p>
                   ) : null}
                   {u.access_note ? <p className="mt-1 text-gray-600">Note: {u.access_note}</p> : null}
+                  {!u.answered_at && (u.followup_count ?? 0) > 0 ? (
+                    <p className="mt-1 text-gray-500">
+                      Reminded {u.followup_count === 1 ? "once" : `${u.followup_count} times`} automatically
+                      {(u.followup_count ?? 0) >= 2 ? ". No more reminders: call or knock." : "."}
+                    </p>
+                  ) : null}
+                  {u.blocker_asked_key && !chosen && askedWindowLabel(u.blocker_asked_key) ? (
+                    <p className="mt-1 text-gray-500">
+                      Asked if they can be home or OK entry for {askedWindowLabel(u.blocker_asked_key)}. A yes only counts once they update their answer.
+                    </p>
+                  ) : null}
                   {u.move_asked_at ? (
                     <p className={`mt-1 ${u.move_answer === "yes" ? "text-green-700" : "text-amber-700"}`}>
                       New time: {u.move_answer === "yes" ? "said yes" : u.move_answer === "no" ? "said no: go in only if home" : "no answer yet: go in only if home"}
@@ -169,6 +193,12 @@ export function BuildingVisitPanel({
             {units.some((u) => !!u.link_sent_at) ? "Email the units that haven’t answered" : "Email each unit a link to pick their days and times"}
           </button>
         </form>
+        {units.some((u) => !!u.link_sent_at) && !chosen ? (
+          <p className="mt-1 text-xs text-gray-500">
+            Units that don&rsquo;t answer get up to 2 reminders by themselves. Units blocking the best time are asked once.{" "}
+            <a href="/dashboard/automations/every-message#visit_followup_enabled" className="underline">Turn off</a>
+          </p>
+        ) : null}
         {daysLine ? (
           <div className="mt-2 rounded-lg bg-gray-50 p-2 text-xs">
             <p className="text-gray-500">To send the trade (no names, just days):</p>

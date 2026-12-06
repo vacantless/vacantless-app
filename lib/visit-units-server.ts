@@ -31,11 +31,16 @@ export type VisitUnitRow = {
   move_asked_at: string | null;
   move_answer: "yes" | "no" | null;
   email_notice_consent: boolean;
+  followup_count: number;
+  followup_last_at: string | null;
+  blocker_asked_key: string | null;
+  blocker_asked_at: string | null;
 };
 
 const UNIT_SELECT =
   "id, property_id, tenancy_id, availability, answered_at, link_sent_at, access_token, token_expires_at, " +
   "entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, " +
+  "followup_count, followup_last_at, blocker_asked_key, blocker_asked_at, " +
   "property:properties(address), tenancy:tenancies(email_notice_consent, tenants(name, email, phone, is_primary, sms_opt_out))";
 
 function one<T>(v: unknown): T | null {
@@ -66,6 +71,10 @@ function shapeRow(r: any): VisitUnitRow {
     move_asked_at: r.move_asked_at ?? null,
     move_answer: r.move_answer ?? null,
     email_notice_consent: !!ten?.email_notice_consent,
+    followup_count: Number(r.followup_count ?? 0),
+    followup_last_at: r.followup_last_at ?? null,
+    blocker_asked_key: r.blocker_asked_key ?? null,
+    blocker_asked_at: r.blocker_asked_at ?? null,
   };
 }
 

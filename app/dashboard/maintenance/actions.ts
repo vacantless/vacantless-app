@@ -2075,7 +2075,18 @@ export async function cancelBuildingVisit(formData: FormData) {
   await supabase.from("work_orders").update({ scheduled_for: null }).eq("id", workOrderId);
   await supabase
     .from("work_order_appointment_units")
-    .update({ answered_at: null, move_asked_at: null, move_answer: null, link_sent_at: nowIso, updated_at: nowIso })
+    .update({
+      answered_at: null,
+      move_asked_at: null,
+      move_answer: null,
+      link_sent_at: nowIso,
+      // S865: a fresh round of follow-ups for the new date.
+      followup_count: 0,
+      followup_last_at: null,
+      blocker_asked_key: null,
+      blocker_asked_at: null,
+      updated_at: nowIso,
+    })
     .eq("appointment_id", appt.id);
   const units = await ensureVisitUnits(supabase as any, org.id, appt.id, wo!.building_key as string);
   const links = new Map<string, string>();

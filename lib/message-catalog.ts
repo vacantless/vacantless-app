@@ -30,6 +30,7 @@ export const MESSAGE_ORG_SWITCHES = [
   "viewing_times_opened_enabled",
   "rental_report_enabled",
   "rental_report_per_rental_enabled",
+  "visit_followup_enabled",
 ] as const;
 export type MessageOrgSwitch = (typeof MESSAGE_ORG_SWITCHES)[number];
 
@@ -375,6 +376,17 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     textNeedsTexting: true,
     control: { type: "button", where: "Repairs, the building-wide job, On the way" },
     code: { sms: ["lib/building-visit-server.ts"], send: ["sendTenantMessageEmail"] },
+  },
+  {
+    id: "tenant-building-visit-followup",
+    group: "tenants",
+    goesTo: "Units that have not picked their times, or that block the best time.",
+    includes: "A link to update their times. Asking is never a yes to entry.",
+    title: "Building visit follow-ups",
+    when: "Two days after a unit's link goes out with no answer. Once more two days later. Once per offered time a unit blocks.",
+    channels: ["email"],
+    control: { type: "switch", column: "visit_followup_enabled" },
+    code: { send: ["sendTenantMessageEmail"] },
   },
   {
     id: "tenant-repair-text-reply",

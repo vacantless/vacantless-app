@@ -21,6 +21,7 @@ import { zonedWallTimeToUtc } from "@/lib/booking";
 import { formatDayWindow } from "@/lib/repair-scheduling";
 import { localDateString } from "@/lib/leasing-snapshot";
 import { canUseRepairSms } from "@/lib/billing";
+import { runVisitFollowupsForOrg } from "@/lib/visit-followup-server";
 
 // Repair-appointment reminder sweep (S387, Slice 4) — the close-out of the
 // repair-scheduling matcher (work_order_appointments, 0095). For each CONFIRMED
@@ -150,7 +151,7 @@ export async function GET(req: NextRequest) {
 
   let orgQuery = admin
     .from("organizations")
-    .select("id, name, brand_color, logo_url, mail_alias, reply_to_email, booking_timezone, sms_enabled, plan");
+    .select("id, name, brand_color, logo_url, mail_alias, reply_to_email, booking_timezone, sms_enabled, plan, visit_followup_enabled");
   if (onlyOrg) orgQuery = orgQuery.eq("id", onlyOrg);
   const { data: orgs, error: orgErr } = await orgQuery;
 
@@ -163,6 +164,21 @@ export async function GET(req: NextRequest) {
 
   const nowMs = Date.now();
   const summary: Summary = { ok: true, scanned: (orgs ?? []).length, sent: 0, smsSent: 0, skipped: 0, errors: 0, details: [] };
+
+  // S865: building-visit follow-ups (its own switch, visit_followup_enabled;
+  // independent of the repair reminder event). Per-org isolation.
+  for (const org of (orgs ?? []) as any[]) {
+    try {
+      const fu = await runVisitFollowupsForOrg(admin, org, { nowMs, dry });
+      if (fu.reminded > 0 || fu.asked > 0 || fu.details.length > 0) {
+        summary.sent += fu.reminded + fu.asked;
+        summary.details.push({ org: org.id, visit_followups: fu.details });
+      }
+    } catch (e: any) {
+      summary.errors++;
+      summary.details.push({ org: org?.id, error: `visit_followup:${String(e?.message ?? e)}` });
+    }
+  }
 
   for (const org of (orgs ?? []) as any[]) {
     // Per-org isolation: one org's thrown error must not abort the sweep.
