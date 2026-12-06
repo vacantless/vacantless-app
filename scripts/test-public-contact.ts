@@ -50,6 +50,16 @@ ok("too few digits rejected", !validatePublicContactPhone("12345").ok);
 ok("too many digits rejected", !validatePublicContactPhone("1234567890123456").ok);
 ok("letters rejected", !validatePublicContactPhone("226-CALL-NOW").ok);
 ok("over-length rejected", !validatePublicContactPhone("1".repeat(MAX_PUBLIC_PHONE_LEN + 1)).ok);
+// S870b: an office extension saves as typed (Agile's "519-915-8865 ext 103" was refused).
+{
+  const r = validatePublicContactPhone("519-915-8865 ext 103");
+  ok("extension accepted verbatim", r.ok && r.value === "519-915-8865 ext 103");
+}
+ok("ext. accepted", validatePublicContactPhone("519-915-8865 ext. 103").ok);
+ok("x accepted", validatePublicContactPhone("(519) 915-8865 x103").ok);
+ok("extension word accepted", validatePublicContactPhone("519 915 8865, extension 7").ok);
+ok("extension alone is not a number", !validatePublicContactPhone("ext 103").ok);
+ok("words before ext rejected", !validatePublicContactPhone("call 519-915-8865 ext 103").ok);
 
 // --- email -----------------------------------------------------------------
 ok("blank email -> null/ok", (() => {

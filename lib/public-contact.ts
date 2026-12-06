@@ -46,9 +46,12 @@ export function validatePublicContactPhone(
   const s = (input ?? "").trim();
   if (s === "") return { ok: true, value: null };
   if (s.length > MAX_PUBLIC_PHONE_LEN) return { ok: false };
+  // S870b: an office extension is allowed ("519-915-8865 ext 103", "x103");
+  // Agile's own number has one and the form refused to save it.
+  const main = s.replace(/[\s,]*(?:ext\.?|extension|x)\s*\d{1,6}$/i, "");
   // Only digits, spaces, and the usual phone punctuation are allowed.
-  if (!/^[0-9+()\-.\s]+$/.test(s)) return { ok: false };
-  const digits = s.replace(/\D/g, "");
+  if (!/^[0-9+()\-.\s]+$/.test(main)) return { ok: false };
+  const digits = main.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return { ok: false };
   return { ok: true, value: s };
 }
