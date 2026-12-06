@@ -365,6 +365,8 @@ const SCHED_SUCCESS: Record<string, string> = {
   visit_same: "That is already the booked time.",
   visit_units_saved: "Units saved.",
   visit_nothing: "There is no booked visit to cancel.",
+  headsup_sent: "Sent. Every unit that asked for a heads-up was texted (or emailed where no phone could be texted).",
+  headsup_sent_some_none: "Sent, but at least one unit that asked has no phone or email on file: call or knock.",
 };
 const SCHED_ERROR: Record<string, string> = {
   date: "Enter a valid date.",
@@ -383,6 +385,10 @@ const SCHED_ERROR: Record<string, string> = {
   no_unit_email: "No unit left to ask has a tenant email on file (or every unit has answered).",
   forbidden: "You don't have permission to manage repairs.",
   save_failed: "Couldn't save. Please try again.",
+  headsup_not_booked: "Book the visit first.",
+  headsup_not_today: "The heads-up works on the day of the visit only.",
+  headsup_none_asked: "No unit asked for a heads-up.",
+  headsup_recent: "A heads-up went in the last 15 minutes, so this one was not sent (no double texts).",
 };
 
 function fmtDate(d: string | null): string {
@@ -429,6 +435,7 @@ function SchedulingBlock({
   isBuildingJob = false,
   visitUnits = [],
   visitNotices = [],
+  todayIso = "",
   assignedTradeId,
   assignedTradeName,
   assignedTradeHasRules,
@@ -440,6 +447,7 @@ function SchedulingBlock({
   isBuildingJob?: boolean;
   visitUnits?: VisitUnitView[];
   visitNotices?: NoticeLogView[];
+  todayIso?: string;
   assignedTradeId: string | null;
   assignedTradeName: string | null;
   assignedTradeHasRules: boolean;
@@ -550,6 +558,7 @@ function SchedulingBlock({
               chosen={hasChosen ? { date: appt!.chosen_date as string, start: appt!.chosen_start_minute as number, end: appt!.chosen_end_minute as number } : null}
               notices={visitNotices}
               printHref={`/dashboard/maintenance/notices/${appt?.id ?? ""}`}
+              todayIso={todayIso}
               inputCls={inputCls}
               labelCls={labelCls}
             />
@@ -1111,7 +1120,7 @@ export default async function MaintenancePage(
       }
       const { data: noticeData } = await supabase
         .from("entry_notices")
-        .select("appointment_id, unit_id, kind, valid_notice, method, created_at")
+        .select("appointment_id, unit_id, kind, valid_notice, method, created_at, reason")
         .in("appointment_id", buildingAppts.map((a) => a.id))
         .order("created_at", { ascending: true })
         .limit(500);
@@ -2326,6 +2335,7 @@ export default async function MaintenancePage(
                   isBuildingJob={!o.property_id && !!o.building_key}
                   visitUnits={visitUnitsByWo.get(o.id) ?? []}
                   visitNotices={visitNoticesByWo.get(o.id) ?? []}
+                  todayIso={bookToday}
                   assignedTradeId={o.trade_contact_id}
                   assignedTradeName={o.trade?.name ?? null}
                   assignedTradeHasRules={(tradeRuleCount.get(o.trade_contact_id ?? "") ?? 0) > 0}

@@ -9,7 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { unionUnitAvailability, unitWindows } from "@/lib/visit-units";
 import type { DayWindow } from "@/lib/repair-scheduling";
 
-export type VisitTenant = { name: string | null; email: string | null; phone: string | null; is_primary: boolean | null };
+export type VisitTenant = { name: string | null; email: string | null; phone: string | null; is_primary: boolean | null; sms_opt_out?: boolean | null };
 
 export type VisitUnitRow = {
   id: string;
@@ -36,7 +36,7 @@ export type VisitUnitRow = {
 const UNIT_SELECT =
   "id, property_id, tenancy_id, availability, answered_at, link_sent_at, access_token, token_expires_at, " +
   "entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, " +
-  "property:properties(address), tenancy:tenancies(email_notice_consent, tenants(name, email, phone, is_primary))";
+  "property:properties(address), tenancy:tenancies(email_notice_consent, tenants(name, email, phone, is_primary, sms_opt_out))";
 
 function one<T>(v: unknown): T | null {
   if (Array.isArray(v)) return (v[0] ?? null) as T | null;

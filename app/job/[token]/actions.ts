@@ -12,6 +12,9 @@ import { resolveIncidentNotifyEmails, type NotifyMember } from "@/lib/incident-r
 import { sendOrgNotification } from "@/lib/notifications-server";
 import { firstWord, tradeUpdateStatusLabel, tradeUpdateDetail } from "@/lib/notifications";
 import { validateDispatchMessage, messageExcerpt } from "@/lib/dispatch-messages";
+import { redirect } from "next/navigation";
+import { headsUpMinutes } from "@/lib/entry-notice";
+import { tradePressedOnTheWay } from "@/lib/visit-heads-up-server";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://vacantless-app.vercel.app";
 const MAX_OPERATOR_NOTIFY = 10;
@@ -274,4 +277,20 @@ export async function postDispatchQuestion(input: {
   if (error || !result?.ok) return { ok: false, reason: result?.reason ?? "failed" };
   await notifyOperatorsOfQuestion(token, check.value);
   return { ok: true };
+}
+
+// S865: the trade is on the way to a building visit. Units that asked for a
+// heads-up are texted (or emailed). Everything is re-derived from the token
+// server-side (lib/visit-heads-up-server.ts); the form posts only the token and
+// a minutes choice.
+export async function tradeOnTheWay(formData: FormData): Promise<void> {
+  const token = String(formData.get("token") ?? "").trim();
+  const minutes = headsUpMinutes(formData.get("minutes"));
+  const admin = createAdminClient();
+  let code = "failed";
+  if (admin && token) {
+    const r = await tradePressedOnTheWay(admin, token, minutes);
+    code = r.ok ? "sent" : r.reason;
+  }
+  redirect(`/job/${encodeURIComponent(token)}?onway=${code}#on-the-way`);
 }

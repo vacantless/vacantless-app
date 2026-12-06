@@ -261,6 +261,33 @@ export function repairReminderSms(p: SmsCopyInput, kind: "1d" | "sameday"): stri
   );
 }
 
+/**
+ * S865: building-visit heads-up. The landlord (or the trade on its job link)
+ * pressed "on the way"; units that asked for a heads-up get this text. Not a
+ * notice of entry: the written notice went out when the visit was booked.
+ */
+export function visitHeadsUpSms(p: {
+  org_name: string | null;
+  property_address: string | null;
+  minutes: number;
+  position: number | null;
+  total: number;
+  expected_label: string | null;
+}): string {
+  const org = (p.org_name || "Your property team").trim();
+  const addr = p.property_address ? p.property_address.trim() : "your unit";
+  const order =
+    p.position != null && p.total > 1
+      ? ` Your unit is ${p.position} of ${p.total}${p.expected_label ? `, expected around ${p.expected_label}` : ""}.`
+      : p.expected_label
+        ? ` Expected at your unit around ${p.expected_label}.`
+        : "";
+  return noEmDash(
+    `${org}: the technician is about ${p.minutes} minutes from the building for the visit at ${addr}.${order} ` +
+      `Reply here if anything has changed. ${OPT_OUT_LINE}`,
+  );
+}
+
 /** Waiting-list vacancy alert - a unit the renter asked about is available. */
 export function waitlistVacancySms(p: {
   org_name: string | null;

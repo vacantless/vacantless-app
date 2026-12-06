@@ -13,6 +13,19 @@ import {
 import type { DispatchMessage } from "@/lib/dispatch-messages";
 import { JobForm } from "./job-form";
 import { JobMessages } from "./job-messages";
+import { tradeOnTheWay } from "./actions";
+import { tradeHeadsUpState } from "@/lib/visit-heads-up-server";
+import { HEADS_UP_MINUTES } from "@/lib/entry-notice";
+
+const ON_WAY_TEXT: Record<string, string> = {
+  sent: "Done. The units that asked were told you are on the way.",
+  recent: "They were already told in the last 15 minutes.",
+  not_today: "This works on the day of the visit only.",
+  none_asked: "No unit asked for a heads-up.",
+  not_booked: "The visit is not booked yet.",
+  not_found: "This link can't send that. Please call the landlord.",
+  failed: "That didn't go through. Please call the landlord.",
+};
 
 export const dynamic = "force-dynamic";
 
@@ -68,9 +81,11 @@ function Detail({ label, value }: { label: string; value: string }) {
 export default async function TradeJobPage(
   props: {
     params: Promise<{ token: string }>;
+    searchParams?: Promise<{ onway?: string }>;
   }
 ) {
   const params = await props.params;
+  const onway = (await props.searchParams)?.onway ?? null;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_dispatch_context", {
     p_token: params.token,
@@ -125,6 +140,17 @@ export default async function TradeJobPage(
     c.dispatch_status === "completed" ||
     c.dispatch_status === "declined" ||
     c.dispatch_status === "cancelled";
+
+  // S865: "On my way" for a booked building visit (best-effort; hidden on error).
+  let headsUp: { asked: number; today: boolean } | null = null;
+  if (!isTerminal) {
+    try {
+      const adminForHeadsUp = createAdminClient();
+      if (adminForHeadsUp) headsUp = await tradeHeadsUpState(adminForHeadsUp, params.token);
+    } catch {
+      headsUp = null;
+    }
+  }
 
   // The tenant's photos of the problem (if the job came from an incident report).
   // Mint short-lived signed URLs from the PRIVATE incident-media bucket: the trade
@@ -223,6 +249,36 @@ export default async function TradeJobPage(
                 </li>
               ))}
             </ul>
+          </div>
+        ) : null}
+
+        {headsUp ? (
+          <div id="on-the-way" className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">On your way?</p>
+            {onway && ON_WAY_TEXT[onway] ? (
+              <p className={`mt-2 text-sm ${onway === "sent" ? "text-green-700" : "text-amber-700"}`}>{ON_WAY_TEXT[onway]}</p>
+            ) : null}
+            {headsUp.today ? (
+              <form action={tradeOnTheWay} className="mt-2 flex flex-wrap items-end gap-3">
+                <input type="hidden" name="token" value={c.token} />
+                <select name="minutes" defaultValue="20" className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                  {HEADS_UP_MINUTES.map((m) => (
+                    <option key={m} value={m}>About {m} minutes away</option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-lg px-4 py-2 text-sm font-semibold text-white"
+                  style={{ background: brandBg }}
+                >
+                  Tell the {headsUp.asked === 1 ? "unit" : `${headsUp.asked} units`} that asked
+                </button>
+              </form>
+            ) : (
+              <p className="mt-2 text-sm text-gray-600">
+                On the day of the visit, press this when you leave and the {headsUp.asked === 1 ? "unit that asked" : `${headsUp.asked} units that asked`} will get a text.
+              </p>
+            )}
           </div>
         ) : null}
 

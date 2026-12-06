@@ -229,3 +229,77 @@ export function tradeVisitText(p: {
   ].join("\n");
   return { subject, body };
 }
+
+// ---------------------------------------------------------------------------
+// S865 (phase 2 item 1): heads-up relay. On the visit day the landlord, or the
+// trade on its job link, presses "on the way"; every unit that ticked "text me
+// before the technician arrives" is told. It is a courtesy, never a notice.
+// ---------------------------------------------------------------------------
+
+export const HEADS_UP_MINUTES = [10, 20, 30, 45, 60] as const;
+/** A second press inside this many minutes is refused (no double texts). */
+export const HEADS_UP_REPEAT_MS = 15 * 60_000;
+
+/** YYYY-MM-DD for nowMs in a time zone. */
+export function isoDateInTz(nowMs: number, tz: string | null | undefined): string {
+  return new Date(nowMs).toLocaleDateString("en-CA", { timeZone: tz || "America/Toronto" });
+}
+
+/** Minutes to say, clamped to the offered list (default 20). */
+export function headsUpMinutes(raw: unknown): number {
+  const n = parseInt(String(raw ?? ""), 10);
+  return (HEADS_UP_MINUTES as readonly number[]).includes(n) ? n : 20;
+}
+
+export type HeadsUpBlock = "not_booked" | "not_today" | "none_asked" | "recent";
+
+/** Whether "on the way" can go now: a booked visit, today, a unit that asked,
+ * and no heads-up in the last 15 minutes. */
+export function headsUpCheck(p: {
+  chosenDate: string | null;
+  todayIso: string;
+  units: { heads_up: boolean }[];
+  lastHeadsUpAtMs: number | null;
+  nowMs: number;
+}): { ok: true } | { ok: false; block: HeadsUpBlock } {
+  if (!p.chosenDate) return { ok: false, block: "not_booked" };
+  if (p.chosenDate !== p.todayIso) return { ok: false, block: "not_today" };
+  if (!p.units.some((u) => u.heads_up)) return { ok: false, block: "none_asked" };
+  if (p.lastHeadsUpAtMs != null && p.nowMs - p.lastHeadsUpAtMs < HEADS_UP_REPEAT_MS) return { ok: false, block: "recent" };
+  return { ok: true };
+}
+
+/** Position of each unit in the visit (1-based), by visit_order then address,
+ * matching the order the trade email lists them. */
+export function visitPositions<T extends { id: string; visit_order: number | null; address: string | null }>(units: T[]): Map<string, number> {
+  const sorted = [...units].sort(
+    (a, b) =>
+      (a.visit_order ?? 99) - (b.visit_order ?? 99) ||
+      (a.address ?? "").localeCompare(b.address ?? "", "en", { numeric: true }),
+  );
+  return new Map(sorted.map((u, i) => [u.id, i + 1]));
+}
+
+/** The email version (used when a unit has no textable phone). */
+export function headsUpEmailText(p: {
+  orgName: string;
+  firstName: string;
+  unitAddress: string | null;
+  minutes: number;
+  position: number | null;
+  total: number;
+  expectedMinute: number | null;
+}): { subject: string; body: string } {
+  const exp = p.expectedMinute != null ? formatClock(p.expectedMinute) : null;
+  const order =
+    p.position != null && p.total > 1
+      ? ` Your unit is ${p.position} of ${p.total}${exp ? `, expected around ${exp}` : ""}.`
+      : exp
+        ? ` Expected at your unit around ${exp}.`
+        : "";
+  const body =
+    `Hi ${p.firstName},\n\nYou asked for a heads-up before the technician arrives. ` +
+    `They are about ${p.minutes} minutes from the building${p.unitAddress ? ` for the visit at ${p.unitAddress}` : ""}.${order}\n\n` +
+    `Reply to this email if anything has changed.`;
+  return { subject: `On the way: about ${p.minutes} minutes`, body: body.replace(/[\u2012-\u2015]/g, "-") };
+}

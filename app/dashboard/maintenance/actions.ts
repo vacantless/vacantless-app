@@ -54,8 +54,8 @@ import {
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
 import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
-import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, type VisitWindow } from "@/lib/building-visit-server";
-import { classifyMove } from "@/lib/entry-notice";
+import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, type VisitWindow } from "@/lib/building-visit-server";
+import { classifyMove, headsUpCheck, headsUpMinutes, isoDateInTz } from "@/lib/entry-notice";
 import { splitAddressUnit } from "@/lib/address-unit";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
@@ -2090,6 +2090,42 @@ export async function cancelBuildingVisit(formData: FormData) {
   }));
   revalidatePath(BASE);
   redirect(`${BASE}?sched=visit_cancelled#sched-${workOrderId}`);
+}
+
+// S865: the trade is on the way. Units that asked for a heads-up get a text
+// (or an email when no phone can be texted). Visit day only; one press per 15
+// minutes.
+export async function sendOnTheWay(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const minutes = headsUpMinutes(s(formData, "minutes"));
+  const wo = await loadBuildingJob(supabase, workOrderId);
+  if (!wo) redirect(`${BASE}?sched=not_building#sched-${workOrderId}`);
+  const appt = await loadOrCreateAppointment(supabase, org.id, workOrderId);
+  if (!appt) redirect(`${BASE}?sched=notfound`);
+  const { data: cur } = await supabase
+    .from("work_order_appointments")
+    .select("chosen_date")
+    .eq("id", appt.id)
+    .maybeSingle();
+  const chosenDate = (cur as { chosen_date: string | null } | null)?.chosen_date ?? null;
+  const units = await ensureVisitUnits(supabase as any, org.id, appt.id, wo!.building_key as string);
+  const nowMs = Date.now();
+  const check = headsUpCheck({
+    chosenDate,
+    todayIso: isoDateInTz(nowMs, org.booking_timezone),
+    units,
+    lastHeadsUpAtMs: await lastHeadsUpAt(supabase as any, appt.id),
+    nowMs,
+  });
+  if (!check.ok) redirect(`${BASE}?sched=headsup_${check.block}#sched-${workOrderId}`);
+  const sum = await sendVisitHeadsUp(supabase as any, org, appt.id, units, minutes, "landlord");
+  revalidatePath(BASE);
+  const code = sum.nothing > 0 ? "headsup_sent_some_none" : "headsup_sent";
+  redirect(`${BASE}?sched=${code}#sched-${workOrderId}`);
 }
 
 // Order, expected time, must-reach and email-notice consent for each unit.

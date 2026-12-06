@@ -17,8 +17,13 @@ import {
   tradeVisitText,
   unitAccess,
   unitFit,
+  visitPositions,
+  headsUpEmailText,
   type NoticeCheck,
 } from "@/lib/entry-notice";
+import { formatClock } from "@/lib/repair-scheduling";
+import { sendSms, smsLive, normalizePhoneE164, visitHeadsUpSms } from "@/lib/sms";
+import { canUseRepairSms } from "@/lib/billing";
 
 export type VisitOrg = {
   id: string;
@@ -243,4 +248,110 @@ export async function sendTradeVisitEmail(
     body: text.body,
   });
   return res.sent;
+}
+
+export type HeadsUpSummary = { texted: number; emailed: number; nothing: number };
+
+/**
+ * S865: tell every unit that asked for a heads-up that the technician is on
+ * the way. Text first (when the account texts tenants, the tenant has a phone
+ * and has not opted out); else email any address on file (a courtesy, not a
+ * notice, so email consent is not needed). One entry_notices row per unit,
+ * kind 'heads_up'. `db` must be able to insert entry_notices for the org (the
+ * signed-in client, or the admin client on the trade's job link).
+ */
+export async function sendVisitHeadsUp(
+  db: SupabaseClient,
+  org: VisitOrg & { sms_enabled?: boolean | null; plan?: string | null },
+  appointmentId: string,
+  units: VisitUnitRow[],
+  minutes: number,
+  by: "landlord" | "trade",
+): Promise<HeadsUpSummary> {
+  const smsOk = org.sms_enabled === true && canUseRepairSms(org.plan) && smsLive();
+  const positions = visitPositions(units);
+  const asked = units.filter((u) => u.heads_up);
+  const summary: HeadsUpSummary = { texted: 0, emailed: 0, nothing: 0 };
+  for (const u of asked) {
+    const position = positions.get(u.id) ?? null;
+    const first = ((primaryTenant(u.tenants)?.name ?? "").trim().split(/\s+/)[0]) || "there";
+    const smsBody = visitHeadsUpSms({
+      org_name: org.name,
+      property_address: u.address,
+      minutes,
+      position,
+      total: units.length,
+      expected_label: u.expected_minute != null ? formatClock(u.expected_minute) : null,
+    });
+    let texted = 0;
+    if (smsOk) {
+      const phones = new Set<string>();
+      for (const t of u.tenants) {
+        if (t.sms_opt_out) continue;
+        const e164 = normalizePhoneE164(t.phone);
+        if (e164) phones.add(e164);
+      }
+      for (const to of phones) {
+        const r = await sendSms({ organizationId: org.id, to, body: smsBody });
+        if (r.sent) texted++;
+      }
+    }
+    let emailed = 0;
+    let mail: { subject: string; body: string } | null = null;
+    if (texted === 0) {
+      mail = headsUpEmailText({
+        orgName: org.name ?? "",
+        firstName: first,
+        unitAddress: u.address,
+        minutes,
+        position,
+        total: units.length,
+        expectedMinute: u.expected_minute,
+      });
+      for (const r of emailsOf(u)) {
+        const res = await sendTenantMessageEmail({
+          tenant_email: r.email,
+          tenant_name: r.name,
+          org_name: org.name,
+          brand_color: org.brand_color,
+          logo_url: org.logo_url,
+          reply_to_email: org.reply_to_email,
+          subject: mail.subject,
+          body: mail.body,
+        });
+        if (res.sent) emailed++;
+      }
+    }
+    const method = texted > 0 ? "text" : emailed > 0 ? "email" : "none";
+    if (method === "text") summary.texted++;
+    else if (method === "email") summary.emailed++;
+    else summary.nothing++;
+    await db.from("entry_notices").insert({
+      organization_id: org.id,
+      appointment_id: appointmentId,
+      unit_id: u.id,
+      property_id: u.property_id,
+      kind: "heads_up",
+      valid_notice: false,
+      method,
+      sent_to: texted || emailed,
+      subject: (mail?.subject ?? `On the way: about ${minutes} minutes`).slice(0, 300),
+      body: (method === "text" ? smsBody : mail?.body ?? smsBody).slice(0, 6000),
+      reason: by === "trade" ? "pressed by the trade" : "pressed by the landlord",
+    });
+  }
+  return summary;
+}
+
+/** When the last heads-up for this appointment went (ms), or null. */
+export async function lastHeadsUpAt(db: SupabaseClient, appointmentId: string): Promise<number | null> {
+  const { data } = await db
+    .from("entry_notices")
+    .select("created_at")
+    .eq("appointment_id", appointmentId)
+    .eq("kind", "heads_up")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const row = ((data ?? []) as { created_at: string }[])[0];
+  return row ? Date.parse(row.created_at) : null;
 }

@@ -4,10 +4,11 @@ import {
   cancelBuildingVisit,
   saveVisitUnits,
   confirmAppointment,
+  sendOnTheWay,
 } from "./actions";
 import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, matchSupplierWindows, type DayWindow } from "@/lib/repair-scheduling";
 import { unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
-import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine } from "@/lib/entry-notice";
+import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine, HEADS_UP_MINUTES } from "@/lib/entry-notice";
 
 // S864 (after Fable's review): one visit for every rented unit in a building.
 // Server component; every change posts to a server action. Shows each unit's
@@ -39,6 +40,13 @@ export type NoticeLogView = {
   valid_notice: boolean;
   method: string;
   created_at: string;
+  reason?: string | null;
+};
+
+const HEADS_UP_METHOD: Record<string, string> = {
+  text: "texted",
+  email: "emailed (no phone to text)",
+  none: "no phone or email on file: call or knock",
 };
 
 function hhmm(min: number | null): string {
@@ -60,6 +68,7 @@ export function BuildingVisitPanel({
   chosen,
   notices,
   printHref,
+  todayIso,
   inputCls,
   labelCls,
 }: {
@@ -69,6 +78,7 @@ export function BuildingVisitPanel({
   chosen: { date: string; start: number; end: number } | null;
   notices: NoticeLogView[];
   printHref: string;
+  todayIso: string;
   inputCls: string;
   labelCls: string;
 }) {
@@ -76,9 +86,24 @@ export function BuildingVisitPanel({
   const daysLine = daysThatWorkLine(answers);
   const addr = (id: string | null) => units.find((u) => u.id === id)?.address ?? "Unit";
   const latestByUnit = new Map<string, NoticeLogView>();
+  const headsUps: NoticeLogView[] = [];
   for (const n of [...notices].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (n.kind === "heads_up") {
+      headsUps.push(n);
+      continue;
+    }
     if (n.unit_id) latestByUnit.set(n.unit_id, n);
   }
+  const lastHeadsUps = (() => {
+    const last = headsUps[headsUps.length - 1];
+    if (!last) return [] as NoticeLogView[];
+    const t = Date.parse(last.created_at);
+    return headsUps.filter((n) => Math.abs(Date.parse(n.created_at) - t) < 120_000);
+  })();
+  const askedHeadsUp = units.filter((u) => u.heads_up);
+  const isVisitDay = !!chosen && chosen.date === todayIso;
+  const clock = (iso: string) =>
+    new Date(iso).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" });
   const toPrint = [...latestByUnit.values()].filter((n) => n.method === "print" && (n.kind === "notice" || n.kind === "info" || n.kind === "update"));
 
   return (
@@ -222,6 +247,45 @@ export function BuildingVisitPanel({
           </form>
         ) : null}
       </div>
+
+      {/* S865: heads-up relay on the visit day */}
+      {isVisitDay ? (
+        <div className="rounded-lg border border-gray-100 p-2">
+          <p className={labelCls}>On the way</p>
+          {askedHeadsUp.length > 0 ? (
+            <form action={sendOnTheWay} className="mt-1 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="work_order_id" value={workOrderId} />
+              <label className="block">
+                <span className={labelCls}>About</span>
+                <select name="minutes" defaultValue="20" className={inputCls}>
+                  {HEADS_UP_MINUTES.map((m) => (
+                    <option key={m} value={m}>{m} minutes away</option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="text-xs font-semibold text-brand hover:underline">
+                The technician is on the way: tell the {askedHeadsUp.length === 1 ? "unit" : `${askedHeadsUp.length} units`} that asked
+              </button>
+            </form>
+          ) : (
+            <p className="mt-1 text-xs text-gray-500">No unit asked for a heads-up before the technician arrives.</p>
+          )}
+          {askedHeadsUp.length > 0 ? (
+            <p className="mt-1 text-xs text-gray-500">
+              Asked: {askedHeadsUp.map((u) => u.address ?? "Unit").join(", ")}. The trade can also press this on its job link. A text, not a notice.
+            </p>
+          ) : null}
+          {lastHeadsUps.length > 0 ? (
+            <ul className="mt-1 space-y-0.5 text-xs">
+              {lastHeadsUps.map((n) => (
+                <li key={`${n.unit_id}-${n.created_at}`} className={n.method === "none" ? "text-amber-700" : "text-gray-600"}>
+                  {addr(n.unit_id)}: {HEADS_UP_METHOD[n.method] ?? n.method} ({clock(n.created_at)}{n.reason === "pressed by the trade" ? ", by the trade" : ""})
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Notice log */}
       {latestByUnit.size > 0 ? (
