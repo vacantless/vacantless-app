@@ -656,7 +656,7 @@ function Automations() {
     <section id="automations" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Then it runs the rest.">
-          One ad, filled in for every site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
+          One ad, filled in for Marketplace and Kijiji, with a ready kit for every other site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
         </SectionHead>
         <div className="grid gap-12 sm:gap-16">
           {AUTOMATIONS.map((a, i) => (
@@ -935,7 +935,7 @@ const LITTLE_THING_GROUPS: { head: string; items: LittleThing[] }[] = [
     items: [
       { text: "Have an old ad or a realtor's data sheet? Paste it or drop the PDF. The form fills itself." },
       // S809: listing defaults (S808a) and the robot fills that use them (S809w).
-      { text: "Set your building's parking and its fee, laundry, appliances and what's nearby once. Every ad uses them, on Kijiji, Rentals.ca and Zumper too." },
+      { text: "Set your building's parking and its fee, laundry, appliances and what's nearby once. Every ad and every site kit uses them." },
       { text: "A 15-second video ad made from your photos, ready for Facebook or Instagram." },
       { text: "Each rental shows which site brings renters who actually book." },
       { text: "Worried someone copied your ad to scam renters? One click opens a search of your cover photo, Kijiji and Marketplace near your price." },
@@ -1027,7 +1027,7 @@ function Pricing() {
     <section id="pricing" className="py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Pay for what you need right now.">
-          Vacant right now? The Fill pack, $59 once. Tenants in place? Landlord, $290 a year for up to 9 rentals. Free for one rental. Operator for 10 to 75. Every paid plan has every feature.
+          One rental vacant? Free puts it live. A second vacancy, or applications and a signed offer? The Fill pack, $59 once. Tenants in place? Landlord, $290 a year for up to 9 rentals. Operator for 10 to 75. Every paid plan has every feature.
         </SectionHead>
         {/* S868e (Fable pricing, Noam 2026-12-06): a two-button chooser, the
             Fill pack band, then Free, Landlord and Operator. lib/fill-pack. */}
@@ -1049,7 +1049,7 @@ function Pricing() {
         >
           <div>
             <p className="mb-1 text-[0.79rem] font-extrabold uppercase tracking-[0.08em] text-[var(--color-accent)]">
-              Vacant right now?
+              A second vacancy or applications?
             </p>
             <h3 className="mb-1 text-[1.08rem] font-semibold">{FILL_PACK_COPY.name}</h3>
             <span className="block text-[1.9rem] font-extrabold leading-tight">

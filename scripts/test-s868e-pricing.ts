@@ -251,7 +251,7 @@ async function main() {
   ok("vacancy anchor maths: $2,400 a week is about $554", Math.round((2400 * 12) / 52) === 554 && PRICING_LINES.vacancy === "A vacant week on $2,400 rent costs about $554. The Fill pack is $59, once.");
   ok("increase anchor maths: 1.9% of $2,400 a year is about $550", Math.abs(2400 * 0.019 * 12 - 550) < 5 && PRICING_LINES.increase.includes("about $550 a year, every year after"));
   ok("Landlord anchor", PRICING_LINES.landlord === "Landlord: $290 a year for up to 9 rentals.");
-  ok("chooser: two buttons", PRICING_CHOOSER.length === 2 && PRICING_CHOOSER[0].ask === "Vacant right now?" && PRICING_CHOOSER[1].ask === "Tenants in place?");
+  ok("chooser: two buttons", PRICING_CHOOSER.length === 2 && PRICING_CHOOSER[0].ask === "A second vacancy, or applications?" && PRICING_CHOOSER[1].ask === "Tenants in place?");
   const allCopy = [...Object.values(FILL_PACK_COPY).flat(), ...Object.values(PRICING_LINES), ...PRICING_CHOOSER.flatMap((c) => [c.ask, c.answer])].join(" ");
   ok("no em dashes in the new copy", !allCopy.includes("—"));
   ok("homepage: chooser, band, Free/Landlord/Operator", home.includes("PRICING_CHOOSER.map") && home.includes('id="fill-pack"') && home.includes('name: "Operator"') && home.includes('anchor: "landlord"'));

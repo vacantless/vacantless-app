@@ -133,7 +133,7 @@ export const PRICING_LINES = {
 
 /** The two-button chooser at the top of pricing. */
 export const PRICING_CHOOSER = [
-  { ask: "Vacant right now?", answer: "Fill pack, $59 once", target: "fill-pack" },
+  { ask: "A second vacancy, or applications?", answer: "Fill pack, $59 once", target: "fill-pack" },
   { ask: "Tenants in place?", answer: "Landlord, $290 a year", target: "landlord" },
 ] as const;
 
