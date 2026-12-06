@@ -21,9 +21,13 @@ export default async function PrintNoticesPage(props: { params: Promise<{ id: st
     .order("created_at", { ascending: true });
   const latest = new Map<string, { kind: string; method: string; subject: string; body: string; created_at: string }>();
   for (const n of (data ?? []) as { unit_id: string | null; kind: string; method: string; subject: string; body: string; created_at: string }[]) {
-    if (n.unit_id && n.kind !== "move_ask") latest.set(n.unit_id, n);
+    if (n.unit_id && n.kind !== "move_ask" && n.kind !== "heads_up" && n.kind !== "added_ask") latest.set(n.unit_id, n);
   }
-  const toPrint = [...latest.values()].filter((n) => n.method === "print");
+  // S866: the under-24-hour message about an added job prints on its own page,
+  // after the unit's notice; it never replaces the notice.
+  const addedAsks = ((data ?? []) as { unit_id: string | null; kind: string; method: string; subject: string; body: string; created_at: string }[])
+    .filter((n) => n.kind === "added_ask" && n.method === "print");
+  const toPrint = [...[...latest.values()].filter((n) => n.method === "print"), ...addedAsks];
   if (toPrint.length === 0) {
     return <main className="mx-auto max-w-2xl p-8 text-sm text-gray-600">Nothing to print: every unit was emailed.</main>;
   }

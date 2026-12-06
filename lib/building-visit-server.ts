@@ -22,6 +22,7 @@ import {
   type NoticeCheck,
 } from "@/lib/entry-notice";
 import { formatClock } from "@/lib/repair-scheduling";
+import { extraJobsForUnit, unitVisitTitle, tradeExtraLines, type FoldedJob, type FoldStatus } from "@/lib/visit-fold";
 import { tradeJobUrl } from "@/lib/work-order-dispatch";
 import { sendSms, smsLive, normalizePhoneE164, visitHeadsUpSms } from "@/lib/sms";
 import { canUseRepairSms } from "@/lib/billing";
@@ -71,6 +72,30 @@ export async function loadTradeEntry(
   return { name: t?.name ?? null, email: t?.email ?? null, mayEnterAlone: !!t?.may_enter_alone };
 }
 
+/** S866: jobs added to this building visit (phase 2 item 4). */
+export async function loadFoldedJobs(
+  db: SupabaseClient,
+  appointmentId: string,
+): Promise<(FoldedJob & { status: FoldStatus | null; unitAddress: string | null })[]> {
+  const { data } = await db
+    .from("work_orders")
+    .select("id, title, property_id, visit_enters_units, visit_fold_status, property:properties(address)")
+    .eq("visit_appointment_id", appointmentId)
+    .in("status", ["open", "assigned", "in_progress"])
+    .order("visit_folded_at", { ascending: true });
+  return ((data ?? []) as any[]).map((r) => {
+    const prop = Array.isArray(r.property) ? r.property[0] : r.property;
+    return {
+      id: r.id,
+      title: String(r.title ?? ""),
+      property_id: r.property_id ?? null,
+      enters_units: !!r.visit_enters_units,
+      status: (r.visit_fold_status ?? null) as FoldStatus | null,
+      unitAddress: prop?.address ?? null,
+    };
+  });
+}
+
 export type NoticeSummary = { emailed: number; toPrint: number; valid: boolean; reason: string | null };
 
 /**
@@ -90,6 +115,8 @@ export async function sendVisitNotices(
   tradeContactId: string | null = null,
 ): Promise<NoticeSummary> {
   const trade = await loadTradeEntry(db, tradeContactId);
+  // S866: a unit's notice names every added job that goes into that unit.
+  const folded = await loadFoldedJobs(db, appointmentId);
   const check = checkNotice(w, org.booking_timezone);
   const valid = check.valid;
   const reason = check.valid ? null : check.reason;
@@ -102,7 +129,7 @@ export async function sendVisitNotices(
     const first = ((primary?.name ?? "").trim().split(/\s+/)[0]) || "there";
     const text = noticeText({
       orgName: org.name ?? "",
-      jobTitle,
+      jobTitle: unitVisitTitle(jobTitle, extraJobsForUnit(u.property_id, folded)),
       unitAddress: u.address,
       date: w.date,
       start: w.start,
@@ -161,7 +188,7 @@ export async function sendVisitMessage(
   org: VisitOrg,
   appointmentId: string,
   units: VisitUnitRow[],
-  kind: "update" | "cancel" | "move_ask",
+  kind: "update" | "cancel" | "move_ask" | "added_ask",
   make: (u: VisitUnitRow, first: string) => { subject: string; body: string; cta?: { url: string; label: string } },
 ): Promise<number> {
   let emailed = 0;
@@ -235,6 +262,9 @@ export async function sendTradeVisitEmail(
     tradeContactId: string | null;
     /** S866: to find the trade's live job link, if the job was sent to it. */
     workOrderId?: string | null;
+    /** S866: to list the jobs added to this visit. */
+    appointmentId?: string | null;
+    updated?: boolean;
     jobTitle: string;
     scope: string | null;
     buildingKey: string;
@@ -248,6 +278,7 @@ export async function sendTradeVisitEmail(
   if (!/@/.test(email)) return false;
   const notes = (await loadBuildingNotes(db, org.id, [p.buildingKey])).get(p.buildingKey) ?? [];
   const jobUrl = p.workOrderId ? await liveTradeJobUrl(db, org.id, p.workOrderId, p.tradeContactId) : null;
+  const folded = p.appointmentId ? await loadFoldedJobs(db, p.appointmentId) : [];
   const text = tradeVisitText({
     orgName: org.name ?? "",
     jobTitle: p.jobTitle,
@@ -269,6 +300,8 @@ export async function sendTradeVisitEmail(
     landlordPhone: (org.showing_arrival_phone || org.public_contact_phone || "").trim() || null,
     mayEnterAlone: t.mayEnterAlone,
     jobUrl,
+    extraJobs: tradeExtraLines(folded),
+    updated: !!p.updated,
   });
   const res = await sendTenantMessageEmail({
     tenant_email: email,

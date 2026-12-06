@@ -119,7 +119,8 @@ import {
   rateTradeOnJob,
 } from "./actions";
 import { unitWindows } from "@/lib/visit-units";
-import { BuildingVisitPanel, type VisitUnitView, type NoticeLogView } from "./building-visit-panel";
+import { BuildingVisitPanel, type VisitUnitView, type NoticeLogView, type VisitJobsView } from "./building-visit-panel";
+import { foldCandidates, type FoldStatus } from "@/lib/visit-fold";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { coverageForJob, coverageLine } from "@/lib/building-book";
 import { bookToday as bookTodayFor, loadBuildingNotes, loadCoveragePlans } from "@/lib/building-book-server";
@@ -169,6 +170,9 @@ type WorkOrderRow = {
   building_key: string | null;
   tenancy_id: string | null;
   trade_contact_id: string | null;
+  visit_appointment_id?: string | null;
+  visit_fold_status?: string | null;
+  visit_enters_units?: boolean | null;
   property: { address: string } | null;
   trade: { name: string; trade_type: string | null } | null;
 };
@@ -365,6 +369,12 @@ const SCHED_SUCCESS: Record<string, string> = {
   visit_same: "That is already the booked time.",
   visit_units_saved: "Units saved.",
   visit_plan_used: "Expected times set from the plan. Notices already sent keep their times.",
+  fold_notice: "Added to the visit. The unit got a fresh notice that names it, and the trade got an updated email.",
+  fold_ask: "Added to the visit. Less than 24 hours away, so the unit was told it is done only if they are home or agree. The trade got an updated email.",
+  fold_common: "Added to the visit (common areas, no unit notice). The trade got an updated email.",
+  fold_no_tenant: "Added to the visit. That unit has no tenant, so no notice was needed. The trade got an updated email.",
+  fold_removed: "Taken off the visit. The trade got an updated email.",
+  fold_invalid: "That job cannot go on this visit: it must be open, at this building, and have no trade or the same trade.",
   visit_nothing: "There is no booked visit to cancel.",
   headsup_sent: "Sent. Every unit that asked for a heads-up was texted (or emailed where no phone could be texted).",
   headsup_sent_some_none: "Sent, but at least one unit that asked has no phone or email on file: call or knock.",
@@ -436,6 +446,7 @@ function SchedulingBlock({
   isBuildingJob = false,
   visitUnits = [],
   visitNotices = [],
+  visitJobs,
   todayIso = "",
   assignedTradeId,
   assignedTradeName,
@@ -448,6 +459,7 @@ function SchedulingBlock({
   isBuildingJob?: boolean;
   visitUnits?: VisitUnitView[];
   visitNotices?: NoticeLogView[];
+  visitJobs?: VisitJobsView;
   todayIso?: string;
   assignedTradeId: string | null;
   assignedTradeName: string | null;
@@ -558,6 +570,7 @@ function SchedulingBlock({
               supplier={supplier}
               chosen={hasChosen ? { date: appt!.chosen_date as string, start: appt!.chosen_start_minute as number, end: appt!.chosen_end_minute as number } : null}
               notices={visitNotices}
+              jobs={visitJobs}
               printHref={`/dashboard/maintenance/notices/${appt?.id ?? ""}`}
               todayIso={todayIso}
               inputCls={inputCls}
@@ -769,7 +782,7 @@ export default async function MaintenancePage(
     supabase
       .from("work_orders")
       .select(
-        "id, title, description, category, priority, status, cost_cents, after_hours, quote_cents, expected_start, expected_finish, reported_on, scheduled_for, completed_on, property_id, building_key, tenancy_id, trade_contact_id, property:properties(address), trade:trade_contacts(name, trade_type)",
+        "id, title, description, category, priority, status, cost_cents, after_hours, quote_cents, expected_start, expected_finish, reported_on, scheduled_for, completed_on, property_id, building_key, tenancy_id, trade_contact_id, visit_appointment_id, visit_fold_status, visit_enters_units, property:properties(address), trade:trade_contacts(name, trade_type)",
       )
       .eq("organization_id", org.id)
       .order("created_at", { ascending: false }),
@@ -1167,6 +1180,36 @@ export default async function MaintenancePage(
   // building it belongs to for the "notify the building" action.
   const propertyBuildingMap: Record<string, string | null> = {};
   for (const p of properties) propertyBuildingMap[p.id] = p.building_key;
+  // S866 (phase 2 item 4): other open jobs at a building visit's building, and
+  // the jobs already added to it.
+  const orderTitleWhere = (o: WorkOrderRow) => ({
+    id: o.id,
+    title: o.title,
+    where: o.property?.address ?? (o.visit_enters_units ? "every unit" : "building-wide"),
+  });
+  const visitHostTitle = new Map<string, string>();
+  for (const o of allOrders) {
+    const a = appointmentByWo.get(o.id);
+    if (a && !o.property_id && o.building_key) visitHostTitle.set(a.id, o.title);
+  }
+  const visitJobsFor = (o: WorkOrderRow): VisitJobsView | undefined => {
+    if (o.property_id || !o.building_key) return undefined;
+    const appt = appointmentByWo.get(o.id);
+    const c = foldCandidates(
+      { id: o.id, building_key: o.building_key, trade_contact_id: o.trade_contact_id },
+      allOrders,
+      propertyBuildingMap,
+    );
+    return {
+      foldable: c.foldable.map(orderTitleWhere),
+      otherTrade: c.otherTrade.length,
+      folded: appt
+        ? allOrders
+            .filter((j) => j.visit_appointment_id === appt.id && ["open", "assigned", "in_progress"].includes(j.status))
+            .map((j) => ({ ...orderTitleWhere(j), status: (j.visit_fold_status ?? null) as FoldStatus | null }))
+        : [],
+    };
+  };
   // The scope line for a work-order row: a specific unit, a whole building, or
   // not unit-specific.
   function scopeLine(o: WorkOrderRow): { label: string; value: string } {
@@ -2334,13 +2377,21 @@ export default async function MaintenancePage(
                     );
                   })()}
 
-                {/* Repair scheduling: reconcile supplier windows + tenant availability (S386) */}
+                {/* Repair scheduling: reconcile supplier windows + tenant availability (S386).
+                    S866: a job added to a building visit is booked with that visit. */}
+                {o.visit_appointment_id && visitHostTitle.has(o.visit_appointment_id) ? (
+                  <p className="mt-2 text-xs text-gray-600">
+                    On the building visit for {visitHostTitle.get(o.visit_appointment_id)}
+                    {o.scheduled_for ? `, ${o.scheduled_for}` : ""}. Booking, moves and notices follow that visit.
+                  </p>
+                ) : (
                 <SchedulingBlock
                   workOrderId={o.id}
                   appt={appointmentByWo.get(o.id)}
                   isBuildingJob={!o.property_id && !!o.building_key}
                   visitUnits={visitUnitsByWo.get(o.id) ?? []}
                   visitNotices={visitNoticesByWo.get(o.id) ?? []}
+                  visitJobs={visitJobsFor(o)}
                   todayIso={bookToday}
                   assignedTradeId={o.trade_contact_id}
                   assignedTradeName={o.trade?.name ?? null}
@@ -2348,6 +2399,7 @@ export default async function MaintenancePage(
                   inputCls={inputCls}
                   labelCls={labelCls}
                 />
+                )}
 
                 {/* Inline edit form */}
                 {isEditing && (

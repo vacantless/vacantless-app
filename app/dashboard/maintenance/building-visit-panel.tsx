@@ -6,7 +6,10 @@ import {
   confirmAppointment,
   sendOnTheWay,
   applyVisitPlanTimes,
+  foldJobIntoVisit,
+  unfoldJobFromVisit,
 } from "./actions";
+import { FOLD_STATUS_LABEL, type FoldStatus } from "@/lib/visit-fold";
 import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, matchSupplierWindows, type DayWindow } from "@/lib/repair-scheduling";
 import { unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
 import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine, HEADS_UP_MINUTES } from "@/lib/entry-notice";
@@ -49,6 +52,13 @@ function askedWindowLabel(key: string | null | undefined): string | null {
   if (!date || !Number.isFinite(start) || !Number.isFinite(end)) return null;
   return `${formatIsoDateShort(date)} ${formatWindowClock(start, end)}`;
 }
+
+/** S866: other open jobs at the building, and the ones added to this visit. */
+export type VisitJobsView = {
+  foldable: { id: string; title: string; where: string }[];
+  otherTrade: number;
+  folded: { id: string; title: string; where: string; status: FoldStatus | null }[];
+};
 
 export type NoticeLogView = {
   unit_id: string | null;
@@ -113,6 +123,7 @@ export function BuildingVisitPanel({
   supplier,
   chosen,
   notices,
+  jobs,
   printHref,
   todayIso,
   inputCls,
@@ -123,6 +134,7 @@ export function BuildingVisitPanel({
   supplier: DayWindow[];
   chosen: { date: string; start: number; end: number } | null;
   notices: NoticeLogView[];
+  jobs?: VisitJobsView;
   printHref: string;
   todayIso: string;
   inputCls: string;
@@ -150,6 +162,7 @@ export function BuildingVisitPanel({
       headsUps.push(n);
       continue;
     }
+    if (n.kind === "added_ask") continue; // S866: shown with the added jobs
     if (n.unit_id) latestByUnit.set(n.unit_id, n);
   }
   const lastHeadsUps = (() => {
@@ -162,7 +175,10 @@ export function BuildingVisitPanel({
   const isVisitDay = !!chosen && chosen.date === todayIso;
   const clock = (iso: string) =>
     new Date(iso).toLocaleString("en-CA", { timeZone: "America/Toronto", dateStyle: "medium", timeStyle: "short" });
-  const toPrint = [...latestByUnit.values()].filter((n) => n.method === "print" && (n.kind === "notice" || n.kind === "info" || n.kind === "update"));
+  const toPrint = [
+    ...[...latestByUnit.values()].filter((n) => n.method === "print" && (n.kind === "notice" || n.kind === "info" || n.kind === "update")),
+    ...notices.filter((n) => n.kind === "added_ask" && n.method === "print"),
+  ];
 
   return (
     <div className="space-y-4">
@@ -341,6 +357,57 @@ export function BuildingVisitPanel({
           </form>
         ) : null}
       </div>
+
+      {/* S866: other jobs at the building, on the same trip */}
+      {chosen && jobs && (jobs.folded.length > 0 || jobs.foldable.length > 0 || jobs.otherTrade > 0) ? (
+        <div className="rounded-lg border border-gray-100 p-2 text-xs">
+          <p className={labelCls}>Other jobs on this visit</p>
+          {jobs.folded.length > 0 ? (
+            <ul className="mt-1 space-y-1">
+              {jobs.folded.map((j) => (
+                <li key={j.id} className={j.status === "ask" ? "text-amber-700" : "text-gray-700"}>
+                  {j.title} ({j.where}){j.status ? `: ${FOLD_STATUS_LABEL[j.status]}` : ""}
+                  <form action={unfoldJobFromVisit} className="inline">
+                    <input type="hidden" name="work_order_id" value={workOrderId} />
+                    <input type="hidden" name="job_id" value={j.id} />
+                    <button type="submit" className="ml-2 text-gray-500 hover:underline">Take off this visit</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {jobs.foldable.length > 0 ? (
+            <>
+              <p className="mt-2 text-gray-600">Open jobs at this building the same trade could do on this trip:</p>
+              <ul className="mt-1 space-y-1">
+                {jobs.foldable.map((j) => (
+                  <li key={j.id}>
+                    <form action={foldJobIntoVisit} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="work_order_id" value={workOrderId} />
+                      <input type="hidden" name="job_id" value={j.id} />
+                      <span className="text-gray-700">{j.title} ({j.where})</span>
+                      {j.where === "building-wide" ? (
+                        <label className="flex items-center gap-1 text-gray-600">
+                          <input type="checkbox" name="enters_units" value="1" defaultChecked /> goes into the units
+                        </label>
+                      ) : null}
+                      <button type="submit" className="font-semibold text-brand hover:underline">Add to this visit</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-gray-500">
+                Each unit the job goes into gets a fresh notice that names it, or under 24 hours, a message saying it is done only if they are home or agree. The trade gets an updated email.
+              </p>
+            </>
+          ) : null}
+          {jobs.otherTrade > 0 ? (
+            <p className="mt-1 text-gray-500">
+              {jobs.otherTrade} other open job{jobs.otherTrade === 1 ? "" : "s"} at this building {jobs.otherTrade === 1 ? "has" : "have"} a different trade: book {jobs.otherTrade === 1 ? "it" : "them"} with that trade for the same morning if you want one trip for you.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* S865: heads-up relay on the visit day */}
       {isVisitDay ? (

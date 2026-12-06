@@ -54,10 +54,11 @@ import {
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
 import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
-import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, type VisitWindow } from "@/lib/building-visit-server";
+import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, checkNotice, type VisitWindow } from "@/lib/building-visit-server";
 import { classifyMove, headsUpCheck, headsUpMinutes, isoDateInTz } from "@/lib/entry-notice";
 import { splitAddressUnit } from "@/lib/address-unit";
 import { parseJobMinutes } from "@/lib/visit-plan";
+import { canFold, foldStatus, addedJobAskText, type FoldOrder } from "@/lib/visit-fold";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
 import {
@@ -1950,6 +1951,8 @@ async function applyBuildingTime(
   if (error) return "save_failed";
 
   await supabase.from("work_orders").update({ scheduled_for: w.date }).eq("id", workOrderId);
+  // S866: jobs added to this visit move with it.
+  await supabase.from("work_orders").update({ scheduled_for: w.date }).eq("visit_appointment_id", appointmentId);
   await supabase
     .from("work_order_dispatches")
     .update({ scheduled_for: w.date, schedule_confirmed_at: nowIso })
@@ -1992,6 +1995,7 @@ async function applyBuildingTime(
   const tradeSent = await sendTradeVisitEmail(supabase as any, org, {
     tradeContactId: wo.trade_contact_id,
     workOrderId,
+    appointmentId,
     jobTitle: title,
     scope: (wo.description ?? "").trim().slice(0, 600) || null,
     buildingKey: wo.building_key as string,
@@ -2042,6 +2046,142 @@ export async function moveBuildingVisit(formData: FormData) {
 }
 
 // The trade cancelled. Every unit is told and asked for its days again.
+// S866 (phase 2 item 4): add another open job at the building to a booked
+// building visit, so the same trade does it on the same trip. Units the job
+// goes into get a fresh notice that names it (24 hours or more ahead), or,
+// under 24 hours, are told and asked: it is done only if they are home or
+// agree. Common-area work and units with no tenant need no notice.
+async function loadBookedVisit(
+  supabase: ReturnType<typeof createClient>,
+  orgId: string,
+  workOrderId: string,
+): Promise<{ wo: BuildingJob; appointmentId: string; w: VisitWindow } | null> {
+  const wo = await loadBuildingJob(supabase, workOrderId);
+  if (!wo) return null;
+  const appt = await loadOrCreateAppointment(supabase, orgId, workOrderId);
+  if (!appt) return null;
+  const { data: cur } = await supabase
+    .from("work_order_appointments")
+    .select("chosen_date, chosen_start_minute, chosen_end_minute, status")
+    .eq("id", appt.id)
+    .maybeSingle();
+  const c = cur as { chosen_date: string | null; chosen_start_minute: number | null; chosen_end_minute: number | null; status: string } | null;
+  if (!c?.chosen_date || c.chosen_start_minute == null || c.chosen_end_minute == null || c.status !== "confirmed") return null;
+  return { wo, appointmentId: appt.id, w: { date: c.chosen_date, start: c.chosen_start_minute, end: c.chosen_end_minute } };
+}
+
+export async function foldJobIntoVisit(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const jobId = s(formData, "job_id");
+  const visit = await loadBookedVisit(supabase, org.id, workOrderId);
+  if (!visit) redirect(`${BASE}?sched=visit_nothing#sched-${workOrderId}`);
+  const { wo, appointmentId, w } = visit!;
+  const { data: jobData } = await supabase
+    .from("work_orders")
+    .select("id, title, status, property_id, building_key, trade_contact_id, visit_appointment_id")
+    .eq("id", jobId)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  const job = jobData as FoldOrder | null;
+  if (!job) redirect(`${BASE}?sched=fold_invalid#sched-${workOrderId}`);
+  const propertyBuilding: Record<string, string | null> = {};
+  if (job!.property_id) {
+    const { data: p } = await supabase.from("properties").select("id, building_key").eq("id", job!.property_id).maybeSingle();
+    const pr = p as { id: string; building_key: string | null } | null;
+    if (pr) propertyBuilding[pr.id] = pr.building_key;
+  }
+  const host = { id: workOrderId, building_key: wo.building_key as string, trade_contact_id: wo.trade_contact_id };
+  if (!canFold(host, job!, propertyBuilding)) redirect(`${BASE}?sched=fold_invalid#sched-${workOrderId}`);
+
+  const entersUnits = !job!.property_id && formData.get("enters_units") === "1";
+  const units = await ensureVisitUnits(supabase as any, org.id, appointmentId, wo.building_key as string);
+  const affected = job!.property_id ? units.filter((u) => u.property_id === job!.property_id) : entersUnits ? units : [];
+  const valid = checkNotice(w, org.booking_timezone).valid;
+  const status = foldStatus({ affectedUnits: affected.length, unitJob: !!job!.property_id, validNotice: valid });
+  const nowIso = new Date().toISOString();
+  const { error } = await supabase
+    .from("work_orders")
+    .update({
+      visit_appointment_id: appointmentId,
+      visit_folded_at: nowIso,
+      visit_enters_units: entersUnits,
+      visit_fold_status: status,
+      scheduled_for: w.date,
+      trade_contact_id: job!.trade_contact_id ?? wo.trade_contact_id,
+    })
+    .eq("id", jobId)
+    .eq("organization_id", org.id)
+    .is("visit_appointment_id", null);
+  if (error) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
+
+  const hostTitle = (wo.title ?? "").trim() || "a visit";
+  const addedTitle = (job!.title ?? "").trim() || "another job";
+  if (status === "notice") {
+    // A fresh notice for the whole visit; it names every added job for that unit.
+    await sendVisitNotices(supabase as any, org, appointmentId, hostTitle, w, affected, "update", wo.trade_contact_id);
+  } else if (status === "ask") {
+    await sendVisitMessage(supabase as any, org, appointmentId, affected, "added_ask", (u, first) =>
+      addedJobAskText({
+        firstName: first,
+        hostTitle,
+        addedTitle,
+        unitAddress: u.address,
+        dateLabel: visitDateLabel(w.date),
+        start: w.start,
+        end: w.end,
+      }),
+    );
+  }
+  await sendTradeVisitEmail(supabase as any, org, {
+    tradeContactId: wo.trade_contact_id,
+    workOrderId,
+    appointmentId,
+    jobTitle: hostTitle,
+    scope: (wo.description ?? "").trim().slice(0, 600) || null,
+    buildingKey: wo.building_key as string,
+    w,
+    units,
+    updated: true,
+  });
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=fold_${status}#sched-${workOrderId}`);
+}
+
+export async function unfoldJobFromVisit(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const jobId = s(formData, "job_id");
+  const visit = await loadBookedVisit(supabase, org.id, workOrderId);
+  if (!visit) redirect(`${BASE}?sched=visit_nothing#sched-${workOrderId}`);
+  const { wo, appointmentId, w } = visit!;
+  await supabase
+    .from("work_orders")
+    .update({ visit_appointment_id: null, visit_folded_at: null, visit_enters_units: false, visit_fold_status: null, scheduled_for: null })
+    .eq("id", jobId)
+    .eq("organization_id", org.id)
+    .eq("visit_appointment_id", appointmentId);
+  await sendTradeVisitEmail(supabase as any, org, {
+    tradeContactId: wo.trade_contact_id,
+    workOrderId,
+    appointmentId,
+    jobTitle: (wo.title ?? "").trim() || "a visit",
+    scope: (wo.description ?? "").trim().slice(0, 600) || null,
+    buildingKey: wo.building_key as string,
+    w,
+    units: await ensureVisitUnits(supabase as any, org.id, appointmentId, wo.building_key as string),
+    updated: true,
+  });
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=fold_removed#sched-${workOrderId}`);
+}
+
 export async function cancelBuildingVisit(formData: FormData) {
   await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
   const org = await getCurrentOrg();
@@ -2075,6 +2215,8 @@ export async function cancelBuildingVisit(formData: FormData) {
     })
     .eq("id", appt.id);
   await supabase.from("work_orders").update({ scheduled_for: null }).eq("id", workOrderId);
+  // S866: added jobs stay on the visit and are rebooked with it.
+  await supabase.from("work_orders").update({ scheduled_for: null }).eq("visit_appointment_id", appt.id);
   await supabase
     .from("work_order_appointment_units")
     .update({

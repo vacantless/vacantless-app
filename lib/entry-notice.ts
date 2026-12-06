@@ -199,6 +199,10 @@ export function tradeVisitText(p: {
   /** S866: the trade's job page, when the job was sent to the trade through
    * Vacantless, so it can press "On my way" itself. */
   jobUrl?: string | null;
+  /** S866: other jobs added to this visit, as "- title, where" lines. */
+  extraJobs?: string[];
+  /** S866: a change to a visit already confirmed with the trade. */
+  updated?: boolean;
 }): { subject: string; body: string } {
   const ordered = [...p.units].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || (a.address ?? "").localeCompare(b.address ?? ""));
   const accessText: Record<UnitAccess, string> = {
@@ -219,7 +223,7 @@ export function tradeVisitText(p: {
     if (u.note) bits.push(`note: ${u.note}`);
     return bits.join(", ");
   });
-  const subject = `Confirmed: ${p.jobTitle}${p.building ? `, ${p.building}` : ""}, ${dateLabel(p.date)}`;
+  const subject = `${p.updated ? "Updated" : "Confirmed"}: ${p.jobTitle}${p.building ? `, ${p.building}` : ""}, ${dateLabel(p.date)}`;
   const body = [
     `Confirming ${p.jobTitle}${p.building ? ` at ${p.building}` : ""}.`,
     `When: ${dateLabel(p.date)}, between ${formatClock(p.start)} and ${formatClock(p.end)}. One visit for all units.`,
@@ -227,6 +231,7 @@ export function tradeVisitText(p: {
     `Units, in order:`,
     ...lines,
     ...(p.scope ? [``, `Job: ${p.scope}`] : []),
+    ...(p.extraJobs && p.extraJobs.length ? [``, `Also on this visit:`, ...p.extraJobs] : []),
     ...(p.buildingNotes.length ? [``, `How the building works:`, ...p.buildingNotes.map((n) => `- ${n}`)] : []),
     ...(p.jobUrl
       ? [``, `On the day, press "On my way" on your job page and the tenants who asked get a heads-up: ${p.jobUrl}`]
