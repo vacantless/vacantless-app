@@ -57,6 +57,7 @@ import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visi
 import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, type VisitWindow } from "@/lib/building-visit-server";
 import { classifyMove, headsUpCheck, headsUpMinutes, isoDateInTz } from "@/lib/entry-notice";
 import { splitAddressUnit } from "@/lib/address-unit";
+import { parseJobMinutes } from "@/lib/visit-plan";
 import { parseStars, parseHireAgain, canRateWorkOrder } from "@/lib/trade-ratings";
 import { timeStrToMinutes, minutesToLabel } from "@/lib/booking";
 import {
@@ -1990,6 +1991,7 @@ async function applyBuildingTime(
 
   const tradeSent = await sendTradeVisitEmail(supabase as any, org, {
     tradeContactId: wo.trade_contact_id,
+    workOrderId,
     jobTitle: title,
     scope: (wo.description ?? "").trim().slice(0, 600) || null,
     buildingKey: wo.building_key as string,
@@ -2155,6 +2157,7 @@ export async function saveVisitUnits(formData: FormData) {
       .update({
         visit_order: Number.isFinite(orderRaw) && orderRaw >= 1 && orderRaw <= 50 ? orderRaw : null,
         expected_minute: expected,
+        job_minutes: parseJobMinutes(formData.get(`minutes_${id}`)),
         must_access: formData.get(`must_${id}`) === "1",
         updated_at: new Date().toISOString(),
       })
@@ -2171,6 +2174,30 @@ export async function saveVisitUnits(formData: FormData) {
   }
   revalidatePath(BASE);
   redirect(`${BASE}?sched=visit_units_saved#sched-${workOrderId}`);
+}
+
+// S866 (phase 2 item 3): copy the planned start of each unit (order + job
+// lengths, lib/visit-plan.ts) into its expected time. The form carries the
+// times the landlord saw; only whole minutes of the day are accepted, and RLS
+// keeps the rows to the caller's account. Notices already sent are not resent.
+export async function applyVisitPlanTimes(formData: FormData) {
+  await requireCapability("manage_work_orders", `${BASE}?sched=forbidden`);
+  const org = await getCurrentOrg();
+  if (!org) redirect(`${BASE}?sched=forbidden`);
+  const supabase = createClient();
+  const workOrderId = s(formData, "work_order_id");
+  const ids = formData.getAll("unit_id").map((x) => String(x));
+  for (const id of ids) {
+    const m = parseInt(s(formData, `planned_${id}`), 10);
+    if (!Number.isFinite(m) || m < 0 || m > 1440) continue;
+    await supabase
+      .from("work_order_appointment_units")
+      .update({ expected_minute: m, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("organization_id", org.id);
+  }
+  revalidatePath(BASE);
+  redirect(`${BASE}?sched=visit_plan_used#sched-${workOrderId}`);
 }
 
 // S776 (0281): the account's Emergency phone, where emergency texts go and the

@@ -28,6 +28,7 @@ export type VisitUnitRow = {
   must_access: boolean;
   visit_order: number | null;
   expected_minute: number | null;
+  job_minutes: number | null;
   move_asked_at: string | null;
   move_answer: "yes" | "no" | null;
   email_notice_consent: boolean;
@@ -39,7 +40,7 @@ export type VisitUnitRow = {
 
 const UNIT_SELECT =
   "id, property_id, tenancy_id, availability, answered_at, link_sent_at, access_token, token_expires_at, " +
-  "entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, " +
+  "entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, job_minutes, move_asked_at, move_answer, " +
   "followup_count, followup_last_at, blocker_asked_key, blocker_asked_at, " +
   "property:properties(address), tenancy:tenancies(email_notice_consent, tenants(name, email, phone, is_primary, sms_opt_out))";
 
@@ -68,6 +69,7 @@ function shapeRow(r: any): VisitUnitRow {
     must_access: !!r.must_access,
     visit_order: r.visit_order ?? null,
     expected_minute: r.expected_minute ?? null,
+    job_minutes: r.job_minutes ?? null,
     move_asked_at: r.move_asked_at ?? null,
     move_answer: r.move_answer ?? null,
     email_notice_consent: !!ten?.email_notice_consent,

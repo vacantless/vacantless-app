@@ -5,10 +5,12 @@ import {
   saveVisitUnits,
   confirmAppointment,
   sendOnTheWay,
+  applyVisitPlanTimes,
 } from "./actions";
 import { formatIsoDateShort, formatWindowClock, sortWindows, windowKey, matchSupplierWindows, type DayWindow } from "@/lib/repair-scheduling";
 import { unitStatus, UNIT_STATUS_LABEL, unitAnswerLine } from "@/lib/visit-units";
 import { unitFit, unitAccess, UNIT_FIT_LABEL, daysThatWorkLine, HEADS_UP_MINUTES } from "@/lib/entry-notice";
+import { planVisit, planSummary, stopLine, type VisitPlan } from "@/lib/visit-plan";
 
 // S864 (after Fable's review): one visit for every rented unit in a building.
 // Server component; every change posts to a server action. Shows each unit's
@@ -29,6 +31,7 @@ export type VisitUnitView = {
   must_access: boolean;
   visit_order: number | null;
   expected_minute: number | null;
+  job_minutes?: number | null;
   move_asked_at: string | null;
   move_answer: "yes" | "no" | null;
   email_notice_consent: boolean;
@@ -74,6 +77,36 @@ const FIT_TONE: Record<string, string> = {
   no_answer: "text-gray-400",
 };
 
+/** S866: the order, job lengths and start times walked through one window. */
+function PlanBlock({ plan, workOrderId, booked }: { plan: VisitPlan; workOrderId: string; booked: boolean }) {
+  const sum = planSummary(plan);
+  return (
+    <div className="mt-2">
+      <p className={sum.tone === "ok" ? "text-green-700" : "text-amber-700"}>{sum.text}</p>
+      <ul className="mt-1 space-y-0.5 text-gray-600">
+        {plan.stops.map((st) => (
+          <li key={st.id} className={st.issues.length ? "text-amber-700" : undefined}>
+            {stopLine(st)}
+          </li>
+        ))}
+      </ul>
+      <form action={applyVisitPlanTimes} className="mt-1">
+        <input type="hidden" name="work_order_id" value={workOrderId} />
+        {plan.stops.map((st) => (
+          <span key={st.id}>
+            <input type="hidden" name="unit_id" value={st.id} />
+            <input type="hidden" name={`planned_${st.id}`} value={st.start} />
+          </span>
+        ))}
+        <button type="submit" className="text-xs font-semibold text-brand hover:underline">
+          Use these as each unit&rsquo;s expected time
+        </button>
+        {booked ? <span className="ml-1 text-gray-500">(notices already sent keep their times)</span> : null}
+      </form>
+    </div>
+  );
+}
+
 export function BuildingVisitPanel({
   workOrderId,
   units,
@@ -96,6 +129,18 @@ export function BuildingVisitPanel({
   labelCls: string;
 }) {
   const answers = units.map((u) => ({ answered_at: u.answered_at, availability: u.windows }));
+  const planUnits = units.map((u) => ({
+    id: u.id,
+    address: u.address,
+    visit_order: u.visit_order,
+    expected_minute: u.expected_minute,
+    job_minutes: u.job_minutes ?? null,
+    answered_at: u.answered_at,
+    availability: u.windows,
+    entry_ok: u.entry_ok,
+    must_access: u.must_access,
+  }));
+  const bookedPlan = chosen ? planVisit(planUnits, { date: chosen.date, start_minute: chosen.start, end_minute: chosen.end }) : null;
   const daysLine = daysThatWorkLine(answers);
   const addr = (id: string | null) => units.find((u) => u.id === id)?.address ?? "Unit";
   const latestByUnit = new Map<string, NoticeLogView>();
@@ -172,6 +217,10 @@ export function BuildingVisitPanel({
                       <span className={labelCls}>Expected (estimate)</span>
                       <input type="time" name={`expected_${u.id}`} defaultValue={hhmm(u.expected_minute)} className={inputCls} />
                     </label>
+                    <label className="block">
+                      <span className={labelCls}>Job length (min)</span>
+                      <input type="number" min={5} max={480} step={5} name={`minutes_${u.id}`} defaultValue={u.job_minutes ?? ""} placeholder="same as above" className={`${inputCls} w-24`} />
+                    </label>
                     <label className="flex items-center gap-1">
                       <input type="checkbox" name={`must_${u.id}`} value="1" defaultChecked={u.must_access} /> Must reach (shared equipment)
                     </label>
@@ -183,6 +232,9 @@ export function BuildingVisitPanel({
               );
             })}
             <button type="submit" className="text-xs font-semibold text-brand hover:underline">Save units</button>
+            <p className="text-xs text-gray-500">
+              Give each unit a job length and the order, and each of the trade&rsquo;s windows shows when the trade would finish, with a warning if it runs past the window. A blank length is the same as the unit above.
+            </p>
           </form>
         ) : (
           <p className="mt-1 text-xs text-gray-500">Ask every rented unit for the days and times they can be home, so the trade does them all in one visit.</p>
@@ -206,6 +258,14 @@ export function BuildingVisitPanel({
           </div>
         ) : null}
       </div>
+
+      {/* S866: does the booked visit fit its window */}
+      {bookedPlan ? (
+        <div className="rounded-lg border border-gray-100 p-2 text-xs">
+          <p className={labelCls}>Timing of the booked visit</p>
+          <PlanBlock plan={bookedPlan} workOrderId={workOrderId} booked />
+        </div>
+      ) : null}
 
       {/* Who is home in each of the trade's windows */}
       {supplier.length > 0 && !chosen ? (
@@ -233,6 +293,10 @@ export function BuildingVisitPanel({
                     );
                   })}
                 </ul>
+                {(() => {
+                  const plan = planVisit(planUnits, w);
+                  return plan ? <PlanBlock plan={plan} workOrderId={workOrderId} booked={false} /> : null;
+                })()}
                 <form action={confirmAppointment} className="mt-2 flex flex-wrap items-end gap-2">
                   <input type="hidden" name="work_order_id" value={workOrderId} />
                   <input type="hidden" name="chosen_date" value={w.date} />

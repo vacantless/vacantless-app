@@ -22,8 +22,11 @@ import {
   type NoticeCheck,
 } from "@/lib/entry-notice";
 import { formatClock } from "@/lib/repair-scheduling";
+import { tradeJobUrl } from "@/lib/work-order-dispatch";
 import { sendSms, smsLive, normalizePhoneE164, visitHeadsUpSms } from "@/lib/sms";
 import { canUseRepairSms } from "@/lib/billing";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com";
 
 export type VisitOrg = {
   id: string;
@@ -198,6 +201,31 @@ export async function sendVisitMessage(
   return emailed;
 }
 
+const LIVE_DISPATCH = ["accepted", "quoted", "scheduled"];
+
+/** S866: the trade's /job link for this work order, when a live, unexpired
+ * dispatch to this same trade exists. Never creates a dispatch. */
+export async function liveTradeJobUrl(
+  db: SupabaseClient,
+  orgId: string,
+  workOrderId: string,
+  tradeContactId: string,
+): Promise<string | null> {
+  const { data } = await db
+    .from("work_order_dispatches")
+    .select("trade_access_token, token_expires_at, updated_at")
+    .eq("organization_id", orgId)
+    .eq("work_order_id", workOrderId)
+    .eq("trade_contact_id", tradeContactId)
+    .in("dispatch_status", LIVE_DISPATCH)
+    .not("trade_access_token", "is", null)
+    .order("updated_at", { ascending: false })
+    .limit(1);
+  const d = ((data ?? []) as { trade_access_token: string | null; token_expires_at: string | null }[])[0];
+  if (!d?.trade_access_token || !d.token_expires_at || Date.parse(d.token_expires_at) <= Date.now()) return null;
+  return tradeJobUrl(APP_URL, d.trade_access_token);
+}
+
 /** One consolidated email to the job's trade. Returns false when the trade
  * has no email. No lockbox or door codes are included. */
 export async function sendTradeVisitEmail(
@@ -205,6 +233,8 @@ export async function sendTradeVisitEmail(
   org: VisitOrg,
   p: {
     tradeContactId: string | null;
+    /** S866: to find the trade's live job link, if the job was sent to it. */
+    workOrderId?: string | null;
     jobTitle: string;
     scope: string | null;
     buildingKey: string;
@@ -217,6 +247,7 @@ export async function sendTradeVisitEmail(
   const email = (t.email ?? "").trim();
   if (!/@/.test(email)) return false;
   const notes = (await loadBuildingNotes(db, org.id, [p.buildingKey])).get(p.buildingKey) ?? [];
+  const jobUrl = p.workOrderId ? await liveTradeJobUrl(db, org.id, p.workOrderId, p.tradeContactId) : null;
   const text = tradeVisitText({
     orgName: org.name ?? "",
     jobTitle: p.jobTitle,
@@ -228,6 +259,7 @@ export async function sendTradeVisitEmail(
       address: u.address,
       order: u.visit_order,
       expectedMinute: u.expected_minute,
+      jobMinutes: u.job_minutes,
       access: unitAccess(unitFit(u, { date: p.w.date, start_minute: p.w.start, end_minute: p.w.end }), u.entry_ok),
       mustAccess: u.must_access,
       note: u.access_note,
@@ -236,10 +268,13 @@ export async function sendTradeVisitEmail(
     scope: p.scope,
     landlordPhone: (org.showing_arrival_phone || org.public_contact_phone || "").trim() || null,
     mayEnterAlone: t.mayEnterAlone,
+    jobUrl,
   });
   const res = await sendTenantMessageEmail({
     tenant_email: email,
     tenant_name: t.name ?? null,
+    cta_url: jobUrl,
+    cta_label: jobUrl ? "Open the job" : null,
     org_name: org.name,
     brand_color: org.brand_color,
     logo_url: org.logo_url,

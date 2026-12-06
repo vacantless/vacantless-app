@@ -364,6 +364,7 @@ const SCHED_SUCCESS: Record<string, string> = {
   visit_cancelled: "Cancelled. Every unit was told and asked for its days again.",
   visit_same: "That is already the booked time.",
   visit_units_saved: "Units saved.",
+  visit_plan_used: "Expected times set from the plan. Notices already sent keep their times.",
   visit_nothing: "There is no booked visit to cancel.",
   headsup_sent: "Sent. Every unit that asked for a heads-up was texted (or emailed where no phone could be texted).",
   headsup_sent_some_none: "Sent, but at least one unit that asked has no phone or email on file: call or knock.",
@@ -1083,7 +1084,7 @@ export default async function MaintenancePage(
       const woByAppt = new Map(buildingAppts.map((a) => [a.id, a.work_order_id]));
       const { data: unitData } = await supabase
         .from("work_order_appointment_units")
-        .select("id, appointment_id, availability, answered_at, link_sent_at, entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, move_asked_at, move_answer, followup_count, followup_last_at, blocker_asked_key, blocker_asked_at, property:properties(address), tenancy:tenancies(email_notice_consent, tenants(email))")
+        .select("id, appointment_id, availability, answered_at, link_sent_at, entry_ok, heads_up, access_note, must_access, visit_order, expected_minute, job_minutes, move_asked_at, move_answer, followup_count, followup_last_at, blocker_asked_key, blocker_asked_at, property:properties(address), tenancy:tenancies(email_notice_consent, tenants(email))")
         .in("appointment_id", buildingAppts.map((a) => a.id));
       for (const u of (unitData ?? []) as any[]) {
         const woId = woByAppt.get(u.appointment_id);
@@ -1105,6 +1106,7 @@ export default async function MaintenancePage(
           must_access: !!u.must_access,
           visit_order: u.visit_order ?? null,
           expected_minute: u.expected_minute ?? null,
+          job_minutes: u.job_minutes ?? null,
           move_asked_at: u.move_asked_at ?? null,
           move_answer: u.move_answer ?? null,
           email_notice_consent: !!ten?.email_notice_consent,

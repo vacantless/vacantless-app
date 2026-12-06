@@ -174,6 +174,8 @@ export type TradeUnitLine = {
   address: string | null;
   order: number | null;
   expectedMinute: number | null;
+  /** S866: minutes the trade needs at this unit, when the landlord set it. */
+  jobMinutes?: number | null;
   access: UnitAccess;
   mustAccess: boolean;
   note: string | null;
@@ -194,6 +196,9 @@ export function tradeVisitText(p: {
   landlordPhone: string | null;
   /** S864g: the landlord authorized this trade to enter on its own. */
   mayEnterAlone?: boolean;
+  /** S866: the trade's job page, when the job was sent to the trade through
+   * Vacantless, so it can press "On my way" itself. */
+  jobUrl?: string | null;
 }): { subject: string; body: string } {
   const ordered = [...p.units].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || (a.address ?? "").localeCompare(b.address ?? ""));
   const accessText: Record<UnitAccess, string> = {
@@ -208,6 +213,7 @@ export function tradeVisitText(p: {
   const lines = ordered.map((u, i) => {
     const bits = [`${u.order ?? i + 1}. ${u.address ?? "Unit"}`];
     if (u.expectedMinute != null) bits.push(estimateLabel(u.expectedMinute));
+    if (u.jobMinutes != null) bits.push(`about ${u.jobMinutes} min`);
     bits.push(accessText[u.access]);
     if (u.mustAccess) bits.push("must reach this unit");
     if (u.note) bits.push(`note: ${u.note}`);
@@ -222,6 +228,9 @@ export function tradeVisitText(p: {
     ...lines,
     ...(p.scope ? [``, `Job: ${p.scope}`] : []),
     ...(p.buildingNotes.length ? [``, `How the building works:`, ...p.buildingNotes.map((n) => `- ${n}`)] : []),
+    ...(p.jobUrl
+      ? [``, `On the day, press "On my way" on your job page and the tenants who asked get a heads-up: ${p.jobUrl}`]
+      : []),
     ``,
     `If you are running late or need to change the time, reply to this email${p.landlordPhone ? ` or call ${p.landlordPhone}` : ""}.`,
     ``,
