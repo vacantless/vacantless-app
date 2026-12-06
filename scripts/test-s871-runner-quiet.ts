@@ -1,5 +1,5 @@
 // S871: home computer quiet alert. Run: npx tsx scripts/test-s871-runner-quiet.ts
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   HOME_QUIET_HOURS,
   homeQuietHours,
@@ -71,9 +71,15 @@ const server = readFileSync("lib/runner-quiet-server.ts", "utf8");
 ok("server claims before sending", server.indexOf("quiet_alert_sent_at: now") < server.indexOf("sendNotificationEmail({"));
 ok("server sends to staff only", server.includes("adminEmails()"));
 ok("migration adds the stamp", readFileSync("supabase/migrations/0366_runner_quiet_alert.sql", "utf8").includes("add column if not exists quiet_alert_sent_at"));
-const yml = readFileSync("../vacantless-worker/.github/workflows/home-heartbeat.yml", "utf8");
-ok("worker heartbeat every 2 hours on the home runner", yml.includes('cron: "53 */2 * * *"') && yml.includes("vacantless-home"));
-ok("worker heartbeat never writes the alert stamp", !yml.includes("quiet_alert_sent_at"));
+// The worker repo sits beside this one on Noam's Mac only; CI checks out the app alone.
+const ymlPath = "../vacantless-worker/.github/workflows/home-heartbeat.yml";
+if (existsSync(ymlPath)) {
+  const yml = readFileSync(ymlPath, "utf8");
+  ok("worker heartbeat every 2 hours on the home runner", yml.includes('cron: "53 */2 * * *"') && yml.includes("vacantless-home"));
+  ok("worker heartbeat never writes the alert stamp", !yml.includes("quiet_alert_sent_at"));
+} else {
+  console.log("skip: worker repo not beside the app (CI)");
+}
 for (const f of ["lib/robot-heartbeat.ts", "lib/runner-quiet-server.ts", "supabase/migrations/0366_runner_quiet_alert.sql"]) {
   ok(`${f} has no em dash`, !readFileSync(f, "utf8").includes("—"));
 }
