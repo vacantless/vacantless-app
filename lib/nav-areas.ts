@@ -3,10 +3,13 @@
 // its address and from in-app links (a Repairs button on a rental, the Create
 // tenancy step on a renter). This file only decides what the menu lists.
 //
-// An area shows when ANY of these is true:
+// S868 (Noam, 2026-12-06): Tenants always shows, because adding a tenant is the
+// way into the year-round side. Repairs and Money show when ANY of these is true:
 //   1. the account has at least one tenancy (all three show);
 //   2. the account has data in that area (AREA_TABLES below);
-//   3. an organization_feature_flags row turns it on (NAV_AREA_FLAG_KEYS).
+//   3. an organization_feature_flags row turns it on (NAV_AREA_FLAG_KEYS);
+//   4. Money only: the account signed up to collect rent (signup_source.intent
+//      "rent"), since that sign-up lands on Money.
 // A count that could not be read counts as "has data", so a slow or failed
 // read never hides a screen someone relies on.
 
@@ -26,7 +29,19 @@ export const NAV_AREA_HREF: Record<NavArea, string> = {
 /** Tables whose rows mean the account uses the area. */
 export const AREA_TABLES = {
   tenants: ["tenancies"],
-  repairs: ["work_orders", "trade_contacts", "building_notes", "unit_equipment", "unit_detectors", "unit_appliances"],
+  repairs: [
+    "work_orders",
+    "trade_contacts",
+    "building_notes",
+    "unit_equipment",
+    "unit_detectors",
+    "unit_appliances",
+    // S868f: each has organization_id (checked in the database 2026-12-06).
+    "service_visits",
+    "repair_coverage",
+    "coverage_plans",
+    "incident_reports",
+  ],
   money: ["expenses", "bank_connections", "rent_payments", "stripe_connect_accounts", "rotessa_accounts"],
 } as const satisfies Record<NavArea, readonly string[]>;
 
@@ -43,6 +58,8 @@ export type NavAreaFacts = {
   /** Row count per table. null or missing = not read (treated as has data). */
   counts: Record<string, number | null | undefined>;
   flags?: readonly NavAreaFlagRow[] | null;
+  /** S868: signed up through "Start collecting rent" (signup_source.intent = "rent"). */
+  rentIntent?: boolean;
 };
 
 function hasRows(n: number | null | undefined): boolean {
@@ -62,6 +79,8 @@ export function navAreasVisible(facts: NavAreaFacts): NavAreas {
     const tables: readonly string[] = AREA_TABLES[area];
     out[area] = flagOn.has(NAV_AREA_FLAG_KEYS[area]) || tables.some((t) => hasRows(facts.counts[t]));
   }
+  out.tenants = true;
+  if (facts.rentIntent) out.money = true;
   return out;
 }
 
@@ -105,7 +124,20 @@ export async function loadNavAreas(client: unknown, orgId: string): Promise<NavA
     // Most paying accounts have a tenancy: one read and done.
     if (hasRows(tenancies)) return { ...ALL_NAV_AREAS };
     const tables = [...AREA_TABLES.repairs, ...AREA_TABLES.money];
-    const [flagRes, ...counts] = await Promise.all([
+    const [orgRes, flagRes, ...counts] = await Promise.all([
+      (c as unknown as {
+        from: (t: string) => {
+          select: (cols: string) => { eq: (col: string, v: string) => { maybeSingle: () => PromiseLike<FlagResult> } };
+        };
+      })
+        .from("organizations")
+        .select("signup_source")
+        .eq("id", orgId)
+        .maybeSingle()
+        .then(
+          (r) => r,
+          () => ({ data: null, error: true }),
+        ),
       c
         .from("organization_feature_flags")
         .select("feature_key, enabled")
@@ -120,6 +152,10 @@ export async function loadNavAreas(client: unknown, orgId: string): Promise<NavA
     const facts: NavAreaFacts = {
       counts: Object.fromEntries([["tenancies", tenancies], ...tables.map((t, i) => [t, counts[i]])]),
       flags: flagRes.error ? [] : ((flagRes.data as NavAreaFlagRow[] | null) ?? []),
+      // An unread sign-up source shows Money, like an unread count.
+      rentIntent: orgRes.error
+        ? true
+        : ((orgRes.data as { signup_source?: { intent?: string } | null } | null)?.signup_source?.intent === "rent"),
     };
     return navAreasVisible(facts);
   } catch {

@@ -1,6 +1,7 @@
 // S832: the "pays for itself" table and the grouped paid-plan list.
 // Run: npx tsx scripts/test-s832-vendor-costs.ts
 import { readFileSync } from "node:fs";
+import { POSTING_ADDON_ON_SALE } from "../lib/billing";
 import { VENDOR_COSTS, VENDOR_COSTS_HEAD, USD_CAD, cadPriceText, exampleText, formatCheckedOn, monthlySubtotalCad, toCad } from "../lib/vendor-costs";
 import { PAID_FEATURE_GROUPS, TIERS } from "../lib/billing";
 
@@ -16,7 +17,9 @@ const read = (p: string) => readFileSync(p, "utf8");
 
 // 1. Every vendor line has a job, a feature, a price with a named currency, a
 // vendor, an https source and a real date (Noam's rule, 2026-11-22).
-ok("nine vendor lines", VENDOR_COSTS.length === 9);
+// S868f: the Posting add-on row shows only while Posting is on sale.
+ok("nine vendor lines on sale, eight off", VENDOR_COSTS.length === (POSTING_ADDON_ON_SALE ? 9 : 8));
+ok("posting row follows the sale switch", VENDOR_COSTS.some((v) => /Posting add-on/.test(v.inVacantless)) === POSTING_ADDON_ON_SALE);
 for (const v of VENDOR_COSTS) {
   ok(`${v.job}: has a Vacantless feature`, v.inVacantless.trim().length > 10);
   ok(
@@ -81,7 +84,11 @@ ok("toCad CAD unchanged", toCad(13, "CAD") === 13);
 const sub = monthlySubtotalCad();
 ok("subtotal low = 14.33 + 21.49 + 13 + 30 + 17.19 = 96", sub.low === 96);
 ok("subtotal high = 14.33 + 27.22 + 13 + 30 + 17.19 = 102", sub.high === 102);
-ok("posting help reads per hour", cadPriceText(VENDOR_COSTS.find((v) => v.kind === "per_job")!) === "about CA$14 to CA$29 an hour");
+if (POSTING_ADDON_ON_SALE) {
+  ok("posting help reads per hour", cadPriceText(VENDOR_COSTS.find((v) => v.kind === "per_job")!) === "about CA$14 to CA$29 an hour");
+} else {
+  ok("no posting help row while Posting is not sold", !VENDOR_COSTS.some((v) => v.per === "an hour"));
+}
 ok("photo and manager lines have examples", VENDOR_COSTS.filter((v) => v.example).length === 2);
 ok("photo example text", exampleText(VENDOR_COSTS.find((v) => v.job.includes("photo"))!) === "a 20-photo listing: about CA$57");
 // S834b: the manager line is a share of the rent, worked on $1,500, never summed.

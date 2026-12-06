@@ -26,16 +26,17 @@ function ok(name: string, cond: boolean, extra?: unknown) {
 const same = (a: NavAreas, b: NavAreas) => a.tenants === b.tenants && a.repairs === b.repairs && a.money === b.money;
 const zeros = (): Record<string, number> =>
   Object.fromEntries([...AREA_TABLES.tenants, ...AREA_TABLES.repairs, ...AREA_TABLES.money].map((t) => [t, 0]));
-const NONE: NavAreas = { tenants: false, repairs: false, money: false };
+// S868: Tenants always shows; a brand-new account sees Tenants only.
+const NONE: NavAreas = { tenants: true, repairs: false, money: false };
 
 // ---- 1. The pure rule -------------------------------------------------------
-ok("new account sees none of the three", same(navAreasVisible({ counts: zeros() }), NONE));
+ok("new account sees Tenants only", same(navAreasVisible({ counts: zeros() }), NONE));
 ok("a tenancy opens all three", same(navAreasVisible({ counts: { ...zeros(), tenancies: 1 } }), ALL_NAV_AREAS));
 for (const t of AREA_TABLES.repairs) {
-  ok(`repairs data (${t}) opens Repairs only`, same(navAreasVisible({ counts: { ...zeros(), [t]: 2 } }), { tenants: false, repairs: true, money: false }));
+  ok(`repairs data (${t}) opens Repairs only`, same(navAreasVisible({ counts: { ...zeros(), [t]: 2 } }), { tenants: true, repairs: true, money: false }));
 }
 for (const t of AREA_TABLES.money) {
-  ok(`money data (${t}) opens Money only`, same(navAreasVisible({ counts: { ...zeros(), [t]: 1 } }), { tenants: false, repairs: false, money: true }));
+  ok(`money data (${t}) opens Money only`, same(navAreasVisible({ counts: { ...zeros(), [t]: 1 } }), { tenants: true, repairs: false, money: true }));
 }
 ok("flag turns Repairs on", navAreasVisible({ counts: zeros(), flags: [{ feature_key: NAV_AREA_FLAG_KEYS.repairs, enabled: true }] }).repairs);
 ok("flag turns Tenants on", navAreasVisible({ counts: zeros(), flags: [{ feature_key: "nav_tenants", enabled: true }] }).tenants);
@@ -50,7 +51,9 @@ ok("missing count shows the area (fail open)", navAreasVisible({ counts: { tenan
 // Real accounts as of 2026-12-06 (row counts read from the database).
 const agile = navAreasVisible({ counts: { ...zeros(), bank_connections: 1, rotessa_accounts: 1 } });
 ok("Agile: Money stays (bank and Rotessa linked)", agile.money);
-ok("Agile: Tenants and Repairs leave the menu", !agile.tenants && !agile.repairs);
+ok("Agile: Repairs leaves the menu, Tenants stays", agile.tenants && !agile.repairs);
+ok("rent sign-up shows Money with no data", navAreasVisible({ counts: zeros(), rentIntent: true }).money);
+ok("Tenants shows with no tenancy", navAreasVisible({ counts: zeros() }).tenants);
 ok("Davis Muscovitch Rentals: all three stay", same(navAreasVisible({ counts: { ...zeros(), tenancies: 6, work_orders: 1, unit_equipment: 4, expenses: 11 } }), ALL_NAV_AREAS));
 ok("Abbas Husain: all three stay (11 tenancies)", same(navAreasVisible({ counts: { ...zeros(), tenancies: 11 } }), ALL_NAV_AREAS));
 ok("David Harel: all three stay (4 tenancies)", same(navAreasVisible({ counts: { ...zeros(), tenancies: 4 } }), ALL_NAV_AREAS));
@@ -63,7 +66,7 @@ ok("never hidden: Rentals, Renters, Viewings, Today", ["/dashboard", "/dashboard
 
 // ---- 2. The reader (fake client) ---------------------------------------------
 type Calls = string[];
-function fakeClient(counts: Record<string, number | "error" | "throw">, flags: unknown[] = [], calls: Calls = []) {
+function fakeClient(counts: Record<string, number | "error" | "throw">, flags: unknown[] = [], calls: Calls = [], intent: string | null = null) {
   return {
     from(table: string) {
       return {
@@ -78,6 +81,7 @@ function fakeClient(counts: Record<string, number | "error" | "throw">, flags: u
                   : Promise.resolve(v === "error" ? { count: null, error: { message: "x" } } : { count: v, error: null });
               return Object.assign(p, {
                 in: () => Promise.resolve({ data: flags, error: null }),
+                maybeSingle: () => Promise.resolve({ data: { signup_source: intent ? { intent } : null }, error: null }),
               });
             },
           };
@@ -91,8 +95,9 @@ async function readerTests() {
   const calls: Calls = [];
   const all = await loadNavAreas(fakeClient({ tenancies: 2 }, [], calls), "org");
   ok("reader: tenancy means one read only", same(all, ALL_NAV_AREAS) && calls.length === 1 && calls[0] === "tenancies");
-  ok("reader: new account sees none", same(await loadNavAreas(fakeClient({}), "org"), NONE));
-  ok("reader: Agile shape", same(await loadNavAreas(fakeClient({ bank_connections: 1, rotessa_accounts: 1 }), "org"), { tenants: false, repairs: false, money: true }));
+  ok("reader: new account sees Tenants only", same(await loadNavAreas(fakeClient({}), "org"), NONE));
+  ok("reader: Agile shape", same(await loadNavAreas(fakeClient({ bank_connections: 1, rotessa_accounts: 1 }), "org"), { tenants: true, repairs: false, money: true }));
+  ok("reader: rent sign-up shows Money", (await loadNavAreas(fakeClient({}, [], [], "rent"), "org")).money);
   ok("reader: flag row read", (await loadNavAreas(fakeClient({}, [{ feature_key: "nav_repairs", enabled: true }]), "org")).repairs);
   ok("reader: count error shows the area", (await loadNavAreas(fakeClient({ trade_contacts: "error" }), "org")).repairs);
   ok("reader: a throw shows the area", (await loadNavAreas(fakeClient({ expenses: "throw" }), "org")).money);

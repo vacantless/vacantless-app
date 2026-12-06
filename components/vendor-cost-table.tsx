@@ -5,7 +5,7 @@
 // (US prices converted at the dated Bank of Canada rate), the vendor's own
 // price kept small under it, and a subtotal for the monthly apps only. Per-job
 // lines are never summed or averaged (no usage data, Noam 2026-11-22).
-import { TIERS, POSTING_ADDON } from "@/lib/billing";
+import { TIERS, POSTING_ADDON, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import {
   USD_CAD,
   VENDOR_COSTS,
@@ -78,7 +78,9 @@ export function VendorCostTable({
     <div id="pays-for-itself" className={`scroll-mt-24 rounded-lg border border-[#d9e1dc] bg-white p-[22px] text-[0.95rem] ${className}`}>
       <h3 className="mb-1 text-[1.2rem] font-semibold text-[#15211d]">{VENDOR_COSTS_HEAD}</h3>
       <p className="mb-4 leading-snug text-[#59655f]">
-        Every paid plan does these jobs; posting every rental comes with the Posting add-on. Prices in Canadian dollars.
+        {POSTING_ADDON_ON_SALE
+          ? "Every paid plan does these jobs; posting every rental comes with the Posting add-on. Prices in Canadian dollars."
+          : "Every paid plan does these jobs. Prices in Canadian dollars."}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-md bg-[#f4f7f5] px-4 py-3">
@@ -103,7 +105,8 @@ export function VendorCostTable({
         rows
       )}
       <p className="mt-3 text-[0.86rem] leading-snug text-[#59655f]">
-        Per-job prices are not added up, since how often you need them varies. Posting is CA${Math.round(POSTING_ADDON.priceCents / 100)} a month.
+        Per-job prices are not added up, since how often you need them varies.
+        {POSTING_ADDON_ON_SALE ? ` Posting is CA$${Math.round(POSTING_ADDON.priceCents / 100)} a month.` : null}
       </p>
       <details className="mt-3 rounded-md border border-[#eef2ef] px-3 py-2 text-[0.86rem] text-[#59655f]">
         <summary className="cursor-pointer font-semibold text-[#15211d]">Where these prices come from</summary>

@@ -7,6 +7,11 @@ import {
   POSTING_ADDON,
   POSTING_ADDON_HREF,
   POSTING_ADDON_NOTE,
+  POSTING_ADDON_NOTE_ON_SALE,
+  POSTING_ADDON_NOTE_NOT_SOLD,
+  POSTING_ADDON_ON_SALE,
+  POSTING_NOT_SOLD_NOTE,
+  POSTING_REMOVE_FINAL_NOTE,
   canUseRobotPosting,
   itemForPrice,
   planForPriceId,
@@ -47,9 +52,12 @@ ok("null org = no", !canUseRobotPosting(null));
 // --- 2. Config + copy --------------------------------------------------------
 ok("add-on is CA$49", POSTING_ADDON.priceCents === 4900);
 ok("price env name", POSTING_ADDON.priceEnv === "STRIPE_PRICE_POSTING_ADDON");
-ok("note names the price in dollars", POSTING_ADDON_NOTE === "Part of the Posting add-on. $49 a month.");
+ok("on-sale note names the price in dollars", POSTING_ADDON_NOTE_ON_SALE === "Part of the Posting add-on. $49 a month.");
+// S868f: off sale, the note says what to do and never names a price.
+ok("note follows the sale switch", POSTING_ADDON_NOTE === (POSTING_ADDON_ON_SALE ? POSTING_ADDON_NOTE_ON_SALE : POSTING_ADDON_NOTE_NOT_SOLD));
+ok("off-sale note sells nothing", !/\$|Posting|add-on/.test(POSTING_ADDON_NOTE_NOT_SOLD) && /booking link/.test(POSTING_ADDON_NOTE_NOT_SOLD));
 ok("note links to billing", POSTING_ADDON_HREF.startsWith("/dashboard/billing"));
-const copy = [POSTING_ADDON.blurb, ...POSTING_ADDON.features, POSTING_ADDON_NOTE];
+const copy = [POSTING_ADDON.blurb, ...POSTING_ADDON.features, POSTING_ADDON_NOTE_ON_SALE, POSTING_ADDON_NOTE_NOT_SOLD, POSTING_NOT_SOLD_NOTE, POSTING_REMOVE_FINAL_NOTE];
 for (const line of copy) {
   ok(`no em dash: ${line}`, !line.includes("—"));
   for (const sentence of splitSentences(line)) {
@@ -203,7 +211,9 @@ const vm = read("app/dashboard/link-portals/view-model.ts");
 ok("link-portals tile: add-on button instead of sign-in button", vm.includes("if (needsAddon) {") && vm.includes("isRobotPostedChannel(row.channel)"));
 const en = JSON.parse(read("messages/en.json"));
 const fr = JSON.parse(read("messages/fr.json"));
-ok("en addon copy", en.stage1.addon.note === POSTING_ADDON_NOTE && !!en.stage1.addon.link);
+ok("en addon copy", en.stage1.addon.note === POSTING_ADDON_NOTE_ON_SALE && !!en.stage1.addon.link);
+ok("en off-sale tile copy", en.stage1.status.addonSubOff === POSTING_ADDON_NOTE_NOT_SOLD && !!en.stage1.status.addonOff && !!en.stage1.groupFreeFirstOff);
+ok("fr off-sale tile copy", !!fr.stage1.status.addonOff && !!fr.stage1.status.addonSubOff && !!fr.stage1.groupFreeFirstOff);
 ok("fr addon copy", !!fr.stage1.addon.note && !!fr.stage1.addon.link);
 
 // --- 7. Stripe + billing page ----------------------------------------------
@@ -227,6 +237,10 @@ ok("add does not grant the flag itself (webhook does)", !/posting_addon_active:\
 ok("both add/remove are owner-only", (billingActions.match(/requireCapability\("manage_billing"/g) ?? []).length >= 6);
 const billingPage = read("app/dashboard/billing/page.tsx");
 ok("billing page renders the card", billingPage.includes('id="posting-addon"') && billingPage.includes("postingAddonOffer({"));
+// S868f: off sale, the billing page says so instead of showing nothing.
+ok("billing page explains Posting is not sold", billingPage.includes('addonOffer === "not_sold" ? (') && billingPage.includes("{POSTING_NOT_SOLD_NOTE}"));
+ok("not-sold note text (S868f)", POSTING_NOT_SOLD_NOTE === "Posting is not offered to new accounts. Put your booking link in your Kijiji, Rentals.ca and Zumper ads.");
+ok("remove warns it cannot come back while off sale", billingPage.includes("{POSTING_REMOVE_FINAL_NOTE}"));
 ok("no buy button when price unset (admin-only note)", billingPage.includes('addonOffer === "unavailable"') && billingPage.includes("viewerIsAdmin ?"));
 
 // --- 8. Homepage -------------------------------------------------------------

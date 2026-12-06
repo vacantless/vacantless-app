@@ -19,13 +19,13 @@ export const metadata = {
   alternates: { canonical: "https://www.vacantless.com/" },
   // S790b: the title and description say the whole job, not only showings:
   // this is what Google results and link previews show first.
-  title: "Vacantless - Every renter answered and booked, Marketplace included",
+  title: "Vacantless - Every renter answered and booked",
   description:
-    "For Ontario rental operators and landlords: every renter from Facebook Marketplace, Kijiji, Rentals.ca and Zumper answered and booked, then rent, LTB notices and taxes. Free for one rental, paid plans from CA$29 a month.",
+    "For Ontario rental operators and landlords: every renter from Kijiji, Rentals.ca, Zumper or your own link answered and booked. Marketplace chats too: share a screenshot and the reply is ready to paste. Then rent, LTB notices and taxes. Free for one rental, paid plans from CA$29 a month.",
   openGraph: {
-    title: "Vacantless - Every renter answered and booked, Marketplace included",
+    title: "Vacantless - Every renter answered and booked",
     description:
-      "Every renter answered and booked, Facebook Marketplace included, then rent, LTB notices and taxes. Free for one rental.",
+      "Every renter answered and booked. Marketplace chats too: share a screenshot and the reply is ready to paste. Then rent, LTB notices and taxes. Free for one rental.",
     url: "https://www.vacantless.com",
     siteName: "Vacantless",
     type: "website",
@@ -148,8 +148,9 @@ function Eyebrow({ children }: { children: ReactNode }) {
    was walked on prod by a brand-new org on 2026-10-08. Rent collection and
    expenses come later as upgrades and are not sold here. [S759: superseded;
    see AFTER_LEASE below. Everything built is offered once tested.] S713 (2026-10-13):
-   posting to Kijiji, Rentals.ca and Zumper for you is the CA$49 Posting
-   add-on on top of Growth, named once under the Growth card. */
+   posting to Kijiji, Rentals.ca and Zumper for you was the CA$49 Posting
+   add-on. S868: it is no longer sold to new accounts, so this page does not
+   offer it. */
 function Hero() {
   return (
     <section className="relative isolate border-b border-[#d9e1dc] bg-gradient-to-b from-white to-[#edf5f0]/90">
@@ -161,7 +162,7 @@ function Hero() {
             <span className="block">You only show up.</span>
           </h1>
           <p className="mb-[26px] max-w-[34rem] text-[clamp(1.1rem,1.8vw,1.32rem)] font-semibold leading-[1.4] text-[#203029]">
-            Facebook Marketplace, Kijiji, Rentals.ca, Zumper or your own link: each renter gets a reply in seconds, books a time and is reminded. You and the owner see it all in one list.
+            Renters from Kijiji, Rentals.ca, Zumper or your own link get a reply in seconds. A Marketplace chat? Share a screenshot and the reply is ready to paste. Each renter books a time and is reminded.
           </p>
           {/* S859b (REVIEW-S857-UI-DESIGN item 4a): two buttons, Start free
               then See a live account; Talk to our team is a text link. */}
@@ -190,7 +191,7 @@ function Hero() {
           {/* S799: say the Canadian fit in the first screen; the tools a
               visitor compares us with cannot post to Kijiji or fill an N4. */}
           <p className="mt-2 max-w-[34rem] text-[0.86rem] leading-snug text-[#59655f]">
-            Made in Toronto for Ontario: Marketplace, Kijiji, Rentals.ca, Zumper and the LTB forms. Your data is stored in Canada.
+            Made in Toronto for Ontario: Marketplace, Kijiji, Rentals.ca, Zumper and the LTB forms. Your database is in Canada.
           </p>
         </div>
         {/* S859f: on phones the figures come before the product preview, so a
@@ -253,7 +254,7 @@ function HeroProofBar({ inline = false }: { inline?: boolean }) {
    reminders + YES confirm + auto-release, rent-increase reminders with N1, the
    N4 / N12 tools (app/tools), the T776 package (Books & Tax). */
 const STOP_DOING: string[] = [
-  "Answering Marketplace messages one by one",
+  "Retyping the same reply to every renter",
   "Answering \u201cis this still available?\u201d",
   "Driving to showings nobody comes to",
   "Missing the rent increase date",
@@ -566,7 +567,7 @@ const AUTOMATIONS: { kicker: string; title: string; points: string[]; img?: stri
       "Each unit's stage shows on your rentals, and you hear when one stalls",
       "Photos are in? New photos come in from your Google Drive or Dropbox folder, brightened, with the originals kept",
       "Tenant gave notice? The unit is on your relist list with the move-out date",
-      "Rented takes your ads down when we post them for you. Moved in starts the tenancy",
+      "Rented takes down the ads we posted for you. Moved in starts the tenancy",
     ],
     alt: "A crew member's turnover page: each unit with its stage, date and the next buttons to tap",
     preview: "turnovers",
@@ -654,7 +655,7 @@ function Automations() {
     <section id="automations" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Then it runs the rest.">
-          Ads posted and kept up. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
+          One ad, filled in for every site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
         </SectionHead>
         <div className="grid gap-12 sm:gap-16">
           {AUTOMATIONS.map((a, i) => (
@@ -1279,7 +1280,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: "I already have ads up. Do I start over?",
-    a: "No. Put your booking link in the ads you have. Every renter who taps it lands in your list. When you are ready, we post the ads and keep them up for you.",
+    a: "No. Put your booking link in the ads you have. Every renter who taps it lands in your list.",
   },
   {
     q: "What does Free include?",
@@ -1299,7 +1300,7 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: "Where is my data, and who holds the rent?",
-    a: "Your data is stored in Canada. Rent goes from the tenant's bank to yours through your own Stripe or Rotessa account. Vacantless never holds your money.",
+    a: "Your database is in Canada. Email, texts and AI reading go through providers that may process data outside Canada. Rent goes from the tenant's bank to yours through your own Stripe or Rotessa account. Vacantless never holds your rent.",
   },
 ];
 

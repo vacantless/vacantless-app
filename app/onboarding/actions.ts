@@ -14,7 +14,7 @@ import {
   seedTenantMessageTemplates,
 } from "@/lib/org-seeds-server";
 import { acceptReferral } from "@/lib/referrals-server";
-import { isPaidPlan } from "@/lib/billing";
+import { isPaidPlan, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { validatePublicContactPhone } from "@/lib/public-contact";
 import { SOURCE_COOKIE, parseSourceCookie } from "@/lib/signup-source";
 
@@ -153,7 +153,8 @@ export async function createOrganization(formData: FormData) {
   const planIntent = String(formData.get("plan") ?? "").trim();
   // S742g: "Start free, add Posting" from the pricing page lands on Billing,
   // where the Posting card is, instead of losing the intent.
-  if (planIntent === "posting") redirect("/dashboard/billing#posting-addon");
+  // S868f: while Posting is not sold, plan=posting is a plain free sign-up.
+  if (planIntent === "posting" && POSTING_ADDON_ON_SALE) redirect("/dashboard/billing#posting-addon");
   // S807: "Just collecting rent?" on the pricing page lands on Money, which
   // starts with "Add your first tenant" and the Stripe or Rotessa costs.
   if (planIntent === "rent") redirect("/dashboard/money?start=rent");

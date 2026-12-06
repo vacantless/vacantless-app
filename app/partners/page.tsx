@@ -181,7 +181,7 @@ export default function PartnersPage() {
             <p className="mt-6 max-w-[64ch] leading-relaxed text-[#384a42]">
               Bring in 2 Growth landlords a month for a year and those 24 landlords are worth up to{" "}
               {money(Math.round(GROWTH.total * 24))} to you over their first 14 months. No commission
-              on landlords who stay on the free plan, on the ad posting add-on, or on taxes.
+              on landlords who stay on the free plan, or on taxes.
             </p>
             <p className="mt-3 max-w-[64ch] leading-relaxed text-[#384a42]">
               Also: CA$100 extra in any month you bring in 10 or more paying landlords, and CA$25 for

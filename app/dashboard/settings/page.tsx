@@ -9,7 +9,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { getCurrentOrg } from "@/lib/org";
 import { getRoleForOrg } from "@/lib/membership";
-import { canUseRenterSms, POSTING_ADDON_HREF } from "@/lib/billing";
+import { canUseRenterSms, POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { isOwnNumberSmsConfigured, isSmsConfigured } from "@/lib/sms";
 import { orgHasSwitch } from "@/lib/platform-switches";
@@ -1311,14 +1311,18 @@ export default async function SettingsPage(
               <p className="mt-1 max-w-2xl text-sm text-gray-600">
                 {robotPostingAccess.setup
                   ? "Sign in to each site once. After that we post your ads for you as soon as they are ready. We never see your password."
-                  : "With the Posting add-on you sign in to Kijiji, Rentals.ca and Zumper once. Then we post your ads there for you. We never see your password."}
+                  : POSTING_ADDON_ON_SALE
+                    ? "With the Posting add-on you sign in to Kijiji, Rentals.ca and Zumper once. Then we post your ads there for you. We never see your password."
+                    : "Put your booking link in your Kijiji, Rentals.ca and Zumper ads. Every renter lands in your list."}
               </p>
-              <Link
-                href={robotPostingAccess.setup ? "/dashboard/sites" : POSTING_ADDON_HREF}
-                className="mt-4 inline-block rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm"
-              >
-                {robotPostingAccess.setup ? "Go to your site accounts →" : "See the Posting add-on →"}
-              </Link>
+              {robotPostingAccess.setup || POSTING_ADDON_ON_SALE ? (
+                <Link
+                  href={robotPostingAccess.setup ? "/dashboard/sites" : POSTING_ADDON_HREF}
+                  className="mt-4 inline-block rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white shadow-sm"
+                >
+                  {robotPostingAccess.setup ? "Go to your site accounts →" : "See the Posting add-on →"}
+                </Link>
+              ) : null}
             </div>
           )}
           {!isPlatformAdmin &&

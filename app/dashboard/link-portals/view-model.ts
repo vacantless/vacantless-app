@@ -1,5 +1,5 @@
 import { isHiddenForOrg, isRobotPostedChannel } from "@/lib/posting-lanes";
-import { POSTING_ADDON_HREF } from "@/lib/billing";
+import { POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { createClient } from "@/lib/supabase/server";
 import { isSiteSigninChannel, siteSigninHref, siteSigninLinksOn } from "@/lib/site-signin";
@@ -126,7 +126,9 @@ export async function buildLinkPortalsViewModel(
     // what it is (part of the Posting add-on) in a neutral tone, with one button
     // to the add-on and no "Needs you".
     const copy = needsAddon
-      ? { titleKey: "status.addon", subKey: "status.addonSub", tone: "neutral" as const }
+      ? POSTING_ADDON_ON_SALE
+        ? { titleKey: "status.addon", subKey: "status.addonSub", tone: "neutral" as const }
+        : { titleKey: "status.addonOff", subKey: "status.addonSubOff", tone: "neutral" as const }
       : stage1StatusCopy(row.state, channel.connectKind);
     const addonNote = null;
     const label = row.accountLabel ?? channel.label;
@@ -145,7 +147,10 @@ export async function buildLinkPortalsViewModel(
     if (needsAddon) {
       // S713: no sign-in button without the Posting add-on. S732: one button
       // to the add-on instead of a bare note.
-      button = { kind: "connect", href: POSTING_ADDON_HREF, label: t("addon.button") };
+      // S868f: no button while Posting is not sold.
+      button = POSTING_ADDON_ON_SALE
+        ? { kind: "connect", href: POSTING_ADDON_HREF, label: t("addon.button") }
+        : null;
     } else if (row.state === "dead_session" && showConnect && connectHref) {
       button = {
         kind: "reconnect",
@@ -281,7 +286,13 @@ export async function buildLinkPortalsViewModel(
   const groups = groupStage1ChannelRows(rows)
     .map((group) => ({
       id: group.id,
-      title: t(group.id === "ready" && !robotAccess.setup ? "groupFreeFirst" : group.titleKey),
+      title: t(
+        group.id === "ready" && !robotAccess.setup
+          ? POSTING_ADDON_ON_SALE
+            ? "groupFreeFirst"
+            : "groupFreeFirstOff"
+          : group.titleKey,
+      ),
       rows: freeFirst(group.rows.map(toVM).filter((vm): vm is LinkPortalTileVM => vm !== null)),
     }))
     // S702u: no "Not yet" list. Show only sites we can post to today.

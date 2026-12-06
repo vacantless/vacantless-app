@@ -4,6 +4,7 @@
 // same click had just made. This is the pure half: which sites are live,
 // what the landlord can still add, in the order a landlord reads them.
 import { siteName } from "@/lib/ads-still-up";
+import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 
 export type PostedResultsPost = {
   portal: string | null;
@@ -80,7 +81,8 @@ export function postedResultsNextSteps(args: {
     });
   }
   const robotLive = ["kijiji", "rentals_ca", "zumper"].filter((k) => live.has(k)).length;
-  if (!args.robotPostingAllowed && robotLive === 0) {
+  // S868f: offered only while the Posting add-on is on sale.
+  if (POSTING_ADDON_ON_SALE && !args.robotPostingAllowed && robotLive === 0) {
     out.push({
       key: "posting",
       title: "Kijiji, Rentals.ca and Zumper, posted for you",

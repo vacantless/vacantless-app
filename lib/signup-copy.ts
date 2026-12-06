@@ -11,12 +11,15 @@
 //   autofilled the other login into it). Say who is signed in instead.
 // ============================================================================
 
+import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
+
 export function signupEyebrow(plan: string | null | undefined): string {
   if (plan === "starter") return "Starter plan";
   if (plan === "growth") return "Growth plan";
   if (plan === "portfolio") return "Portfolio plan";
   if (plan === "premium") return "Premium plan";
-  if (plan === "posting") return "Start free, add Posting";
+  // S868f: plan=posting is a plain free sign-up while Posting is not sold.
+  if (plan === "posting" && POSTING_ADDON_ON_SALE) return "Start free, add Posting";
   if (plan === "rent") return "Start free, collect rent";
   return "Start free";
 }
@@ -25,7 +28,7 @@ export function signupSubtitle(plan: string | null | undefined): string {
   if (plan === "starter" || plan === "growth" || plan === "portfolio" || plan === "premium") {
     return "First, set up your sign-in details. Next you'll name your business, then pick how to pay.";
   }
-  if (plan === "posting") {
+  if (plan === "posting" && POSTING_ADDON_ON_SALE) {
     return "First, set up your sign-in details. Next you'll name your business, then add Posting on your Billing page. No credit card to start.";
   }
   if (plan === "rent") {

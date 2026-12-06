@@ -8,6 +8,8 @@
 // billing page). Tested in scripts/test-s832-vendor-costs.ts. Re-check every
 // price when its checkedOn date is a year old (the test warns at 180 days).
 
+import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
+
 export type VendorCost = {
   /** The job, in the landlord's words. */
   job: string;
@@ -29,6 +31,8 @@ export type VendorCost = {
   per: "a month" | "an hour" | "a notice" | "a photo" | "of the monthly rent";
   /** S832c: one worked example, unit price times a count the reader sees. */
   example?: { count: number; label: string };
+  /** S868f: the job is done only by the Posting add-on; shown only while it is on sale. */
+  postingAddon?: true;
 };
 
 /**
@@ -44,7 +48,7 @@ export const USD_CAD = {
 /** S834b: the rent used for the worked example on a share-of-rent line. */
 export const SHARE_EXAMPLE_RENT = 1500;
 
-export const VENDOR_COSTS: readonly VendorCost[] = [
+const ALL_VENDOR_COSTS: readonly VendorCost[] = [
   {
     job: "A booking page with automatic reminders",
     inVacantless: "Booking pages and reminders for every rental",
@@ -108,6 +112,7 @@ export const VENDOR_COSTS: readonly VendorCost[] = [
   {
     job: "Someone to post and update your ads",
     inVacantless: "Posting to Kijiji, Rentals.ca and Zumper, with the Posting add-on",
+    postingAddon: true,
     typicalPrice: "US$10 to US$20 an hour",
     amount: { currency: "USD", low: 10, high: 20 },
     per: "an hour",
@@ -156,6 +161,12 @@ export const VENDOR_COSTS: readonly VendorCost[] = [
     kind: "share_of_rent",
   },
 ];
+
+// S868f: the Posting add-on is not sold to new accounts, so its row is hidden
+// until POSTING_ADDON_ON_SALE is true again.
+export const VENDOR_COSTS: readonly VendorCost[] = ALL_VENDOR_COSTS.filter(
+  (v) => POSTING_ADDON_ON_SALE || !v.postingAddon,
+);
 
 export const VENDOR_COSTS_HEAD = "What these jobs typically cost elsewhere";
 export const VENDOR_COSTS_NOTE =

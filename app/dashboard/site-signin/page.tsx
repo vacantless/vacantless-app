@@ -16,7 +16,7 @@ import {
 } from "@/lib/site-signin";
 import { listChannelTileStatuses } from "@/app/dashboard/properties/actions";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
-import { POSTING_ADDON_HREF, POSTING_ADDON_NOTE } from "@/lib/billing";
+import { POSTING_ADDON_HREF, POSTING_ADDON_NOTE, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { startSiteSignin } from "./[channel]/actions";
 import { loadDueSoonSites } from "@/lib/site-work-waiting-server";
 import { dueSoonLine } from "@/lib/site-work-waiting";
@@ -81,10 +81,14 @@ export default async function SiteSigninChainPage(
       {!access.setup && (
         <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-700">
           <p className="font-semibold text-gray-900">{POSTING_ADDON_NOTE}</p>
-          <p className="mt-1">We sign in and post to these sites for you with it.</p>
-          <Link href={POSTING_ADDON_HREF} className="mt-3 inline-block font-semibold text-brand">
-            See Billing &rarr;
-          </Link>
+          {POSTING_ADDON_ON_SALE ? (
+            <>
+              <p className="mt-1">We sign in and post to these sites for you with it.</p>
+              <Link href={POSTING_ADDON_HREF} className="mt-3 inline-block font-semibold text-brand">
+                See Billing &rarr;
+              </Link>
+            </>
+          ) : null}
         </div>
       )}
 

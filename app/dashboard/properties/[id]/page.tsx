@@ -122,6 +122,7 @@ import {
   conciergeMonthlyCap,
   conciergeUsedLeaseUps,
   POSTING_ADDON_NOTE,
+  POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { WaitlistCard, type WaitlistEntryView } from "./waitlist-card";
@@ -996,7 +997,9 @@ function SyndicationFirstCard({
             <p className="mt-2 max-w-3xl text-xs leading-relaxed text-slate-400">
               {robotPostingAllowed
                 ? "We post your ad on each site as soon as it is ready."
-                : "Your Facebook Page posts from here, free. The Marketplace kit gives you the ad to paste. With the Posting add-on we post Kijiji, Rentals.ca and Zumper for you."}
+                : POSTING_ADDON_ON_SALE
+                  ? "Your Facebook Page posts from here, free. The Marketplace kit gives you the ad to paste. With the Posting add-on we post Kijiji, Rentals.ca and Zumper for you."
+                  : "Your Facebook Page posts from here, free. The Marketplace kit gives you the ad to paste. On Kijiji, Rentals.ca and Zumper, put your booking link in your own ad."}
             </p>
           ) : null}
         </div>
@@ -2826,7 +2829,10 @@ export default async function PropertyDetailPage(
       ? {
           tone: "warning",
           title: POSTING_ADDON_NOTE,
-          body: "We post to Kijiji, Rentals.ca and Zumper for you. Add it on the Billing page.",
+          // S868f: name Billing only while Posting is on sale.
+          body: POSTING_ADDON_ON_SALE
+            ? "We post to Kijiji, Rentals.ca and Zumper for you. Add it on the Billing page."
+            : "Put your booking link in your Kijiji, Rentals.ca and Zumper ads.",
         }
       : searchParams.dist === "channel_auto_on"
       ? {

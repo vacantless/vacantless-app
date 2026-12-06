@@ -21,6 +21,8 @@ import {
   PAID_FEATURE_GROUPS,
   PAID_SUPPORT_LINE,
   POSTING_ADDON_ON_SALE,
+  POSTING_NOT_SOLD_NOTE,
+  POSTING_REMOVE_FINAL_NOTE,
 } from "@/lib/billing";
 import {
   getStripe,
@@ -211,7 +213,7 @@ export default async function BillingPage(
     deposit: "Couldn't start the deposit payment. Please try again.",
     deposit_not_pilot:
       "The setup deposit is part of the pilot. Start your pilot first.",
-    addon_not_configured: "The Posting add-on is not on sale yet.",
+    addon_not_configured: POSTING_ADDON_ON_SALE ? "The Posting add-on is not on sale yet." : "The Posting add-on is no longer on sale.",
     addon_needs_growth:
       "Posting could not be added that way. Use the Posting button below.",
     addon: "We could not change Posting. Please try again.",
@@ -805,7 +807,14 @@ export default async function BillingPage(
       <VendorCostTable className="mt-4" />
 
       {/* S713: the Posting add-on (CA$49 a month on top of Growth). */}
-      {addonOffer === "not_sold" ? null : addonOffer === "unavailable" ? (
+      {addonOffer === "not_sold" ? (
+        <div
+          id="posting-addon"
+          className="mt-6 rounded-2xl border border-gray-200 bg-gray-50 p-5 text-sm text-gray-600"
+        >
+          <p>{POSTING_NOT_SOLD_NOTE}</p>
+        </div>
+      ) : addonOffer === "unavailable" ? (
         viewerIsAdmin ? (
           <div
             id="posting-addon"
@@ -892,6 +901,9 @@ export default async function BillingPage(
                     Remove Posting
                   </button>
                 </form>
+                {!POSTING_ADDON_ON_SALE ? (
+                  <p className="w-full text-xs text-gray-600">{POSTING_REMOVE_FINAL_NOTE}</p>
+                ) : null}
               </div>
             ) : addonOffer === "on_included" ? (
               <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">

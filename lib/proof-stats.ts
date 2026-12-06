@@ -23,27 +23,8 @@ export const LEASING_PROOF_STATS: readonly { value: string; label: string }[] = 
   { value: PROOF.withinHour, label: "of renters who booked did it within an hour of asking." },
 ];
 
-// The one proof line under the Posting offer (rental page, Sign in to your sites).
-export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, has five rentals in Windsor. ${PROOF.inquiries} renter inquiries and ${PROOF.viewings} renters booked a viewing, all in one list. Counted ${PROOF.countedOn}.`;
-
-// S737 (review item 12): the proof under the Posting card on the pricing
-// section. Counted from the database on 2026-10-25 for Agile Real Estate
-// Group: 16 ads on Kijiji, Rentals.ca and Zumper posted by us (listing_posts
-// live, removed or expired); 276 leads, 112 renters with a viewing; 97 of the
-// 112 booked within an hour of their first inquiry (86.6%, "nearly 9 in 10").
-// Update from the database, never from memory. Every figure must stay true.
-// S838 recount 2026-11-23: 25 ads (listing_posts on kijiji, rentals_ca, zumper
-// with status live, removed or expired) for Agile.
-export const POSTING_PROOF = {
-  title: "What Posting does for our launch partner",
-  lines: [
-    "Five rentals in Windsor.",
-    "We posted 25 ads to Kijiji, Rentals.ca and Zumper for them.",
-    "We check them daily and tell you when a site drops one.",
-    "Nobody retyped an ad.",
-  ],
-  statValue: PROOF.withinHour,
-  statLabel: "of renters who booked did it within an hour of asking.",
-  footnote:
-    `${PROOF.inquiries} renter inquiries and ${PROOF.viewings} renters with a booked viewing since May. Counted ${PROOF.countedOn} from our launch partner’s rentals, a company our founder is a partner in. Your own results will vary.`,
-};
+// The one proof line under the Posting offer (rental page), shown only while
+// Posting is on sale. S868f: no rental count; the launch partner's first lead
+// was 2026-05-08 (leads table), so "since May 2026" elsewhere holds.
+// S868f: POSTING_PROOF (the old pricing-section block) is gone; nothing read it.
+export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, runs rentals in Windsor. ${PROOF.inquiries} renter inquiries and ${PROOF.viewings} renters booked a viewing, all in one list. Counted ${PROOF.countedOn}.`;

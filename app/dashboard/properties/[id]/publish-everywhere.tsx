@@ -75,6 +75,7 @@ import {
   conciergeUsageLabel,
   POSTING_ADDON_HREF,
   POSTING_OFFER,
+  POSTING_ADDON_NOTE,
   POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 import { POSTING_OFFER_PROOF } from "@/lib/proof-stats";
@@ -298,7 +299,11 @@ function PostingOfferCard() {
   );
 }
 
-const ADDON_CHIP = { label: "Posting add-on", cls: "bg-gray-100 text-gray-600" };
+// S868f: while Posting is not sold, a held robot row is the landlord's own ad.
+const ADDON_CHIP = {
+  label: POSTING_ADDON_ON_SALE ? "Posting add-on" : "Your own ad",
+  cls: "bg-gray-100 text-gray-600",
+};
 
 function ChannelRow({
   row,
@@ -928,7 +933,9 @@ function ForYouHandoff({
           ? "The link to each ad is saved here. Reopen a site only when you change the listing."
           : robotPostingAllowed
           ? "We post it for you as soon as it is ready. You pay a site only if it charges."
-          : "Facebook Page and Instagram post from here, free. The Marketplace kit gives you the ad to paste. Kijiji, Rentals.ca and Zumper are posted for you with the Posting add-on."}
+          : POSTING_ADDON_ON_SALE
+          ? "Facebook Page and Instagram post from here, free. The Marketplace kit gives you the ad to paste. Kijiji, Rentals.ca and Zumper are posted for you with the Posting add-on."
+          : "Facebook Page and Instagram post from here, free. The Marketplace kit gives you the ad to paste. On Kijiji, Rentals.ca and Zumper, put your booking link in your own ad."}
       </p>
       {postingBlocker && (
         <a
@@ -1001,6 +1008,11 @@ function ForYouHandoff({
             {otherBox(otherOpen)}
             <ul className="mt-3 space-y-2.5">
               {!postingBlocker && POSTING_ADDON_ON_SALE && <PostingOfferCard />}
+              {!postingBlocker && !POSTING_ADDON_ON_SALE && (
+                <li className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-[12.5px] text-gray-700">
+                  {POSTING_ADDON_NOTE}
+                </li>
+              )}
               {held.map(renderRow)}
             </ul>
             {otherBox(otherHeld)}

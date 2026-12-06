@@ -22,6 +22,7 @@ import { queueRobotTakedowns } from "@/lib/robot-takedown";
 import { SLOT_WAIT_CODE, slotTakedownId, slotWaitMessage, slotWaitNote } from "@/lib/rentals-slots";
 import { isRobotPostedChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
+import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -455,7 +456,8 @@ export async function authorizeAutopilotSubmit(formData: FormData) {
     const access = await readRobotPostingAccess(supabase, org.id, { rental: propertyId || null });
     if (!access.allowed) {
       if (propertyId) backTo(propertyId, "posting_addon", pendingItem.channel);
-      redirect("/dashboard/billing#posting-addon");
+      // S868f: no Billing dead end while Posting is not sold.
+      redirect(POSTING_ADDON_ON_SALE ? "/dashboard/billing#posting-addon" : "/dashboard/properties");
     }
   }
   if (pendingItem?.publish_status === "needs_payment") {

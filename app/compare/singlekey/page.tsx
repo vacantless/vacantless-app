@@ -28,7 +28,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Ads on rental sites",
-    us: "Your Facebook Page, free. On every plan, we post one rental to Kijiji, Rentals.ca and Zumper. Every rental with the CA$49 a month Posting add-on.",
+    us: "Your Facebook Page, free. On every plan, we post one rental to Kijiji, Rentals.ca and Zumper. Kijiji charges its own fee for each ad.",
     them: "Not named on their tenant report page.",
   },
   {

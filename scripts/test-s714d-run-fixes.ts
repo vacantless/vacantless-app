@@ -1,6 +1,7 @@
 // S714d: the fixes from S714's new-landlord run on the live site.
 // Run: npx tsx scripts/test-s714d-run-fixes.ts
 import { readFileSync } from "node:fs";
+import { POSTING_ADDON_ON_SALE } from "../lib/billing";
 import {
   EXISTING_ACCOUNT_MESSAGE,
   onboardingNextStep,
@@ -34,7 +35,13 @@ ok("sign-up page checks for an existing account before other errors", signup.ind
 // 6. Headers follow the plan picked.
 ok("growth header", signupEyebrow("growth") === "Growth plan");
 ok("free header", signupEyebrow(null) === "Start free" && signupEyebrow("free") === "Start free");
-ok("posting header (S742g)", signupEyebrow("posting") === "Start free, add Posting");
+// S868f: plan=posting is a plain free sign-up while Posting is not sold.
+ok(
+  "posting header (S742g, S868f)",
+  POSTING_ADDON_ON_SALE
+    ? signupEyebrow("posting") === "Start free, add Posting"
+    : signupEyebrow("posting") === "Start free" && signupSubtitle("posting") === signupSubtitle(null),
+);
 ok("growth subtitle drops 'no credit card'", !/No credit card/.test(signupSubtitle("growth")) && /No credit card/.test(signupSubtitle(null)));
 ok("onboarding names the pay step for growth", /choose how to pay/.test(onboardingNextStep("growth")));
 ok("onboarding free next step unchanged", onboardingNextStep(undefined) === "Next: add your first rental.");

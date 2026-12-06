@@ -56,7 +56,7 @@ import {
 } from "../actions";
 import type { GeocodeSuggestion } from "@/lib/geocode";
 import { mergeAddressSuggestion } from "@/lib/address-merge";
-import { POSTING_ADDON_HREF } from "@/lib/billing";
+import { POSTING_ADDON_HREF, POSTING_ADDON_NOTE, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { PHOTO_SAVE_BUDGET_BYTES, saveFailedMessage, shrinkPhotos, tooBigToSaveMessage } from "@/lib/photo-shrink";
 
 // S827b: the save always leaves this page when it works. If it stops pending
@@ -207,21 +207,26 @@ function ReadinessMeter({
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-sm font-medium text-gray-900">{entry.label}</p>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                    Posting add-on
+                    {POSTING_ADDON_ON_SALE ? "Posting add-on" : "Your own ad"}
                   </span>
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-gray-500">
-                  We post it for you with the{" "}
-                  <a
-                    href={POSTING_ADDON_HREF}
-                    target="_blank"
-                    rel="noopener"
-                    className="font-semibold underline"
-                  >
-                    Posting add-on
-                  </a>
-                  .
-                </p>
+                {/* S868f: Posting is offered only while it is on sale. */}
+                {POSTING_ADDON_ON_SALE ? (
+                  <p className="mt-2 text-xs leading-relaxed text-gray-500">
+                    We post it for you with the{" "}
+                    <a
+                      href={POSTING_ADDON_HREF}
+                      target="_blank"
+                      rel="noopener"
+                      className="font-semibold underline"
+                    >
+                      Posting add-on
+                    </a>
+                    .
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs leading-relaxed text-gray-500">{POSTING_ADDON_NOTE}</p>
+                )}
               </>
             ) : (
             <>

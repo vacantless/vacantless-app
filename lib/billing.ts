@@ -653,7 +653,7 @@ export const PAID_FEATURE_GROUPS: { head: string; items: string[] }[] = [
     items: [
       "Booking pages, instant replies and reminders for every rental",
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
-      "We post one rental to Kijiji, Rentals.ca and Zumper for you; the Posting add-on covers the rest",
+      "We post one rental for you on Rentals.ca and Zumper at no charge, and on Kijiji for its own ad fee",
       "Renter wrote in a chat? Send the screenshot and they land in your list, with a reply ready",
       "Quick replies: ready answers on pets, parking and utilities, written for you",
     ],
@@ -784,6 +784,17 @@ export function isTierPurchasable(tier: TierInfo): boolean {
 // plan. Sold as a second Stripe subscription item (price env
 // STRIPE_PRICE_POSTING_ADDON). The webhook mirrors it onto
 // organizations.posting_addon_active (migration 0244).
+// S868 (REVIEW-S868, Noam's go 2026-12-06): the Posting add-on is no longer
+// sold to new accounts. Accounts that already have it keep it and can remove
+// it. Flip to true to sell it again.
+export const POSTING_ADDON_ON_SALE = false;
+// S868f: what the billing page says in place of the Posting card when it is
+// not sold, and next to "Remove Posting" for an account that still has it.
+export const POSTING_NOT_SOLD_NOTE =
+  "Posting is not offered to new accounts. Put your booking link in your Kijiji, Rentals.ca and Zumper ads.";
+export const POSTING_REMOVE_FINAL_NOTE =
+  "Posting is no longer sold. If you remove it, you cannot add it back.";
+
 export const POSTING_ADDON = {
   key: "posting" as const,
   name: "Posting",
@@ -864,12 +875,18 @@ export function robotPostingAllowedFor(
 
 // One wording for the free first rental, read by the sites setup, the
 // billing page and the homepage.
-export const FREE_RENTAL_POSTING_LINE =
-  "On every plan, we post one rental to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental.";
+// S868f: names the Posting add-on only while it is on sale.
+export const FREE_RENTAL_POSTING_LINE = POSTING_ADDON_ON_SALE
+  ? "On every plan, we post one rental to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental."
+  : "On every plan, we post one rental to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. For your other rentals, put your booking link in your own ads.";
 export const FREE_RENTAL_POSTING_SHORT = "Free for one rental";
 
 // The landlord line shown on a robot site instead of its post / sign-in button.
-export const POSTING_ADDON_NOTE = "Part of the Posting add-on. $49 a month.";
+// S868f: off sale, the note says what to do instead of naming the add-on.
+export const POSTING_ADDON_NOTE_ON_SALE = "Part of the Posting add-on. $49 a month.";
+export const POSTING_ADDON_NOTE_NOT_SOLD =
+  "We post one rental for you. For this one, put your booking link in your own ad.";
+export const POSTING_ADDON_NOTE = POSTING_ADDON_ON_SALE ? POSTING_ADDON_NOTE_ON_SALE : POSTING_ADDON_NOTE_NOT_SOLD;
 export const POSTING_ADDON_HREF = "/dashboard/billing#posting-addon";
 
 // S734: one Posting offer card instead of three price tags on three tiles.
@@ -943,10 +960,6 @@ export function postingAddonForSubscriptionEvent(input: {
   return null;
 }
 
-// S868 (REVIEW-S868, Noam's go 2026-12-06): the Posting add-on is no longer
-// sold to new accounts. Accounts that already have it keep it and can remove
-// it. Flip to true to sell it again.
-export const POSTING_ADDON_ON_SALE = false;
 
 // What the billing page's Posting card should offer.
 //   unavailable  add-on price not set: no buy button (admins see "Coming soon")

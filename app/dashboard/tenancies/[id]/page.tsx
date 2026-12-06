@@ -20,6 +20,7 @@ import {
 } from "@/components/ui";
 import { Icons } from "@/components/icons";
 import { CollapsibleSection } from "@/components/collapsible-section";
+import { LTB_CHECK_BEFORE_SERVING } from "@/lib/ltb-check";
 import {
   updateTenancy,
   endTenancy,
@@ -2115,6 +2116,12 @@ export default async function TenancyDetailPage(
         title="LTB notices"
         defaultOpen={(["n4", "n12", "n13", "n5", "n6", "n8", "l1", "l9", "l10", "l2"] as const).some((k) => !!(searchParams as Record<string, string | undefined>)[k])}
       >
+        {/* S868 (REVIEW-S868 risk: LTB forms): one check-before-you-serve line
+            for every form below. Vacantless fills the form; it does not pick
+            the notice or give legal advice. */}
+        <p id="ltb-check-before-serving" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {LTB_CHECK_BEFORE_SERVING}
+        </p>
         <TenancyN4Section
           tenancyId={t.id}
           active={t.status === "active"}

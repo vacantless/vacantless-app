@@ -1,4 +1,5 @@
 // S734: tests for lib/posted-results.ts. Run: npx tsx scripts/test-posted-results.ts
+import { POSTING_ADDON_ON_SALE } from "../lib/billing";
 import { postedResultsHeadline, postedResultsNextSteps, postedResultsSites } from "../lib/posted-results";
 
 let pass = 0;
@@ -29,9 +30,15 @@ const steps = postedResultsNextSteps({
   robotPostingAllowed: false,
   marketplaceKitAvailable: true,
 });
-ok("marketplace first, then posting, no page step when connected", steps.map((s) => s.key).join(",") === "marketplace,posting", steps);
+// S868f: the Posting step shows only while Posting is on sale.
+ok(
+  "marketplace first, then posting (on sale only), no page step when connected",
+  steps.map((s) => s.key).join(",") === (POSTING_ADDON_ON_SALE ? "marketplace,posting" : "marketplace"),
+  steps,
+);
 ok("marketplace step opens the kit row", steps[0].href === "/dashboard/properties/p1?tab=distribute#for-you-facebook");
-ok("posting step goes to billing", steps[1].href === "/dashboard/billing#posting-addon");
+ok("posting step goes to billing when on sale", !POSTING_ADDON_ON_SALE || steps[1].href === "/dashboard/billing#posting-addon");
+ok("no step links to Billing for Posting while it is not sold", POSTING_ADDON_ON_SALE || !steps.some((s) => s.href.includes("posting-addon")));
 
 const steps2 = postedResultsNextSteps({
   propertyId: "p1",
@@ -49,7 +56,11 @@ const steps3 = postedResultsNextSteps({
   robotPostingAllowed: false,
   marketplaceKitAvailable: false,
 });
-ok("no kit before the page is live: page and posting only", steps3.map((s) => s.key).join(",") === "facebook_page,posting", steps3);
+ok(
+  "no kit before the page is live: page (and posting on sale) only",
+  steps3.map((s) => s.key).join(",") === (POSTING_ADDON_ON_SALE ? "facebook_page,posting" : "facebook_page"),
+  steps3,
+);
 ok("no em dashes", !steps.concat(steps2, steps3).some((s) => /[—–]/.test(s.title + s.body + s.action)));
 
 console.log(`posted-results: ${pass} passed, ${fail} failed`);

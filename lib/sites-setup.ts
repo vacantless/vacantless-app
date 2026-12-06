@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { SITE_SIGNIN_ORDER, signinNeeded, siteSigninHref, type SiteSigninChannel } from "@/lib/site-signin";
 import { MARKETPLACE_HELPER_INSTALL_URL } from "@/lib/marketplace-helper";
 
@@ -181,8 +182,11 @@ export function buildSitesSetup(input: SitesSetupInput): SitesSetup {
         key,
         label: ROBOT_LABEL[key],
         state: "with_posting",
-        line: `With Posting, $49 a month. ${ROBOT_FREE_LINE[key]}`,
-        action: { label: "Add Posting", href: input.postingHref },
+        // S868f: Posting is offered only while it is on sale.
+        line: POSTING_ADDON_ON_SALE
+          ? `With Posting, $49 a month. ${ROBOT_FREE_LINE[key]}`
+          : `Put your booking link in your own ad. ${ROBOT_FREE_LINE[key]}`,
+        action: POSTING_ADDON_ON_SALE ? { label: "Add Posting", href: input.postingHref } : null,
         note: null,
       });
       continue;
@@ -243,7 +247,9 @@ export function buildSitesSetup(input: SitesSetupInput): SitesSetup {
       : connectedCount === total
         ? "Every site is connected. Post a rental and it goes up on each one."
         : needs === 0 && withPosting > 0
-          ? "Your free sites are connected. Add Posting and we post to the other three for you."
+          ? POSTING_ADDON_ON_SALE
+            ? "Your free sites are connected. Add Posting and we post to the other three for you."
+            : "Your free sites are connected. On the other three, put your booking link in your own ads."
           : "Do this once. Some sites sign you out every few weeks, and we tell you when.";
 
   return {

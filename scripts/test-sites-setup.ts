@@ -2,6 +2,7 @@
 // S760: the one-time "Connect your rental sites" step and the one vocabulary
 // on a rental's Get online tab (REVIEW-S760 sections 3 and 4).
 import { readFileSync } from "node:fs";
+import { POSTING_ADDON_ON_SALE } from "../lib/billing";
 import { buildSitesSetup, orgHasConnectedSite, signinChainHref, SITES_SETUP_HREF } from "../lib/sites-setup";
 import { computeOnboardingState } from "../lib/onboarding-wizard";
 import { countWords, splitSentences } from "../lib/i18n/plain-words";
@@ -61,10 +62,17 @@ ok("Page connected but not allowed: Allow posting", needsOk.rows[0].state === "n
 
 // --- 4. Free account: robot sites say With Posting, never Needs you ---------------
 const free = buildSitesSetup({ ...base, postingAllowed: false, tileStateByChannel: {} });
-ok("robot rows read With Posting", free.rows.slice(2).every((r) => r.state === "with_posting" && /\$49/.test(r.line)));
-ok("one Add Posting button each, to Billing", free.rows.slice(2).every((r) => r.action?.href === base.postingHref));
+// S868f: the $49 line and the Add Posting button show only while Posting is on sale.
+ok(
+  "robot rows read With Posting",
+  free.rows.slice(2).every((r) => r.state === "with_posting" && (POSTING_ADDON_ON_SALE ? /\$49/.test(r.line) : /booking link/.test(r.line) && !/\$49/.test(r.line))),
+);
+ok(
+  "one Add Posting button each, to Billing (on sale only)",
+  free.rows.slice(2).every((r) => (POSTING_ADDON_ON_SALE ? r.action?.href === base.postingHref : r.action === null)),
+);
 ok("free never chains a sign-in", free.nextSignin === null);
-ok("free summary after the free sites", buildSitesSetup({ ...base, postingAllowed: false, helperInstalled: true, tileStateByChannel: { facebook_feed: "linked" } }).summary.includes("Add Posting"));
+ok("free summary after the free sites", buildSitesSetup({ ...base, postingAllowed: false, helperInstalled: true, tileStateByChannel: { facebook_feed: "linked" } }).summary.includes(POSTING_ADDON_ON_SALE ? "Add Posting" : "booking link"));
 
 // --- 5. Hidden sites and the property link -----------------------------------------
 const hidden = buildSitesSetup({ ...base, tileStateByChannel: {}, hiddenFor: (c) => c === "rentals_ca" });
@@ -120,7 +128,12 @@ ok("Today passes the input", read("app/dashboard/page.tsx").includes("hasConnect
 ok("Marketplace row introduces Quick replies", read("app/dashboard/properties/[id]/marketplace-row.tsx").includes('href="/dashboard/replies"'));
 const home = read("app/page.tsx");
 ok("homepage step 3 is Set Live, not paste", home.includes('title: "Press Set Live"') && !home.includes("Paste it into Facebook Marketplace, Kijiji or any ad"));
-ok("homepage hero names the channels (S868 wording)", home.includes("Facebook Marketplace, Kijiji, Rentals.ca, Zumper or your own link"));
+// S868f: Marketplace is named by how it works (a shared screenshot), not as a channel like the others.
+ok(
+  "homepage hero names the channels (S868f wording)",
+  home.includes("Renters from Kijiji, Rentals.ca, Zumper or your own link get a reply in seconds.") &&
+    home.includes("A Marketplace chat? Share a screenshot and the reply is ready to paste."),
+);
 ok("homepage names the T776 and the accountant zip", home.includes("T776 rental tax summary") && home.includes("One zip for your accountant"));
 ok("homepage names rent collection in the automations", home.includes("Rent in on the first"));
 ok("SITES_SETUP_HREF", SITES_SETUP_HREF === "/dashboard/sites");

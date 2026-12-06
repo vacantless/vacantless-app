@@ -211,6 +211,7 @@ import {
   hasEntitlement,
   conciergeMonthlyCap,
   freeCapLine,
+  POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
 import { createHash } from "crypto";
 import {
@@ -6396,7 +6397,14 @@ export async function postToMissingSites(formData: FormData) {
   if (!org) redirect("/onboarding");
   const supabase = createClient();
   const access = await readRobotPostingAccess(supabase, org.id, { rental: propertyId });
-  if (!access.allowed) redirect("/dashboard/billing#posting-addon");
+  // S868f: while Posting is not sold, explain on the rental instead of Billing.
+  if (!access.allowed) {
+    redirect(
+      POSTING_ADDON_ON_SALE
+        ? "/dashboard/billing#posting-addon"
+        : `/dashboard/properties/${propertyId}?run=postingaddon#distribute-header`,
+    );
+  }
 
   const coverage = await loadPostingCoverage(supabase, org.id, access.allowed);
   const row = coverage.rows.find((r) => r.propertyId === propertyId);

@@ -65,7 +65,7 @@ const PAID_FORMS: { form: string; body: string }[] = [
 export default function ToolsPage() {
   return (
     <div className="min-h-screen bg-white text-[#15211d]">
-      <MarketingHeader />
+      <MarketingHeader active="tools" />
       <main>
         <section className="border-b border-[#d9e1dc] bg-gradient-to-b from-white to-[#edf5f0]/90">
           <div className="mx-auto w-[min(920px,calc(100%-32px))] pb-10 pt-14">
