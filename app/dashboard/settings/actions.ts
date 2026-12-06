@@ -429,6 +429,17 @@ export async function updatePublicContact(formData: FormData) {
     redirect("/dashboard/settings?tab=brand&feed=error");
   }
 
+  // S868g: the CASL mailing address, saved on its own so a missing column
+  // (migration 0364 not applied yet) never blocks the contact details.
+  if (formData.has("mailing_address")) {
+    const mailing = String(formData.get("mailing_address") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+    const { error: addrErr } = await supabase
+      .from("organizations")
+      .update({ mailing_address: mailing || null })
+      .eq("id", org.id);
+    if (addrErr) redirect("/dashboard/settings?tab=brand&feed=address_later");
+  }
+
   redirect("/dashboard/settings?tab=brand&feed=saved");
 }
 

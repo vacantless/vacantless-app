@@ -114,6 +114,11 @@ const mact = readFileSync("app/dashboard/maintenance/actions.ts", "utf8");
 ok("extra job message is listed", ids.has("tenant-building-visit-extra-job") && mact.includes('"added_ask"'));
 ok("trade visit email is listed", ids.has("trade-building-visit") && bvs.includes("export async function sendTradeVisitEmail("));
 
+// S868c: past renters who may fit has a row, is a button (never automatic), and is a marketing kind.
+ok("past renter invite is listed", ids.has("renter-past-fit") && listed.send.has("sendPastRenterInvite"));
+ok("past renter invite is a button", CATALOG_MESSAGES.find((m) => m.id === "renter-past-fit")?.control.type === "button");
+ok("past renter invite is marketing", readFileSync("lib/renter-email-block.ts", "utf8").includes('"past_renter_invite"'));
+
 // 6. The notification events: every one lands in a group, and the agent list is real.
 const keys = new Set(NOTIFICATION_EVENTS.map((e) => e.key));
 ok("58 or more events", NOTIFICATION_EVENTS.length >= 58, NOTIFICATION_EVENTS.length);

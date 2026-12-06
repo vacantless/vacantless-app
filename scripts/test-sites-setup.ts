@@ -99,7 +99,8 @@ const legacy = computeOnboardingState(stepBase);
 ok("caller without the input: step hidden (back-compat)", !legacy.steps.some((s) => s.key === "connect_sites"));
 const liveAd = computeOnboardingState({ ...stepBase, hasConnectedSite: false, hasLiveListing: true });
 ok("a live ad counts the connect step done", liveAd.steps.find((s) => s.key === "connect_sites")?.status === "complete");
-ok("Set Live step says we post everywhere", /every site you connected/.test(sites.steps.find((s) => s.key === "get_online")?.description ?? ""));
+// S868j: the robot is not sold to new accounts; the step no longer promises posting.
+ok("Set Live step names Set Live and promises no posting", /Set Live/.test(sites.steps.find((s) => s.key === "get_online")?.description ?? "") && !/we post/i.test(sites.steps.find((s) => s.key === "get_online")?.description ?? ""));
 
 // --- 8. Copy rules -------------------------------------------------------------------
 const copy = [fresh, withHelper, some, all, free].flatMap((s) => s.rows.flatMap((r) => [r.line, r.note ?? "", r.action?.label ?? ""]).concat(s.summary));

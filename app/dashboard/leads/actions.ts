@@ -7,7 +7,7 @@ import { requireCapability } from "@/lib/membership";
 import { isLeadStatus } from "@/lib/pipeline";
 import { normalizeDate, normalizeText } from "@/lib/lead-detail";
 import { redirect } from "next/navigation";
-import { canUseRentalApplications } from "@/lib/billing";
+import { canUseApplicationsForLead } from "@/lib/fill-pack";
 import { normalizeEmail } from "@/lib/persons";
 import { resolvePersonId } from "@/lib/persons-server";
 import { normalizePhoneE164 } from "@/lib/sms";
@@ -365,8 +365,9 @@ export async function requestRentalApplication(formData: FormData) {
 
   const org = await getCurrentOrg();
   if (!org) return;
-  // Server-side entitlement gate (never UI-only).
-  if (!canUseRentalApplications(org.plan)) {
+  // Server-side entitlement gate (never UI-only). S868j: or a Fill pack on
+  // the renter's rental.
+  if (!(await canUseApplicationsForLead(createClient(), org, id))) {
     redirect(`/dashboard/leads/${id}?apply=upgrade`);
   }
 
@@ -542,7 +543,7 @@ export async function sendApplicationOffer(formData: FormData) {
   if (!leadId) return;
   const org = await getCurrentOrg();
   if (!org) return;
-  if (!canUseRentalApplications(org.plan)) redirect(`/dashboard/leads/${leadId}?apply=upgrade`);
+  if (!(await canUseApplicationsForLead(createClient(), org, leadId))) redirect(`/dashboard/leads/${leadId}?apply=upgrade`);
   const back = (e: string) => redirect(`/dashboard/leads/${leadId}?offer_err=${e}#offer`);
 
   const parsed = parseOfferInput({
@@ -704,7 +705,7 @@ export async function fileApplicationPdf(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) return;
   // Server-side entitlement gate (never UI-only) — mirrors requestRentalApplication.
-  if (!canUseRentalApplications(org.plan)) fail("upgrade");
+  if (!(await canUseApplicationsForLead(createClient(), org, leadId))) fail("upgrade");
 
   const supabase = createClient();
 

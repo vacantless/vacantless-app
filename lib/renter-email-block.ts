@@ -176,6 +176,7 @@ export const MARKETING_EMAIL_KINDS = new Set([
   "viewing_times_opened",
   "waitlist_vacancy_alert",
   "price_drop_alert",
+  "past_renter_invite",
 ]);
 
 export const TRANSACTIONAL_RENTER_EMAIL_KINDS = new Set([

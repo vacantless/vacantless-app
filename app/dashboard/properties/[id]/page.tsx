@@ -27,6 +27,9 @@ import { rentalHasViewingTimes } from "@/lib/rental-viewing-times";
 import { getCurrentOrg } from "@/lib/org";
 import { getRoleForOrg } from "@/lib/membership";
 import { roleCan } from "@/lib/roles";
+import { getStripe } from "@/lib/stripe";
+import { readActiveFillPackRentals, readLatestFillPack, fillPacksReady } from "@/lib/fill-pack";
+import { FillPackBuy, FillPackStatus } from "@/components/fill-pack-card";
 import { statusLabel, type LeadStatus } from "@/lib/pipeline";
 import { groupRenterRows } from "@/lib/renter-rows";
 import {
@@ -80,6 +83,10 @@ import { keepFreshRows } from "@/lib/keep-fresh";
 import { MarketingKitCard } from "./marketing-kit-card";
 import { PostedResultsCard } from "./posted-results-card";
 import { RenterSourcesCard } from "./renter-sources-card";
+import { PastRentersCard } from "./past-renters-card";
+import { loadOrgMailingAddress, loadPastRentersWhoFit } from "@/lib/past-renters-fit-server";
+import { emptyLeftOut } from "@/lib/past-renters-fit";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { MonthlyReportCard } from "./monthly-report-card";
 import { VacantHomeTaxCard } from "./vht-card";
 import { renterSourcesForRental } from "@/lib/renter-sources";
@@ -323,6 +330,8 @@ import { MarketplaceUpdateButton } from "@/components/marketplace-update-button"
 import { brokerageCardEnabled, brokerageRouteFor } from "@/lib/brokerage-request";
 import type { BrokerageRequestCardData } from "./brokerage-request-card";
 import type { MarketplaceKitData } from "./marketplace-row";
+import type { KijijiKitData } from "./kijiji-row";
+import { buildKijijiHelperKit, kijijiCopyDetails } from "@/lib/kijiji-helper-kit";
 import type { AddressDisplayMode } from "@/lib/address-privacy";
 import { shareLinkStatus } from "@/lib/documents";
 import { requestNow } from "@/lib/request-time";
@@ -1050,6 +1059,8 @@ export default async function PropertyDetailPage(
       posterr?: string;
       photos?: string;
       waitlist?: string;
+      /** S868c: result of "Past renters who may fit" sends. */
+      pastrenters?: string;
       /** S807: result of "Fill from a unit in this building" (count, 0 or error). */
       filled?: string;
       photoskipped?: string;
@@ -1094,6 +1105,8 @@ export default async function PropertyDetailPage(
       scanexp?: string;
       /** S824f: the arrival note was refused because it read like a code. */
       arrival?: string;
+      /** S868e: Fill pack result (paid, cancel, extended, active, ...). */
+      fillpack?: string;
     }>;
   }
 ) {
@@ -1375,15 +1388,22 @@ export default async function PropertyDetailPage(
       supabase.from("showings").select("id", { count: "exact", head: true }).eq("property_id", p.id).gte("created_at", earlySince14),
     ]),
   );
+  // S868e: ids, not a count, so rentals with an active Fill pack drop out.
   const otherLiveCountEarly = early(
     supabase
       .from("properties")
-      .select("id", { count: "exact", head: true })
+      .select("id")
       .eq("organization_id", p.organization_id)
       .eq("status", "available")
       .is("archived_at", null)
       .neq("id", p.id),
   );
+  // S868e: the Fill pack (lib/fill-pack). Every read fails closed to "no pack".
+  const fillPackEarly = Promise.all([
+    readActiveFillPackRentals(supabase, p.organization_id),
+    readLatestFillPack(supabase, p.organization_id, p.id),
+    fillPacksReady(supabase),
+  ]);
   const reservedPostIdsEarly = early(
     postsEarly.then(({ data }) =>
       loadReservedListingPostIds((data ?? []) as ListingPostRow[], async (draftIds) => {
@@ -1440,6 +1460,11 @@ export default async function PropertyDetailPage(
   const propertyRole = await propertyRoleEarly;
   const canManagePropertyDocuments =
     propertyRole != null && roleCan(propertyRole, "manage_tenancies");
+  // S868e: Fill pack. Buying is owner-only (manage_billing), like every
+  // payment; the free extension needs manage_properties.
+  const canBuyPacks = propertyRole != null && roleCan(propertyRole, "manage_billing");
+  const canEditPacks = propertyRole != null && roleCan(propertyRole, "manage_properties");
+  const stripeReadyForPacks = getStripe() != null;
 
   const { data: leads } = await leadsEarly;
   const leadRows = (leads ?? []) as LeadRow[];
@@ -1604,6 +1629,33 @@ export default async function PropertyDetailPage(
   // never embeds a dead or unavailable URL; closed statuses get a safe fallback
   // line that does not invite bookings.
   const org = await getCurrentOrg();
+  // S868c: past renters who may fit, only while the booking page is live.
+  const pastRentersEarly = early(
+    org && linkIsLive
+      ? loadPastRentersWhoFit({
+          client: supabase,
+          admin: createAdminClient(),
+          orgId: org.id,
+          rental: {
+            id: p.id,
+            address: p.address,
+            status: p.status,
+            beds: p.beds,
+            rent_cents: p.rent_cents,
+            pet_friendly: p.pet_friendly,
+            pets_cats: p.pets_cats,
+            pets_dogs: p.pets_dogs,
+            max_occupants: p.max_occupants,
+            available_since: p.available_since,
+          },
+          timeZone: org.booking_timezone,
+        })
+      : Promise.resolve({ toSend: [], sent: [], capped: [], leftOut: emptyLeftOut(), guardReady: false }),
+  );
+  // S868g: the CASL mailing address; sends are refused without one.
+  const pastRenterSenderEarly = early(
+    org && linkIsLive ? loadOrgMailingAddress(supabase, org.id) : Promise.resolve({ ready: false, address: null }),
+  );
   const showPostLease = await showPostLeaseEarly;
   // S713: Kijiji, Rentals.ca and Zumper are the paid Posting add-on. Without
   // it their rows show the add-on note instead of a post or sign-in button.
@@ -2082,6 +2134,34 @@ export default async function PropertyDetailPage(
       }),
     };
   }
+  // --- S868h: "Fill Kijiji for me" (no Posting add-on; the landlord posts) --
+  // With the add-on the robot posts Kijiji and this kit is never built.
+  let kijijiKit: KijijiKitData | null = null;
+  const kijijiCopy = copyTabs.find((t) => t.key === "kijiji");
+  if (linkIsLive && kijijiCopy && !robotPostingAccess.allowed) {
+    const helperKit = buildKijijiHelperKit({
+      propertyId: p.id,
+      address: p.address,
+      rentCents: p.rent_cents,
+      beds: p.beds,
+      baths: p.baths,
+      title: kijijiCopy.title,
+      description: kijijiCopy.body,
+      features: effectiveFeatures,
+      unitType: p.unit_type,
+      forRentBy: p.for_rent_by,
+      virtualTourUrl: p.virtual_tour_url,
+      photoUrls: photoRows.map((row) => row.url),
+      publicUrl,
+      todayIso: new Date().toLocaleDateString("en-CA", { timeZone: org?.booking_timezone || DEFAULT_TIME_ZONE }),
+    });
+    kijijiKit = {
+      helperKit,
+      details: kijijiCopyDetails(helperKit),
+      photosHref: `/dashboard/properties/${p.id}/marketplace-photos`,
+      photoCount: photoRows.length,
+    };
+  }
   // --- S735: Realtor.ca through a partner agent (request, never a tile) ----
   // S747: hidden unless BROKERAGE_CARD_ENABLED=1 (Noam, 2026-11-03: keep the
   // brokerage out of view for now; no request was ever made).
@@ -2152,6 +2232,8 @@ export default async function PropertyDetailPage(
   // --- Waiting list (S457): this property's + any org-wide entries. RLS scopes
   // the read to the org; the entitlement gates the operator surface (the public
   // join still captures for ungated plans). matchingCount powers the notify CTA.
+  const pastRenters = await pastRentersEarly;
+  const pastRenterSender = await pastRenterSenderEarly;
   const waitlistEnabled = canUseWaitlist(org?.plan ?? null);
   const { data: waitlistRows } = await waitlistRowsEarly;
   const waitlistEntries = (waitlistRows ?? []) as (WaitlistEntryView & {
@@ -2244,10 +2326,12 @@ export default async function PropertyDetailPage(
     viewingsByRequest,
   });
   const publishPlanCap = listingCapForPlan(org?.plan);
+  const [packedRentals, latestFillPack, fillPacksOn] = await fillPackEarly;
+  const thisRentalPacked = packedRentals.has(p.id);
   let otherLiveListingCount = 0;
-  if (!linkIsLive && publishPlanCap != null) {
-    const { count } = await otherLiveCountEarly;
-    otherLiveListingCount = count ?? 0;
+  if (!linkIsLive && publishPlanCap != null && !thisRentalPacked) {
+    const { data: otherLive } = await otherLiveCountEarly;
+    otherLiveListingCount = ((otherLive ?? []) as { id: string }[]).filter((r) => !packedRentals.has(r.id)).length;
   }
   const readinessBlockerLabels = (opts?: { includeLive?: boolean }) =>
     readiness.checks
@@ -3555,14 +3639,26 @@ export default async function PropertyDetailPage(
 
       {/* Publish blocked by the plan's live-listing allowance (Free = 1). */}
       {/* S767: shown before Set Live too, not only after a refused publish. */}
-      {(searchParams.publish === "plan" || freeCapFull) && (
-        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
-          {freeCapLine()}{" "}
-          <Link href={FREE_CAP_BILLING_HREF} className="font-semibold underline">
-            See Billing
-          </Link>
-        </p>
+      {(searchParams.publish === "plan" || freeCapFull) && !thisRentalPacked && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-800">
+          <p>
+            {freeCapLine()}{" "}
+            <Link href={FREE_CAP_BILLING_HREF} className="font-semibold underline">
+              See Billing
+            </Link>
+          </p>
+          {/* S868e: or a Fill pack for just this rental, paid at Set Live. */}
+          {fillPacksOn && stripeReadyForPacks && canBuyPacks && (
+            <FillPackBuy propertyId={p.id} />
+          )}
+        </div>
       )}
+      <FillPackStatus
+        propertyId={p.id}
+        pack={latestFillPack}
+        flash={typeof searchParams.fillpack === "string" ? searchParams.fillpack : null}
+        canExtend={canEditPacks}
+      />
 
       {/* Relist blocked: the unit is still leased with an active tenancy, so a
           routine edit did NOT put it back on the market. Confirm explicitly. */}
@@ -3947,6 +4043,21 @@ export default async function PropertyDetailPage(
       {/* S734 (review item 3): which site each renter came from, here on the
           rental, not only on Reports. */}
       <RenterSourcesCard sources={renterSources} />
+
+      {/* S868c: earlier renters who may fit this rental; sent only on a tap. */}
+      {linkIsLive ? (
+        <PastRentersCard
+          propertyId={p.id}
+          toSend={pastRenters.toSend}
+          sent={pastRenters.sent}
+          capped={pastRenters.capped}
+          leftOut={pastRenters.leftOut}
+          guardReady={pastRenters.guardReady && pastRenterSender.ready}
+          hasMailingAddress={!!pastRenterSender.address}
+          timeZone={org?.booking_timezone || "America/Toronto"}
+          flash={searchParams.pastrenters}
+        />
+      ) : null}
 
       {/* S831: the monthly report (next steps note, send to me now). */}
       <MonthlyReportCard propertyId={p.id} result={searchParams.report} />
@@ -5603,6 +5714,7 @@ export default async function PropertyDetailPage(
           wizardEnabled={distributionWizardEnabled()}
           shownChannelKeys={shownChannelKeys}
           marketplaceKit={marketplaceKit}
+          kijijiKit={kijijiKit}
           renewDueKeys={renewDueKeys}
           brokerage={brokerage}
           robotPostingAllowed={robotPostingAccess.allowed}

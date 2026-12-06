@@ -76,6 +76,7 @@ import {
 import { PublishEverywhere } from "./publish-everywhere";
 import type { AdPreview } from "@/lib/ad-preview";
 import type { MarketplaceKitData } from "./marketplace-row";
+import type { KijijiKitData } from "./kijiji-row";
 import type { BrokerageRequestCardData } from "./brokerage-request-card";
 
 
@@ -303,6 +304,7 @@ export function DistributeTab({
   wizardEnabled,
   shownChannelKeys = null,
   marketplaceKit = null,
+  kijijiKit = null,
   brokerage = null,
   renewDueKeys = [],
   robotPostingAllowed = false,
@@ -341,6 +343,8 @@ export function DistributeTab({
   shownChannelKeys?: readonly string[] | null;
   /** S712: Facebook Marketplace kit, passed straight through to PublishEverywhere. */
   marketplaceKit?: MarketplaceKitData | null;
+  /** S868h: the Kijiji kit for "Fill Kijiji for me", passed through. */
+  kijijiKit?: KijijiKitData | null;
   /** S770: site keys whose live ad is due a renew, for the row's Renew button. */
   renewDueKeys?: readonly string[];
   /** S735: Realtor.ca through a partner agent, passed through. */
@@ -481,6 +485,7 @@ export function DistributeTab({
         postingBlocker={publishEverywherePostingBlocker}
         shownChannelKeys={shownChannelKeys}
         marketplaceKit={marketplaceKit}
+        kijijiKit={kijijiKit}
         renewDueKeys={renewDueKeys}
         brokerage={brokerage}
         robotPostingAllowed={robotPostingAllowed}

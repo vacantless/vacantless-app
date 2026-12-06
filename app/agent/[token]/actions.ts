@@ -7,6 +7,7 @@ import { sendOrgNotification } from "@/lib/notifications-server";
 import { resolveLeadNotifyEmailsPreferMemberFallback } from "@/lib/leads-notify";
 import type { NotifyMember } from "@/lib/incident-reports";
 import { canUseRentalApplications } from "@/lib/billing";
+import { rentalHasActiveFillPack } from "@/lib/fill-pack";
 import { startRentalApplication } from "@/lib/rental-application-server";
 
 // Public, UNAUTHENTICATED agent self-confirm (showing routing Slice 3). The
@@ -240,9 +241,12 @@ export async function sendApplicationFromToken(formData: FormData) {
     application_link_url: string | null;
     application_link_name: string | null;
   } | null;
-  if (!org || !canUseRentalApplications(org.plan)) redirect(path(token, "app_unavailable"));
-
   const lead = showing!.lead!;
+  // S868j: the plan, or a Fill pack on this renter's rental.
+  const appsOk =
+    !!org &&
+    (canUseRentalApplications(org.plan) || (await rentalHasActiveFillPack(admin!, org.id, lead.property_id)));
+  if (!appsOk) redirect(path(token, "app_unavailable"));
   const res = await startRentalApplication(admin!, {
     org: org!,
     leadId: lead.id,

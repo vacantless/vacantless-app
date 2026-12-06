@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
+import { canCollectRentByPlan } from "@/lib/billing";
 import { encryptSecret, decryptSecret, encryptionConfigured } from "@/lib/crypto";
 import {
   validateApiKey,
@@ -38,6 +39,8 @@ export async function connectRotessa(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rotessa", `${SETTINGS}?forbidden=1`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${SETTINGS}?rotessa=plan#rotessa`);
 
   const keyResult = validateApiKey(String(formData.get("api_key") ?? ""));
   const environment = normalizeEnvironment(String(formData.get("environment") ?? "sandbox"));

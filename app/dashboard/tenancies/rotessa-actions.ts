@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { decryptSecret } from "@/lib/crypto";
+import { canCollectRentByPlan } from "@/lib/billing";
 import {
   normalizeEnvironment,
   validateCustomerInput,
@@ -48,6 +49,8 @@ export async function createRotessaCustomer(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rotessa", `${tenancyPath(tenancyId)}?rotessa=forbidden`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${tenancyPath(tenancyId)}?rotessa=plan`);
 
   const supabase = createClient();
 
@@ -140,6 +143,8 @@ export async function createRotessaSchedule(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rotessa", `${tenancyPath(tenancyId)}?rotessa=forbidden`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${tenancyPath(tenancyId)}?rotessa=plan`);
 
   const supabase = createClient();
 
@@ -214,6 +219,8 @@ export async function linkRotessaCustomer(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rotessa", `${tenancyPath(tenancyId)}?rotessa=forbidden`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${tenancyPath(tenancyId)}?rotessa=plan`);
 
   const supabase = createClient();
   const { data: tRow } = await supabase

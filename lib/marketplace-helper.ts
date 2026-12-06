@@ -356,6 +356,9 @@ export function cleanCapturedAds(raw: unknown): HelperCapturedAd[] {
   const seen = new Set<string>();
   for (const r of raw.slice(0, 10)) {
     if (!r || typeof r !== "object") continue;
+    // S868h: helper 1.3.0 keeps Kijiji ads in the same queue with a site tag.
+    const site = (r as Record<string, unknown>).site;
+    if (site != null && site !== "marketplace") continue;
     const itemId = String((r as Record<string, unknown>).itemId ?? "");
     const propertyId = String((r as Record<string, unknown>).propertyId ?? "");
     if (!/^\d{6,20}$/.test(itemId) || !UUID_RE.test(propertyId) || seen.has(itemId)) continue;

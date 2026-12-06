@@ -167,7 +167,7 @@ export default async function MoneyHubPage() {
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-gray-700">
             <li>
               <Link href="/dashboard/tenancies/new" className="font-semibold text-brand hover:underline">Add your first tenant</Link>
-              : the rental&apos;s address, the rent and your tenant&apos;s name and email. On Starter and up, drop in the signed lease and the form fills itself.
+              : the rental&apos;s address, the rent and your tenant&apos;s name and email. On Landlord and up, drop in the signed lease and the form fills itself.
             </li>
             <li>
               Connect your own{" "}

@@ -135,10 +135,9 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "Take every ad down the day the unit rents.",
     ],
     how: [
-      "We post one rental to Kijiji, Rentals.ca and Zumper on your own accounts.",
-      "Change its rent, dates or photos and its live ads update.",
-      "The Marketplace helper fills in the Marketplace form for you.",
-      "Rented? The ads we posted come down.",
+      "The helper fills in the Marketplace and Kijiji forms on a computer. You press Post.",
+      "Other sites get a ready kit with your booking link.",
+      "Rented? You see every ad still up, so none is left behind.",
     ],
     plan: "Free for one rental. Kijiji charges its own ad fee.",
     video: 4,

@@ -13,6 +13,8 @@ import {
   saveHelperRenewWaits,
 } from "@/lib/marketplace-helper-server";
 import { cleanRepliedChats } from "@/lib/chat-leads";
+import { cleanKijijiCaptures } from "@/lib/kijiji-helper-kit";
+import { saveHelperKijijiAds } from "@/lib/kijiji-helper-server";
 import { saveHelperRepliedChats } from "@/lib/chat-leads-server";
 
 // S738: the Vacantless helper's ad list and link capture, called by
@@ -96,4 +98,14 @@ export async function helperSaveMarkedRented(raw: unknown): Promise<{ done: stri
   const admin = createAdminClient();
   if (!orgIds || !admin) return { done: [] };
   return { done: await saveHelperMarkedRented(admin, orgIds, items) };
+}
+
+// S868h: Kijiji ads the landlord posted with "Fill Kijiji for me" (helper 1.3.0).
+export async function helperSaveKijijiAds(raw: unknown): Promise<{ done: string[] }> {
+  const items = cleanKijijiCaptures(raw);
+  if (items.length === 0) return { done: [] };
+  const orgIds = await signedInOrgIds();
+  const admin = createAdminClient();
+  if (!orgIds || !admin) return { done: [] };
+  return { done: await saveHelperKijijiAds(admin, orgIds, items) };
 }

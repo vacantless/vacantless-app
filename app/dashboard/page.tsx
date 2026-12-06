@@ -21,7 +21,8 @@ import { computeOnboardingState } from "@/lib/onboarding-wizard";
 import { orgHasConnectedSite } from "@/lib/sites-setup";
 import { orgShowsPostLease } from "@/lib/post-lease-surface";
 import { distributionWizardEnabled } from "@/lib/stage-wizard-nav";
-import { overListingCapNotice } from "@/lib/billing";
+import { overListingCapNotice, listingCapForPlan } from "@/lib/billing";
+import { readActiveFillPackRentals } from "@/lib/fill-pack";
 import {
   SectionHeading,
   EmptyState,
@@ -765,7 +766,22 @@ export default async function OverviewPage(props: OverviewPageProps) {
     : null;
 
   // S712: a Free org over its one-rental cap (e.g. after a downgrade).
-  const overCapNotice = overListingCapNotice(org?.plan, liveRentalCount ?? 0);
+  // S868e: live rentals with an active Fill pack do not count against Free.
+  let packedLive = 0;
+  if (org?.id && listingCapForPlan(org.plan) != null) {
+    const packed = await readActiveFillPackRentals(supabase, org.id);
+    if (packed.size > 0) {
+      const { count } = await supabase
+        .from("properties")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", org.id)
+        .eq("status", "available")
+        .is("archived_at", null)
+        .in("id", [...packed]);
+      packedLive = count ?? 0;
+    }
+  }
+  const overCapNotice = overListingCapNotice(org?.plan, Math.max(0, (liveRentalCount ?? 0) - packedLive));
 
   // S840 (REVIEW-S839 step G): on a phone the renter waiting for a reply sat
   // under Getting started and the site cards. When the lane has something to

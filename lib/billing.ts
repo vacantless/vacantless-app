@@ -238,7 +238,9 @@ export const PLAN_ENTITLEMENTS: Record<AnyPlanKey, PlanEntitlements> = {
   core: { serve_notice: false, applications: false, sms: false, renter_sms: true, rent_collection: false, tax_export: false, bank_feed: false, accounting: false, incident_intake: false, incident_dispatch: false, capture_email_in: false, capture_text_in: false, repair_sms: false, listing_marketing: false, lease_ocr: false, listing_ai_import: false, waitlist: false, market_rent: false },
   plus: { serve_notice: false, applications: false, sms: true, renter_sms: true, rent_collection: false, tax_export: false, bank_feed: false, accounting: false, incident_intake: false, incident_dispatch: false, capture_email_in: false, capture_text_in: false, repair_sms: false, listing_marketing: false, lease_ocr: false, listing_ai_import: false, waitlist: false, market_rent: false },
   // Live ladder.
-  free: { ...noEntitlements(), rent_collection: true }, // funnel tier: email only; rent collection included
+  // S868e (Fable pricing, Noam 2026-12-06): Free no longer starts rent by
+  // pre-authorized debit. Rent is recorded by hand on Free; PAD is on paid plans.
+  free: { ...noEntitlements() }, // funnel tier: email only
   growth: { serve_notice: true, applications: true, sms: true, renter_sms: true, rent_collection: true, tax_export: true, bank_feed: true, accounting: false, incident_intake: true, incident_dispatch: true, capture_email_in: true, capture_text_in: false, repair_sms: true, listing_marketing: true, lease_ocr: true, listing_ai_import: true, waitlist: true, market_rent: true }, // Plaid feed; tenant intake (Slices 1-4); email-in capture; listing-marketing kit; lease-OCR prefill; AI listing import; market-rent guidance
   premium: { serve_notice: true, applications: true, sms: true, renter_sms: true, rent_collection: true, tax_export: true, bank_feed: true, accounting: true, incident_intake: true, incident_dispatch: true, capture_email_in: true, capture_text_in: true, repair_sms: true, listing_marketing: true, lease_ocr: true, listing_ai_import: true, waitlist: true, market_rent: true }, // Flinks feed; + in-app trade dispatch (Slices 5-7); email-in + text-in capture; appointment-reminder SMS; listing-marketing kit; lease-OCR prefill; AI listing import; market-rent guidance
   managed: { serve_notice: true, applications: true, sms: true, renter_sms: true, rent_collection: true, tax_export: true, bank_feed: true, accounting: true, incident_intake: true, incident_dispatch: true, capture_email_in: true, capture_text_in: true, repair_sms: true, listing_marketing: true, lease_ocr: true, listing_ai_import: true, waitlist: true, market_rent: true }, // Premium feature set plus the larger concierge allowance.
@@ -283,10 +285,17 @@ export function canUseRenterSms(plan: string | null | undefined): boolean {
 }
 
 // Whether this plan may use the automated rent-collection rails (Stripe/Rotessa).
-// Free is intentionally true; trial/unknown remain false.
+// S868e: paid plans and pilot only. Free, trial and unknown are false. Every
+// path that STARTS a PAD connection, mandate or schedule checks this; stopping
+// or refreshing rent that already runs is never blocked.
 export function canCollectRentByPlan(plan: string | null | undefined): boolean {
   return hasEntitlement(plan, "rent_collection");
 }
+
+/** S868e: the one wording when a Free account tries to start PAD rent. */
+export const PAD_PLAN_LINE =
+  "Rent by pre-authorized debit is on paid plans. On Free you record rent by hand. Landlord covers up to 9 rentals for $290 a year.";
+export const PAD_PLAN_HREF = "/dashboard/billing";
 
 // Whether this plan may use tenant incident intake + operator triage (Option B
 // Slices 1-4). Growth+. The gate the /report token surfaces + the operator
@@ -560,32 +569,38 @@ export const TIERS: Record<TierKey, TierInfo> = {
       // S832: data sheet import is a Free feature (S732), named on the card.
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
       "Posts to your Facebook Page, free",
-      "We post it to Kijiji, Rentals.ca and Zumper for you. Kijiji charges its own ad fee",
+      // S868j: no robot posting for new accounts on any plan.
+      "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer",
+      "Rentals.ca, Zumper and other sites: a ready kit to copy",
       // S790b: unit progress links are on every plan (S788/S789).
       "Turnover links for your crew: each unit's stage, Drive photos pulled in",
-      // S807: rent collection was always on Free (rent_collection: true, no
-      // rental limit) but the card never said so.
-      "Collect rent on every rental by pre-authorized debit, through your own Stripe or Rotessa",
+      // S868e: PAD rent moved to paid plans. Free records rent by hand.
+      "Record rent by hand, and a reminder when a rent increase is due",
     ],
   },
   // S779: door bands. Every paid plan gets every feature (PAID_FEATURE_GROUPS);
   // they differ in rentals covered and texts a month. Yearly = two months free.
   starter: {
     key: "starter",
-    name: "Starter",
+    // S868e (Noam 2026-12-06): shown as "Landlord", up to 9 rentals. The key
+    // and the Stripe price envs stay "starter".
+    name: "Landlord",
     priceCents: 2900,
     yearlyCents: 29000,
     priceEnv: "STRIPE_PRICE_STARTER",
     priceEnvYearly: "STRIPE_PRICE_STARTER_YEARLY",
     maxActiveListings: null,
-    rentalCap: 5,
+    rentalCap: 9,
     textCap: 200,
-    blurb: "Up to 5 rentals, with everything.",
+    blurb: "Up to 9 rentals, with everything. Rent by pre-authorized debit included.",
+    highlight: true,
     features: [] as string[],
   },
   growth: {
     key: "growth",
-    name: "Growth",
+    // S868e: shown as "Operator 25" (one Operator card on the homepage). The
+    // key, the price envs and the CA$99 legacy Growth are unchanged.
+    name: "Operator 25",
     priceCents: 7900,
     yearlyCents: 79000,
     priceEnv: "STRIPE_PRICE_GROWTH_BAND",
@@ -594,12 +609,12 @@ export const TIERS: Record<TierKey, TierInfo> = {
     rentalCap: 25,
     textCap: 500,
     blurb: "Up to 25 rentals, with everything.",
-    highlight: true,
     features: [] as string[],
   },
   portfolio: {
     key: "portfolio",
-    name: "Portfolio",
+    // S868e: shown as "Operator 75". Key and price envs unchanged.
+    name: "Operator 75",
     priceCents: 14900,
     yearlyCents: 149000,
     priceEnv: "STRIPE_PRICE_PORTFOLIO",
@@ -653,7 +668,8 @@ export const PAID_FEATURE_GROUPS: { head: string; items: string[] }[] = [
     items: [
       "Booking pages, instant replies and reminders for every rental",
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
-      "We post one rental for you on Rentals.ca and Zumper at no charge, and on Kijiji for its own ad fee",
+      // S868j: no plan posts for you. The helper fills the forms.
+      "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit to copy",
       "Renter wrote in a chat? Send the screenshot and they land in your list, with a reply ready",
       "Quick replies: ready answers on pets, parking and utilities, written for you",
     ],
@@ -739,7 +755,7 @@ export function textCapForPlan(plan: string | null | undefined): number {
 
 /** The cheapest band that covers `rentals`, for upgrade prompts. */
 export function bandForRentals(rentals: number): BandKey {
-  if (rentals <= (TIERS.starter.rentalCap ?? 5)) return "starter";
+  if (rentals <= (TIERS.starter.rentalCap ?? 9)) return "starter";
   if (rentals <= (TIERS.growth.rentalCap ?? 25)) return "growth";
   return "portfolio";
 }
@@ -818,6 +834,8 @@ export const POSTING_ADDON = {
 export type RobotPostingOrg = {
   plan: string | null | undefined;
   posting_addon_active?: boolean | null;
+  /** S868e, S868j: organizations.created_at; accounts made before the cutover keep one free robot rental. */
+  created_at?: string | Date | null;
 };
 
 // THE robot-posting gate. A live paid plan (Growth, Premium or Managed) AND the
@@ -843,13 +861,18 @@ export function canUseRobotPosting(org: RobotPostingOrg | null | undefined): boo
 // posting for every other rental. Two questions, one place:
 //  - may this account sign in to the robot sites at all?  canSetUpRobotSites
 //  - may the robot post THIS rental?                      robotPostingAllowedFor
-// The SQL twin is public.item_can_use_robot_posting (migration 0322), read by
-// the worker claim.
+// The SQL twin is public.item_can_use_robot_posting (migration 0322, then 0324,
+// then 0363 for the S868j cutover: none for accounts made from 2026-12-07),
+// read by the worker claim.
 export function isFreePlan(plan: string | null | undefined): boolean {
   return !plan || plan === "free";
 }
 
-/** S832b: every account may sign in to the robot sites (its one free rental). */
+/**
+ * S832b: every account may sign in to the robot sites. S868j: that stays true
+ * for new accounts (the sites' renter emails reach Vacantless through it), but
+ * the robot never posts for them: see robotRentalAllowance.
+ */
 export function canSetUpRobotSites(org: RobotPostingOrg | null | undefined): boolean {
   return Boolean(org);
 }
@@ -858,10 +881,33 @@ export function canSetUpRobotSites(org: RobotPostingOrg | null | undefined): boo
 export const ROBOT_PORTALS = ["kijiji", "rentals_ca", "zumper"] as const;
 
 /**
- * The robot may post this rental: the account has Posting, or no OTHER rental
- * in it has live ads on the robot sites (this one is, or becomes, its free
- * robot rental). `otherRobotRentals` counts the account's other rentals with a
- * live Kijiji, Rentals.ca or Zumper ad.
+ * S868j (Noam 2026-12-06): the robot is not sold to new accounts in any form.
+ * Accounts made from this moment on get no robot posting on any plan, and a
+ * Fill pack grants none either (they post with the helper and copy kits).
+ * Accounts made before keep exactly what they had: Posting holders every
+ * rental, everyone else one free robot rental whatever the plan.
+ * The SQL twin (migration 0363, item_can_use_robot_posting) uses the same
+ * instant: timestamptz '2026-12-07 00:00:00-05'.
+ */
+export const ROBOT_ALLOWANCE_CUTOVER = "2026-12-07T00:00:00-05:00";
+
+/** True for an account made before the cutover. No or bad date: false (fails closed). */
+export function madeBeforeRobotCutover(org: RobotPostingOrg | null | undefined): boolean {
+  if (!org?.created_at) return false;
+  const made = new Date(org.created_at).getTime();
+  if (!Number.isFinite(made)) return false;
+  return made < new Date(ROBOT_ALLOWANCE_CUTOVER).getTime();
+}
+
+/** S868j: rentals the robot posts without the add-on: 1 before the cutover, 0 after, on every plan. */
+export function robotRentalAllowance(org: RobotPostingOrg | null | undefined): number {
+  return madeBeforeRobotCutover(org) ? 1 : 0;
+}
+
+/**
+ * The robot may post this rental: the account has Posting, or it was made
+ * before the cutover and has no OTHER robot rental (live Kijiji, Rentals.ca or
+ * Zumper ads, or a robot post under way). A Fill pack never counts (S868j).
  */
 export function robotPostingAllowedFor(
   org: RobotPostingOrg | null | undefined,
@@ -870,22 +916,31 @@ export function robotPostingAllowedFor(
   if (!org) return false;
   if (canUseRobotPosting(org)) return true;
   if (!rental) return false;
-  return rental.otherRobotRentals === 0;
+  return rental.otherRobotRentals < robotRentalAllowance(org);
 }
 
-// One wording for the free first rental, read by the sites setup, the
-// billing page and the homepage.
-// S868f: names the Posting add-on only while it is on sale.
+// One wording for the free first rental, read by the sites setup and the
+// billing page. S868j: true only for accounts made before the cutover (they
+// keep their one free robot rental). Never shown to a new account: use
+// postingLineFor(access.legacyFreeRental).
 export const FREE_RENTAL_POSTING_LINE = POSTING_ADDON_ON_SALE
-  ? "On every plan, we post one rental to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental."
-  : "On every plan, we post one rental to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. For your other rentals, put your booking link in your own ads.";
+  ? "Your account has one rental we post to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental."
+  : "Your account has one rental we post to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. For your other rentals, put your booking link in your own ads.";
+// S868j (Noam 2026-12-06): how every account made from the cutover on posts,
+// on every plan and with a Fill pack. We never post for them.
+export const SELF_POSTING_LINE =
+  "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer. Rentals.ca, Zumper and other sites: a ready kit to copy, with your booking link.";
+export function postingLineFor(legacyFreeRental: boolean): string {
+  return legacyFreeRental ? FREE_RENTAL_POSTING_LINE : SELF_POSTING_LINE;
+}
 export const FREE_RENTAL_POSTING_SHORT = "Free for one rental";
 
 // The landlord line shown on a robot site instead of its post / sign-in button.
 // S868f: off sale, the note says what to do instead of naming the add-on.
 export const POSTING_ADDON_NOTE_ON_SALE = "Part of the Posting add-on. $49 a month.";
+// S868j: true for every account (a new one never had a free robot rental).
 export const POSTING_ADDON_NOTE_NOT_SOLD =
-  "We post one rental for you. For this one, put your booking link in your own ad.";
+  "Post this one yourself. Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit with your booking link.";
 export const POSTING_ADDON_NOTE = POSTING_ADDON_ON_SALE ? POSTING_ADDON_NOTE_ON_SALE : POSTING_ADDON_NOTE_NOT_SOLD;
 export const POSTING_ADDON_HREF = "/dashboard/billing#posting-addon";
 
@@ -1390,8 +1445,11 @@ export type BillingInput = {
 
 /** S728: exported so the dashboard header prints "Growth", not the raw key. */
 export function planLabelOf(plan: PlanKey): string {
-  if (plan === "starter") return "Starter";
-  if (plan === "portfolio") return "Portfolio";
+  // S868e: Starter is sold as "Landlord", Portfolio as "Operator 75". Every
+  // account on the growth key today is the CA$99 legacy Growth, so it keeps
+  // its name.
+  if (plan === "starter") return "Landlord";
+  if (plan === "portfolio") return "Operator 75";
   if (plan === "growth") return "Growth";
   if (plan === "premium") return "Premium";
   if (plan === "managed") return "Managed";

@@ -16,6 +16,7 @@ import {
   type HelperAdEntry,
 } from "@/lib/marketplace-helper";
 import { MARKETPLACE_HELPER_REPLIED_MIN_VERSION } from "@/lib/chat-leads";
+import { KIJIJI_HELPER_MIN_VERSION } from "@/lib/kijiji-helper-kit";
 
 // S738: on any dashboard page, when the Vacantless helper (1.1.0+) answers,
 // hand it the list of live Marketplace ads (for "Fill booking reply" in
@@ -28,6 +29,10 @@ import { MARKETPLACE_HELPER_REPLIED_MIN_VERSION } from "@/lib/chat-leads";
 // Replied renters with no email or phone yet (lib/chat-leads).
 // S809: and Facebook's own "Renew (N days)" the helper (1.2.6+) read, so the
 // renew reminder waits for the day Facebook really opens Renew.
+// S868h: and the Kijiji ads the landlord posted with "Fill Kijiji for me"
+// (helper 1.3.0+). The helper keeps them in the same queue with site
+// "kijiji" and hands them over only when asked for that site, so an older
+// app never reads a Kijiji ad id as a Facebook one.
 export function MarketplaceHelperSync({
   loadAds,
   saveCaptured,
@@ -36,6 +41,7 @@ export function MarketplaceHelperSync({
   saveRejected,
   saveReplied,
   saveMarkedRented,
+  saveKijiji,
 }: {
   loadAds: () => Promise<HelperAdEntry[]>;
   saveCaptured: (items: unknown) => Promise<{ done: string[] }>;
@@ -45,11 +51,14 @@ export function MarketplaceHelperSync({
   saveReplied: (items: unknown) => Promise<{ done: string[] }>;
   /** S845: ads the landlord marked rented on Facebook (helper 1.2.8+). */
   saveMarkedRented: (items: unknown) => Promise<{ done: string[] }>;
+  /** S868h: Kijiji ads posted with the helper (1.3.0+). */
+  saveKijiji: (items: unknown) => Promise<{ done: string[] }>;
 }) {
   const router = useRouter();
   const [removed, setRemoved] = useState<{ propertyId: string; rental: string }[]>([]);
   useEffect(() => {
     let synced = false;
+    let kijijiOk = false;
     const post = (payload: Record<string, unknown>) =>
       window.postMessage({ source: MARKETPLACE_HELPER_APP_SOURCE, ...payload }, window.location.origin);
     const onMessage = async (event: MessageEvent) => {
@@ -69,6 +78,20 @@ export function MarketplaceHelperSync({
         if (versionAtLeast(data.version, MARKETPLACE_HELPER_REJECT_MIN_VERSION)) post({ type: "get_rejected" });
         if (versionAtLeast(data.version, MARKETPLACE_HELPER_REPLIED_MIN_VERSION)) post({ type: "get_replied" });
         if (versionAtLeast(data.version, MARKETPLACE_HELPER_MARKED_RENTED_MIN_VERSION)) post({ type: "get_marked_rented" });
+        kijijiOk = versionAtLeast(data.version, KIJIJI_HELPER_MIN_VERSION);
+        if (kijijiOk) post({ type: "get_captured", site: "kijiji" });
+        return;
+      }
+      if (isHelperMessage(data, "captured_ads") && data.site === "kijiji") {
+        try {
+          const { done } = await saveKijiji(data.items);
+          if (done.length > 0) {
+            post({ type: "captured_saved", site: "kijiji", itemIds: done });
+            router.refresh();
+          }
+        } catch {
+          /* kept by the helper; tried again on the next page */
+        }
         return;
       }
       if (isHelperMessage(data, "marked_rented_ads")) {
@@ -155,6 +178,8 @@ export function MarketplaceHelperSync({
       if (synced && document.visibilityState === "visible") post({ type: "get_captured" });
       // S845: back from pressing Mark as rented on Facebook: clear the row now.
       if (synced && document.visibilityState === "visible") post({ type: "get_marked_rented" });
+      // S868h: back from posting on Kijiji: save the new ad's link now.
+      if (synced && kijijiOk && document.visibilityState === "visible") post({ type: "get_captured", site: "kijiji" });
     };
     document.addEventListener("visibilitychange", onBack);
     window.addEventListener("focus", onBack);
@@ -166,7 +191,7 @@ export function MarketplaceHelperSync({
       window.removeEventListener("focus", onBack);
       timers.forEach((t) => window.clearTimeout(t));
     };
-  }, [loadAds, saveCaptured, saveRenewed, saveRenewWaits, saveRejected, saveReplied, saveMarkedRented, router]);
+  }, [loadAds, saveCaptured, saveRenewed, saveRenewWaits, saveRejected, saveReplied, saveMarkedRented, saveKijiji, router]);
   const banner = rejectedAdsBanner(removed.map((r) => r.rental));
   if (!banner) return null;
   return (

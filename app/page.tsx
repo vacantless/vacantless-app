@@ -7,6 +7,7 @@ import { MarketingHeader } from "@/components/marketing-chrome";
 import { OPERATOR_LINE } from "@/lib/operator-line";
 import { LEASING_PROOF_STATS, PROOF } from "@/lib/proof-stats";
 import { TIERS, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, EXTRA_RENTAL } from "@/lib/billing";
+import { FILL_PACK_COPY, PRICING_CHOOSER, PRICING_LINES } from "@/lib/fill-pack";
 import { HOW_TO_COUNT_WORD } from "@/lib/how-to-videos";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -567,7 +568,7 @@ const AUTOMATIONS: { kicker: string; title: string; points: string[]; img?: stri
       "Each unit's stage shows on your rentals, and you hear when one stalls",
       "Photos are in? New photos come in from your Google Drive or Dropbox folder, brightened, with the originals kept",
       "Tenant gave notice? The unit is on your relist list with the move-out date",
-      "Rented takes down the ads we posted for you. Moved in starts the tenancy",
+      "Rented lists every ad still up, so none is left behind. Moved in starts the tenancy",
     ],
     alt: "A crew member's turnover page: each unit with its stage, date and the next buttons to tap",
     preview: "turnovers",
@@ -918,8 +919,8 @@ const LITTLE_THING_GROUPS: { head: string; items: LittleThing[] }[] = [
       { text: "Missed a call from a renter? It shows on their record with a reminder to call back.", plan: "paid plans, with texting on" },
       { text: "Messages that look like scams are held, not filed as renters." },
       // S816: signed applications, co-applicants, agent send, offers, credit check link.
-      { text: "Renters apply and sign online, each roommate on their own link. Your showing agent can send it from the doorstep.", plan: "Starter and up" },
-      { text: "Send an offer they sign too. When everyone signs, their tenant record fills itself in.", plan: "Starter and up" },
+      { text: "Renters apply and sign online, each roommate on their own link. Your showing agent can send it from the doorstep.", plan: "Landlord and up" },
+      { text: "Send an offer they sign too. When everyone signs, their tenant record fills itself in.", plan: "Landlord and up" },
       // S818: one credit check per vacancy; free LTB order search first (Ontario).
       { text: "Use any credit check company. Only the applicant you pick gets your link, so you pay for one check, not ten." },
       { text: "On Ontario rentals, search an applicant's Landlord and Tenant Board orders free, in one tap." },
@@ -938,7 +939,6 @@ const LITTLE_THING_GROUPS: { head: string; items: LittleThing[] }[] = [
       { text: "A 15-second video ad made from your photos, ready for Facebook or Instagram." },
       { text: "Each rental shows which site brings renters who actually book." },
       { text: "Worried someone copied your ad to scam renters? One click opens a search of your cover photo, Kijiji and Marketplace near your price." },
-      { text: "Signed out of Kijiji, Rentals.ca or Zumper? We email you a one-tap way back in." },
       { text: "Your open rentals can also show on vacantless.com, where renters search by city." },
       { text: "Your name and colours on every page and email renters see." },
     ],
@@ -1026,10 +1026,57 @@ function Pricing() {
   return (
     <section id="pricing" className="py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
-        <SectionHead title="Priced by how many rentals you have.">
-          Free for one rental. 2 to 5 rentals: Starter. 6 to 25: Growth. 26 to 75: Portfolio. Every paid plan has every feature. Pay yearly and get two months free.
+        <SectionHead title="Pay for what you need right now.">
+          Vacant right now? The Fill pack, $59 once. Tenants in place? Landlord, $290 a year for up to 9 rentals. Free for one rental. Operator for 10 to 75. Every paid plan has every feature.
         </SectionHead>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {/* S868e (Fable pricing, Noam 2026-12-06): a two-button chooser, the
+            Fill pack band, then Free, Landlord and Operator. lib/fill-pack. */}
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          {PRICING_CHOOSER.map((c) => (
+            <a
+              key={c.target}
+              href={`#${c.target}`}
+              className="rounded-lg border border-[#d9e1dc] bg-white px-[18px] py-3.5 hover:border-[#6ca58d]"
+            >
+              <strong className="block text-[1rem]">{c.ask}</strong>
+              <span className="text-[0.92rem] font-semibold text-[var(--color-accent)]">{c.answer} &rarr;</span>
+            </a>
+          ))}
+        </div>
+        <article
+          id="fill-pack"
+          className="mb-4 grid gap-4 rounded-lg border border-[#6ca58d] bg-white p-[22px] shadow-[0_12px_32px_rgba(32,92,66,0.12)] md:grid-cols-[minmax(0,280px)_1fr]"
+        >
+          <div>
+            <p className="mb-1 text-[0.79rem] font-extrabold uppercase tracking-[0.08em] text-[var(--color-accent)]">
+              Vacant right now?
+            </p>
+            <h3 className="mb-1 text-[1.08rem] font-semibold">{FILL_PACK_COPY.name}</h3>
+            <span className="block text-[1.9rem] font-extrabold leading-tight">
+              CA$59
+              <small className="text-[0.86rem] font-bold text-[#59655f]"> once, no subscription</small>
+            </span>
+            <p className="mt-2 text-[0.88rem] font-semibold text-[#273832]">{PRICING_LINES.vacancy}</p>
+            <div className="mt-4">
+              <PrimaryButton href="/signup">Start free, add a Fill pack at Set Live</PrimaryButton>
+            </div>
+          </div>
+          <div>
+            <p className="mb-3 text-[0.92rem] leading-relaxed text-[#273832]">{FILL_PACK_COPY.body}</p>
+            <ul className="mb-3 grid list-none gap-2 p-0 sm:grid-cols-2">
+              {FILL_PACK_COPY.includes.map((f) => (
+                <li key={f} className="flex items-start gap-2 text-[0.86rem] leading-snug text-[#273832]">
+                  <CheckMark />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <p className="text-[0.84rem] text-[#59655f]">
+              {FILL_PACK_COPY.kijiji} {FILL_PACK_COPY.refund}
+            </p>
+          </div>
+        </article>
+        <div className="grid gap-4 md:grid-cols-3">
           {PLANS.map((p) => (
             <article
               key={p.name}
@@ -1039,7 +1086,7 @@ function Pricing() {
                   : "border-[#d9e1dc]"
               }`}
             >
-              <h3 className="mb-2 text-[1.08rem] font-semibold">{p.name}</h3>
+              <h3 id={p.anchor} className="mb-2 text-[1.08rem] font-semibold">{p.name}</h3>
               <span className="my-1.5 block text-[1.9rem] font-extrabold leading-tight">
                 {p.price}
                 {p.priceNote ? (
@@ -1115,7 +1162,7 @@ function Pricing() {
             </div>
           </details>
           <p className="mt-4 text-[0.84rem] text-[#59655f]">
-            {PAID_SUPPORT_LINE}. More than 75 rentals? Portfolio adds CA${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental a month, or{" "}
+            {PAID_SUPPORT_LINE}. More than 75 rentals? Operator 75 adds CA${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental a month, or{" "}
             <a href={CONTACT_HREF} className="font-semibold text-[#15211d] underline">talk to us</a>.
           </p>
         </div>
@@ -1143,12 +1190,10 @@ function Pricing() {
   );
 }
 
-/* S807 (Noam, 2026-11-16: "do we explain pricing for landlords to collect rent
-   per unit and make it easy for them to sign up for even just this?"). Rent
-   collection is on Free with no rental limit (lib/billing.ts rent_collection);
-   the landlord pays Stripe or Rotessa directly and we add no fee
-   (lib/rent-rail-costs.ts). /signup?plan=rent lands on Money, which starts
-   with "Add your first tenant". */
+/* S807 (Noam, 2026-11-16): "make it easy for them to sign up for even just
+   this". S868e: rent by pre-authorized debit is on Landlord and up, not Free,
+   so this card now sells Landlord and links /signup?plan=starter. The landlord
+   still pays Stripe or Rotessa directly and we add no fee (lib/rent-rail-costs.ts). */
 function RentOnlyCard() {
   return (
     <article
@@ -1157,20 +1202,20 @@ function RentOnlyCard() {
     >
       <div>
         <p className="mb-1 text-[0.79rem] font-extrabold uppercase tracking-[0.08em] text-[var(--color-accent)]">
-          Just collecting rent?
+          Tenants in place?
         </p>
-        <h3 className="mb-1 text-[1.08rem] font-semibold">Rent collection</h3>
+        <h3 className="mb-1 text-[1.08rem] font-semibold">Rent collection, on Landlord</h3>
         <span className="block text-[1.9rem] font-extrabold leading-tight">
-          Free
-          <small className="text-[0.86rem] font-bold text-[#59655f]"> on every rental</small>
+          CA${Math.round((TIERS.starter.yearlyCents ?? 0) / 100)}
+          <small className="text-[0.86rem] font-bold text-[#59655f]"> a year, up to {TIERS.starter.rentalCap} rentals</small>
         </span>
         <div className="mt-4">
-          <PrimaryButton href="/signup?plan=rent">Start collecting rent</PrimaryButton>
+          <PrimaryButton href="/signup?plan=starter">Choose Landlord</PrimaryButton>
         </div>
       </div>
       <div>
         <p className="mb-3 text-[0.9rem] leading-snug text-[#273832]">
-          Your tenants pay by pre-authorized debit into your own Stripe or Rotessa account. Add a tenant, send them the link, and rent comes in on the day you pick. You see who paid and who owes. No cheques to pick up or deposit, and nothing to remember each month. No Vacantless plan needed, for any number of rentals.
+          Your tenants pay by pre-authorized debit into your own Stripe or Rotessa account. Add a tenant, send them the link, and rent comes in on the day you pick. You see who paid and who owes. We remind you when a rent increase is due. {PRICING_LINES.increase}
         </p>
         <RentCostTable compact />
       </div>
@@ -1180,6 +1225,8 @@ function RentOnlyCard() {
 
 const PLANS: {
   name: string;
+  /** S868e: the anchor the chooser links to. */
+  anchor?: string;
   price: string;
   priceNote?: string;
   /** S779: the yearly price line (two months free). */
@@ -1201,26 +1248,49 @@ const PLANS: {
     cta: "Start free",
     href: "/signup",
   },
-  // S779: door bands (Noam approved 2026-11-10 17:10). Prices and limits come
-  // from lib/billing.ts TIERS, the same source as the billing page.
-  ...(["starter", "growth", "portfolio"] as const).map((k) => {
-    const t = TIERS[k];
+  // S868e: Landlord is the starter key, sold by the year first.
+  (() => {
+    const t = TIERS.starter;
     return {
       name: t.name,
-      price: `CA$${Math.round(t.priceCents / 100)}`,
-      priceNote: "a month",
-      yearly: t.yearlyCents ? `or CA$${Math.round(t.yearlyCents / 100).toLocaleString("en-CA")} a year, two months free` : undefined,
+      anchor: "landlord",
+      price: `CA$${Math.round((t.yearlyCents ?? 0) / 100)}`,
+      priceNote: "a year",
+      yearly: `or CA$${Math.round(t.priceCents / 100)} a month`,
       body: t.blurb,
       includes: [
-        t.rentalCap ? `Up to ${t.rentalCap} rentals` : "Unlimited rentals",
+        `Up to ${t.rentalCap} rentals`,
+        "Rent by pre-authorized debit, through your own Stripe or Rotessa",
+        // S868j: no plan posts for you. The helper fills the forms.
+        "Marketplace and Kijiji: we fill the form, you press Post, with the helper on a computer",
         `Up to ${(t.textCap ?? 0).toLocaleString("en-CA")} texts a month from your own number`,
         "Every feature listed below",
       ],
-      cta: `Choose ${t.name}`,
-      href: `/signup?plan=${k}`,
-      featured: k === "growth",
+      cta: "Choose Landlord",
+      href: "/signup?plan=starter",
+      featured: true,
     };
-  }),
+  })(),
+  // S868e: growth and portfolio shown together as Operator. Keys unchanged.
+  (() => {
+    const g = TIERS.growth;
+    const p = TIERS.portfolio;
+    return {
+      name: "Operator",
+      anchor: "operator",
+      price: `CA$${Math.round(g.priceCents / 100)}`,
+      priceNote: "a month and up",
+      yearly: "Pay yearly and get two months free",
+      body: `Two sizes. Every feature, more rentals and more texts.`,
+      includes: [
+        `${g.name}: CA$${Math.round(g.priceCents / 100)} a month for up to ${g.rentalCap} rentals, ${(g.textCap ?? 0).toLocaleString("en-CA")} texts`,
+        `${p.name}: CA$${Math.round(p.priceCents / 100)} a month for up to ${p.rentalCap} rentals, then CA$${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental, ${(p.textCap ?? 0).toLocaleString("en-CA")} texts`,
+        "Every feature listed below",
+      ],
+      cta: "Choose Operator",
+      href: "/signup?plan=growth",
+    };
+  })(),
 ];
 
 /* ---------------------------------------------------------------- Founder band */
@@ -1284,7 +1354,19 @@ const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: "What does Free include?",
-    a: "One live rental with its own page, instant replies with a booking link, self-booked viewings and email reminders. No card needed.",
+    a: "One live rental with its own page, instant replies with a booking link, self-booked viewings and email reminders. Rent is recorded by hand; rent by pre-authorized debit is on Landlord and up. No card needed.",
+  },
+  {
+    q: "What happens at day 30 of a Fill pack?",
+    a: "Not rented yet? Tap once for 30 more days, free. After that the pack ends. It never renews or charges you by itself.",
+  },
+  {
+    q: "Who pays the Kijiji fee?",
+    a: "You do, straight to Kijiji, when you press Post. We add nothing. Rentals.ca and Zumper are free.",
+  },
+  {
+    q: "Can I get my Fill pack money back?",
+    a: "Yes, in full, within 7 days, if no ad went live and no renter wrote in. Email hello@vacantless.com.",
   },
   {
     q: "Can I leave?",

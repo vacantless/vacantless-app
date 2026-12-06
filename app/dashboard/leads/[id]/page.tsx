@@ -43,6 +43,7 @@ import {
 } from "../actions";
 import { suggestEmailFix } from "@/lib/email-typo";
 import { canUseRentalApplications } from "@/lib/billing";
+import { rentalHasActiveFillPack } from "@/lib/fill-pack";
 import { ApplicationCard, type CardApplication, type CardOffer } from "./application-card";
 import { OutcomeSelect } from "../../showings/outcome-select";
 import { InquiryReplyPanel } from "../inquiry-reply-panel";
@@ -282,7 +283,10 @@ export default async function LeadDetailPage(
   const offeredLabels = offeredSlots.map((s) => formatSlotLong(s, timeZone));
   const offerLink = pendingOffer ? `${APP_URL}/showing/offer/${pendingOffer.token}` : "";
   const orgName = org?.name ?? "Vacantless";
-  const canApplications = canUseRentalApplications(org?.plan);
+  // S868j: the plan, or an active Fill pack on this renter's rental.
+  const canApplications =
+    canUseRentalApplications(org?.plan) ||
+    (await rentalHasActiveFillPack(supabase, org?.id, (l as { property?: { id?: string | null } | null }).property?.id ?? null));
   // S758: every account sees the tenancy links (S710 hid them from leasing-only
   // orgs, which left the forms and the online lease unreachable).
   const aiReplyFeatureFlags = org

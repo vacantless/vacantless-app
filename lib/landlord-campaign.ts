@@ -37,8 +37,8 @@ export const MIN_GAP_HOURS = 24;
 export const CAMPAIGN_MAX_AGE_DAYS = 120;
 
 // The reveal sequence, in order. rent_increase_confirm is a FREE nudge (correct
-// your base rent so the guideline math is right); rent_collection is a free
-// activation reveal; tax_export/listing_marketing are Growth capabilities;
+// your base rent so the guideline math is right); rent_collection is an
+// activation reveal (S868e: paid plans only, no longer free); tax_export/listing_marketing are Growth capabilities;
 // upgrade_ask is the closer.
 export const REVEAL_KEYS = [
   "rent_increase_confirm",
@@ -411,7 +411,8 @@ export function revealCopy(key: RevealKey, ctx: RevealContext = {}): RevealCopy 
         subject: "Collect rent automatically, straight from the tenant's bank",
         body:
           "Stop chasing e-transfers. Vacantless can pull rent from your tenant's bank on the day it is due and deposit it into your account, for a flat fee of about $5 per pull with no cut taken.\n\n" +
-          "It is included free on your plan. Set it up in a few minutes.",
+          // S868e: PAD rent moved off Free.
+          "It is included on every paid plan, from Landlord at $290 a year. Set it up in a few minutes.",
         ctaLabel: "Set up rent collection",
         ctaPath: "/dashboard/money",
       };
@@ -437,7 +438,7 @@ export function revealCopy(key: RevealKey, ctx: RevealContext = {}): RevealCopy 
       return {
         subject: "Ready to get more out of Vacantless?",
         body:
-          "You have the essentials on the free plan, including automatic rent collection. A paid plan adds your year-end tax package, listing marketing, renter applications and more live rentals, from $29 a month.\n\n" +
+          "You have the essentials on the free plan. A paid plan adds rent by pre-authorized debit, your year-end tax package, listing marketing, renter applications and more live rentals. Landlord is $290 a year for up to 9 rentals.\n\n" +
           "Take a look whenever you are ready.",
         ctaLabel: "See the plans",
         ctaPath: BILLING,

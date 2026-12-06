@@ -7,7 +7,7 @@ import { Icons } from "@/components/icons";
 import { getCurrentOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { isHiddenForOrg } from "@/lib/posting-lanes";
-import { POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE, FREE_RENTAL_POSTING_LINE } from "@/lib/billing";
+import { POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE, postingLineFor } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { cleanPropertyId } from "@/lib/site-signin";
 import { orgHasConnectedSite, signinChainHref } from "@/lib/sites-setup";
@@ -67,6 +67,10 @@ export default async function SitesSetupPage(
     readRobotPostingAccess(supabase, org.id),
     getLocale(),
   ]);
+  // S868j: the robot site rows offer sign-in only to accounts the robot posts
+  // for (Posting, or made before 2026-12-07). Everyone else sees the
+  // own-ad line; the renter emails step below still shows for every account.
+  const robotSites = access.setup && (access.addonActive || access.legacyFreeRental);
   // S806: per-site details and the sign-in check, from the older page's model.
   const vm = await buildLinkPortalsViewModel(org.id, locale, propertyId);
   const details: Record<string, SiteRowDetails> = {};
@@ -90,7 +94,7 @@ export default async function SitesSetupPage(
 
   // S768: on a phone, say the sign-ins need a computer and email the link.
   // Only for accounts that can use the sign-ins; the others see the usual rows.
-  const onPhone = access.setup && isPhoneUserAgent((await headers()).get("user-agent"));
+  const onPhone = robotSites && isPhoneUserAgent((await headers()).get("user-agent"));
   let mailedLine: string | null = null;
   if (onPhone && searchParams.mailed) {
     const {
@@ -117,7 +121,11 @@ export default async function SitesSetupPage(
         eyebrow="Set up once"
         title="Connect your rental sites"
         subtitle={
-          firstTime
+          // S868j: accounts made from 2026-12-07 get no robot posting. They
+          // still connect sites so renters' emails reach Vacantless.
+          !access.addonActive && !access.legacyFreeRental
+            ? "Connect a site once so renters who write there reach you here. Marketplace and Kijiji: we fill the form, you press Post. Use the helper on a computer. Other sites get a ready kit to copy."
+            : firstTime
             ? "Connect a site once. After that, we post your rental there and keep the ad up."
             : "Sign in to each site. After that, post a rental and it goes up on every connected site. We keep the ads up and take them down when it rents. If a site signs you out, we tell you."
         }
@@ -133,7 +141,7 @@ export default async function SitesSetupPage(
       {!access.allowed ? (
         <p className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
           {access.setup || !POSTING_ADDON_ON_SALE
-            ? `Your Facebook Page and Marketplace are free for every account. ${FREE_RENTAL_POSTING_LINE}`
+            ? `Your Facebook Page and Marketplace are free for every account. ${postingLineFor(access.legacyFreeRental)}`
             : "Your Facebook Page and Marketplace are free for every account. Kijiji, Rentals.ca and Zumper are posted for you with Posting, $49 a month."}{" "}
           {POSTING_ADDON_ON_SALE ? (
             <Link href={POSTING_ADDON_HREF} className="font-semibold text-brand">
@@ -188,13 +196,13 @@ export default async function SitesSetupPage(
             <SitesRows
               input={{
                 tileStateByChannel,
-                postingAllowed: access.setup,
+                postingAllowed: robotSites,
                 propertyId,
                 postingHref: POSTING_ADDON_HREF,
                 facebookPageSkipped: Boolean(org.facebook_page_skipped_at),
                 firstTime,
               }}
-              signinAllHref={access.setup ? signinChainHref(propertyId) : null}
+              signinAllHref={robotSites ? signinChainHref(propertyId) : null}
               details={details}
             />
           </div>
@@ -207,13 +215,13 @@ export default async function SitesSetupPage(
           <SitesRows
             input={{
               tileStateByChannel,
-              postingAllowed: access.setup,
+              postingAllowed: robotSites,
               propertyId,
               postingHref: POSTING_ADDON_HREF,
               facebookPageSkipped: Boolean(org.facebook_page_skipped_at),
                 firstTime,
             }}
-            signinAllHref={access.setup ? signinChainHref(propertyId) : null}
+            signinAllHref={robotSites ? signinChainHref(propertyId) : null}
             details={details}
           />
         </div>
@@ -223,7 +231,7 @@ export default async function SitesSetupPage(
       {!access.allowed ? (
         <p className="mt-4 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-700">
           {access.setup || !POSTING_ADDON_ON_SALE
-            ? `Your Facebook Page and Marketplace are free for every account. ${FREE_RENTAL_POSTING_LINE}`
+            ? `Your Facebook Page and Marketplace are free for every account. ${postingLineFor(access.legacyFreeRental)}`
             : "Your Facebook Page and Marketplace are free for every account. Kijiji, Rentals.ca and Zumper are posted for you with Posting, $49 a month."}{" "}
           {POSTING_ADDON_ON_SALE ? (
             <Link href={POSTING_ADDON_HREF} className="font-semibold text-brand">

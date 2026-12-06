@@ -11,7 +11,13 @@
 // there would break every dashboard page, not just posting.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ROBOT_PORTALS, canSetUpRobotSites, canUseRobotPosting, robotPostingAllowedFor } from "@/lib/billing";
+import {
+  ROBOT_PORTALS,
+  canSetUpRobotSites,
+  canUseRobotPosting,
+  madeBeforeRobotCutover,
+  robotPostingAllowedFor,
+} from "@/lib/billing";
 
 export type RobotPostingAccess = {
   /**
@@ -22,6 +28,11 @@ export type RobotPostingAccess = {
   allowed: boolean;
   /** S767, S832b: allowed only because this is the account's one free robot rental. */
   freeRental: boolean;
+  /**
+   * S868j: the account was made before the cutover, so it has (or had) one
+   * free robot rental. False for every account made from 2026-12-07.
+   */
+  legacyFreeRental: boolean;
   /** S767, S832b: the account may sign in to the robot sites (every account). */
   setup: boolean;
   plan: string | null;
@@ -34,6 +45,7 @@ export type RobotPostingAccess = {
 const CLOSED: RobotPostingAccess = {
   allowed: false,
   freeRental: false,
+  legacyFreeRental: false,
   setup: false,
   plan: null,
   addonActive: false,
@@ -53,7 +65,7 @@ export async function readRobotPostingAccess(
   try {
     const { data, error } = await client
       .from("organizations")
-      .select("plan, posting_addon_active, posting_addon_subscription_item_id")
+      .select("plan, posting_addon_active, posting_addon_subscription_item_id, created_at")
       .eq("id", orgId)
       .maybeSingle();
     if (error || !data) return CLOSED;
@@ -61,6 +73,7 @@ export async function readRobotPostingAccess(
       plan: string | null;
       posting_addon_active: boolean | null;
       posting_addon_subscription_item_id: string | null;
+      created_at: string | null;
     };
     // S754: the standing setting is read on its own, so a build deployed
     // before migration 0273 keeps robot posting (the setting just reads off).
@@ -80,7 +93,10 @@ export async function readRobotPostingAccess(
     // rentals with live ads on the robot sites; any read error leaves it closed.
     let allowed = addon;
     let freeRental = false;
-    if (!addon && opts?.rental && canSetUpRobotSites(row)) {
+    // S868j: an account made from the cutover on never gets the free robot
+    // rental, so the reads below are skipped (robotPostingAllowedFor says no).
+    const legacyFreeRental = madeBeforeRobotCutover(row);
+    if (!addon && opts?.rental && canSetUpRobotSites(row) && legacyFreeRental) {
       let q = client
         .from("listing_posts")
         .select("property_id")
@@ -109,6 +125,7 @@ export async function readRobotPostingAccess(
           .filter((id): id is string => Boolean(id) && id !== opts.rental);
       }
       if (!postsErr && posts && !busyErr) {
+        // S868j: a Fill pack never counts; only the account's one free rental.
         const others = new Set([...(posts as { property_id: string }[]).map((p) => p.property_id), ...busyRentals]).size;
         allowed = robotPostingAllowedFor(row, { otherRobotRentals: others });
         freeRental = allowed;
@@ -117,6 +134,7 @@ export async function readRobotPostingAccess(
     return {
       allowed,
       freeRental,
+      legacyFreeRental,
       setup: canSetUpRobotSites(row),
       plan: row.plan ?? null,
       addonActive: row.posting_addon_active === true,

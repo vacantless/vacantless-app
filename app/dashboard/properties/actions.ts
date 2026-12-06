@@ -213,6 +213,7 @@ import {
   freeCapLine,
   POSTING_ADDON_ON_SALE,
 } from "@/lib/billing";
+import { readActiveFillPackRentals } from "@/lib/fill-pack";
 import { createHash } from "crypto";
 import {
   validateDocumentUpload,
@@ -1096,15 +1097,22 @@ async function liveRentalCapFull(
 ): Promise<boolean> {
   const cap = listingCapForPlan(org?.plan);
   if (cap == null) return false;
+  // S868e: a rental with an active Fill pack is never held back by the cap,
+  // and does not count against it. A failed pack read is an empty set.
+  const packed = await readActiveFillPackRentals(supabase, org?.id);
+  if (packed.has(propertyId)) return false;
   let q = supabase
     .from("properties")
-    .select("id", { count: "exact", head: true })
+    .select("id")
     .eq("status", "available")
     .is("archived_at", null)
     .neq("id", propertyId);
   if (org?.id) q = q.eq("organization_id", org.id);
-  const { count } = await q;
-  return (count ?? 0) >= cap;
+  const { data, error } = await q;
+  // Fails closed: a read error counts as full, as a count of null would not.
+  if (error || !data) return true;
+  const others = (data as { id: string }[]).filter((r) => !packed.has(r.id)).length;
+  return others >= cap;
 }
 
 // S724 (V251-24): a rental's own minimum notice, 0 to 336 hours; blank = the account's.
@@ -3447,20 +3455,9 @@ async function stageDistributionRunForProperty({
   }
 
   if (!linkIsLive && channels.includes("vacantless")) {
-    const cap = listingCapForPlan(org.plan);
-    if (cap != null) {
-      const { count: liveCount } = await supabase
-        .from("properties")
-        .select("id", { count: "exact", head: true })
-        .eq("organization_id", org.id)
-        .eq("status", "available")
-        .is("archived_at", null)
-        .neq("id", propertyId);
-      if ((liveCount ?? 0) >= cap) {
-        publicPageBlockers.push(
-          freeCapLine(),
-        );
-      }
+    // S868e: the same cap check as Set Live, Fill packs included.
+    if (await liveRentalCapFull(supabase, org, propertyId)) {
+      publicPageBlockers.push(freeCapLine());
     }
   }
 

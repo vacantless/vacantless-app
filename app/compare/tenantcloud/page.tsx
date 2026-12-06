@@ -26,7 +26,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Rent collection",
-    us: "Free on every rental. Tenants pay by pre-authorized debit from a Canadian bank account into your own Stripe or Rotessa account.",
+    us: "On Landlord and up, from $290 a year for up to 9 rentals. Tenants pay by pre-authorized debit from a Canadian bank account into your own Stripe or Rotessa account.",
     them: "Online payments through Stripe. Bank transfer is for U.S. bank accounts only, their help centre says; outside the US, tenants pay by card.",
   },
   {

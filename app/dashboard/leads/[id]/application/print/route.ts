@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { currentUserCan } from "@/lib/membership";
-import { canUseRentalApplications } from "@/lib/billing";
+import { canUseApplicationsForLead } from "@/lib/fill-pack";
 import {
   buildApplicationSummaryModel,
   renderApplicationSummaryHtml,
@@ -28,12 +28,12 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   if (!(await currentUserCan("manage_leads"))) {
     return new NextResponse("Forbidden", { status: 403 });
   }
-  // Server-side entitlement gate (never UI-only) — mirrors requestRentalApplication.
-  if (!canUseRentalApplications(org.plan)) {
-    return new NextResponse("Rental applications come with Starter and up.", { status: 403 });
-  }
-
   const supabase = createClient();
+  // Server-side entitlement gate (never UI-only), mirrors requestRentalApplication.
+  // S868j: or a Fill pack on the renter's rental.
+  if (!(await canUseApplicationsForLead(supabase, org, params.id))) {
+    return new NextResponse("Rental applications come with Landlord and up, or a Fill pack.", { status: 403 });
+  }
 
   // S816: a renter can have several applicants; ?app= picks one. Without it,
   // the latest non-declined one (older links keep working).

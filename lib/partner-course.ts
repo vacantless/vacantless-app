@@ -96,7 +96,7 @@ export const LESSONS: Lesson[] = [
     reading: [
       "You sell Vacantless to landlords with 1 to 75 rentals who lease their own units, and to small property managers. They are busy, often not tech people, and lose money every week a unit sits empty.",
       "Vacantless fills a vacancy faster: it answers every renter, books viewings and sends reminders. After the lease it keeps the tenancy: rent, repairs, Ontario forms and the books.",
-      "Plans: free for one rental. Starter CA$29 a month, Growth CA$79, Portfolio CA$149. On every plan we post one rental to Kijiji, Rentals.ca and Zumper. We do not sell posting for more rentals.",
+      "Plans: free for one rental. Starter CA$29 a month, Growth CA$79, Portfolio CA$149. We do not post ads for new accounts: the helper fills the Marketplace and Kijiji forms and the landlord presses Post.",
       "What you earn for each landlord who signs up through your link and pays:",
       "- A signing bonus equal to their first 2 monthly payments, once both clear.",
       "- Then 20% of each payment for the next 12 months.",
@@ -126,7 +126,7 @@ export const LESSONS: Lesson[] = [
     checks: [],
     reading: [
       "Most landlords spend their evenings answering the same Marketplace questions. Vacantless drafts the reply with the booking link, and Quick replies answer a chat in one tap.",
-      "The ad goes to the landlord's Facebook Page and Marketplace in one click. One rental also goes to Kijiji, Rentals.ca and Zumper by itself. For other rentals, the landlord puts the booking link in their own ads. When the unit rents, the ads we posted come down.",
+      "The ad goes to the landlord's Facebook Page and Marketplace in one click. For Kijiji, the helper fills the form and the landlord presses Post. Rentals.ca, Zumper and other sites get a ready kit with the booking link. When the unit rents, Vacantless lists every ad still up.",
       "Never promise a landlord a number of renters or a days-to-lease figure. Say what it does, not what it will achieve.",
     ],
   },

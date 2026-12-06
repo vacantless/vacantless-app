@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { getStripe } from "@/lib/stripe";
+import { canCollectRentByPlan } from "@/lib/billing";
 import {
   validateStripeTenant,
   buildCustomerCreateParams,
@@ -65,6 +66,8 @@ export async function startStripeRentMandate(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rent", `${tenancyPath(tenancyId)}?striperent=forbidden`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${tenancyPath(tenancyId)}?striperent=plan`);
 
   const stripe = getStripe();
   if (!stripe) redirect(`${tenancyPath(tenancyId)}?striperent=notconfigured`);
@@ -251,6 +254,8 @@ export async function createStripeRentSubscription(formData: FormData) {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_rent", `${tenancyPath(tenancyId)}?striperent=forbidden`);
+  // S868e: PAD rent is on paid plans. Free records rent by hand.
+  if (!canCollectRentByPlan(org.plan)) redirect(`${tenancyPath(tenancyId)}?striperent=plan`);
 
   const stripe = getStripe();
   if (!stripe) redirect(`${tenancyPath(tenancyId)}?striperent=notconfigured`);

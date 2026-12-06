@@ -155,8 +155,10 @@ export async function createOrganization(formData: FormData) {
   // where the Posting card is, instead of losing the intent.
   // S868f: while Posting is not sold, plan=posting is a plain free sign-up.
   if (planIntent === "posting" && POSTING_ADDON_ON_SALE) redirect("/dashboard/billing#posting-addon");
-  // S807: "Just collecting rent?" on the pricing page lands on Money, which
-  // starts with "Add your first tenant" and the Stripe or Rotessa costs.
-  if (planIntent === "rent") redirect("/dashboard/money?start=rent");
+  // S807: "Just collecting rent?" on the pricing page landed on Money.
+  // S868e: PAD rent is on Landlord and up, so an old /signup?plan=rent link
+  // lands on Billing with Landlord picked. The rent intent is still saved
+  // above, so the welcome emails talk about tenants and rent.
+  if (planIntent === "rent") redirect("/dashboard/billing?plan=starter");
   redirect(isPaidPlan(planIntent) ? `/dashboard/billing?plan=${planIntent}` : "/dashboard/getting-started");
 }
