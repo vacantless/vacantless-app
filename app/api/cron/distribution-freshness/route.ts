@@ -32,7 +32,9 @@ import {
   freshnessUpdateForVerification,
   isFreshnessPortalChannel,
   isFreshnessVerifiableChannel,
+  gonePostNeedsProofRead,
   portalFreshnessDecision,
+  skipGonePostRecheck,
 } from "@/lib/distribution-freshness";
 import {
   isListingPostStatus,
@@ -2380,6 +2382,42 @@ async function processItem({
 
   if (isFreshnessPortalChannel(item.channel)) {
     const post = await loadListingPost(admin, item.listing_post_id);
+    // S870d: an expired or removed ad already recorded as stale is left
+    // alone: one read of its latest proof row, no write. See
+    // skipGonePostRecheck. A change (first stale, or a stale row written
+    // while the post was still live) still goes through below.
+    if (
+      gonePostNeedsProofRead({
+        listingPostStatus: post?.status ?? null,
+        verificationStatus: item.verification_status,
+      })
+    ) {
+      let lastProof: { result: string | null; matched_fields: Record<string, unknown> | null } | null = null;
+      if (item.last_verification_id) {
+        const { data: prev, error: prevErr } = await admin
+          .from("distribution_verifications")
+          .select("result, matched_fields")
+          .eq("id", item.last_verification_id)
+          .maybeSingle();
+        if (prevErr) throw new Error(`proof_query:${prevErr.message}`);
+        lastProof = (prev as typeof lastProof) ?? null;
+      }
+      if (
+        skipGonePostRecheck({
+          listingPostStatus: post?.status ?? null,
+          verificationStatus: item.verification_status,
+          lastProof,
+        })
+      ) {
+        summary.skipped++;
+        pushDetail(summary, {
+          item: item.id,
+          channel: item.channel,
+          skipped: "gone_post_recorded",
+        });
+        return;
+      }
+    }
     const decision = portalFreshnessDecision({
       channel: item.channel,
       listingPostStatus: post?.status ?? null,

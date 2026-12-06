@@ -112,7 +112,7 @@ async function main() {
     "posted-results-email", "ad-update-repost", "texting-numbers", "team-unsubscribe-guard",
   ];
   for (const s of mustStay15) ok(`every 15 min: ${s}`, sweepCadence(`/api/cron/${s}`) === "every_15_min");
-  ok("every sweep has a cadence", SWEEP_PATHS.every((p) => ["every_15_min", "hourly"].includes(sweepCadence(p))));
+  ok("every sweep has a cadence", SWEEP_PATHS.every((p) => ["every_15_min", "hourly", "twice_daily"].includes(sweepCadence(p))));
   const at = (iso: string) => new Date(iso);
   ok(":00 tick is hourly", isHourlyTick(at("2026-12-03T14:00:04Z")) && isHourlyTick(at("2026-12-03T14:14:59Z")));
   ok(":15 / :30 / :45 ticks are not", !isHourlyTick(at("2026-12-03T14:15:00Z")) && !isHourlyTick(at("2026-12-03T14:30:02Z")) && !isHourlyTick(at("2026-12-03T14:45:03Z")));

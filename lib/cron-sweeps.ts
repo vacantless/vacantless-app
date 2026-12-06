@@ -1,5 +1,7 @@
 // S713e: the background sweeps, in one place. S857d: most run every 15
 // minutes; the calendar ones in HOURLY_SWEEPS run once an hour (sweepsForTick).
+// S870d: the pure date nudges among them (TWICE_DAILY_SWEEPS) run at 9 am and
+// 3 pm Toronto only.
 //
 // GitHub's scheduler (.github/workflows/reminders.yml) was the only 15-minute
 // timer, and on 2026-10-12/13 it ran hours apart (8:54 PM, 3:16 AM, 11:10 AM),
@@ -98,11 +100,58 @@ export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
   "/api/cron/unit-progress",
 ]);
 
-export type SweepCadence = "every_15_min" | "hourly";
+/**
+ * S870d: of the hourly sweeps, the pure date nudges run twice a day. Each one
+ * compares a stored date (a detector's or appliance's end-of-life day, a
+ * policy's expiry, an inspection or remedy date, a lock battery's due month,
+ * a seasonal calendar item) with today, emails the operator once, and stamps
+ * it. None of them can owe anything sooner than "today", and in 14 days of runs
+ * none of them sent a thing. They ride the :00 tick at 9 am and 3 pm Toronto:
+ * 9 am is a working-hours send, and 3 pm catches a day whose 9 am tick was
+ * missed. Every one stamps what it sent, so the second run sends nothing new.
+ *
+ * Left hourly on purpose: rent-increase, founding-trial (ends Stripe free
+ * periods), landlord-campaign (hour-based gaps between steps),
+ * document-retention (still draining the old proof rows in batches),
+ * health-digest (8 am), the 1st-of-month reports, unit-progress.
+ */
+export const TWICE_DAILY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  "/api/cron/detector-eol",
+  "/api/cron/equipment-eol",
+  "/api/cron/appliance-care",
+  "/api/cron/smart-lock-battery",
+  "/api/cron/tenancy-insurance",
+  "/api/cron/inspection-reminder",
+  "/api/cron/violation-followup",
+  "/api/cron/compliance-calendar",
+]);
+
+/** The Toronto hours whose :00 tick runs TWICE_DAILY_SWEEPS. */
+export const TWICE_DAILY_TORONTO_HOURS: readonly number[] = [9, 15];
+
+export type SweepCadence = "every_15_min" | "hourly" | "twice_daily";
 
 /** How often a sweep runs. Pure. */
 export function sweepCadence(path: string): SweepCadence {
+  if (TWICE_DAILY_SWEEPS.has(path)) return "twice_daily";
   return HOURLY_SWEEPS.has(path) ? "hourly" : "every_15_min";
+}
+
+/** The Toronto clock hour (0 to 23) at `now`. Pure. */
+export function torontoHour(now: Date): number {
+  const h = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    hour: "2-digit",
+    hourCycle: "h23",
+  })
+    .formatToParts(now)
+    .find((p) => p.type === "hour")?.value;
+  return Number(h ?? "-1");
+}
+
+/** S870d: is this the tick that runs the twice-daily sweeps? Pure. */
+export function isTwiceDailyTick(now: Date): boolean {
+  return isHourlyTick(now) && TWICE_DAILY_TORONTO_HOURS.includes(torontoHour(now));
 }
 
 /**
@@ -122,7 +171,13 @@ export function isHourlyTick(now: Date): boolean {
  */
 export function sweepsForTick(now: Date, all = false): string[] {
   const hourly = all || isHourlyTick(now);
-  return SWEEP_PATHS.filter((p) => hourly || sweepCadence(p) === "every_15_min");
+  const twiceDaily = all || isTwiceDailyTick(now);
+  return SWEEP_PATHS.filter((p) => {
+    const cadence = sweepCadence(p);
+    if (cadence === "every_15_min") return true;
+    if (cadence === "hourly") return hourly;
+    return twiceDaily;
+  });
 }
 
 export type SweepResult = {

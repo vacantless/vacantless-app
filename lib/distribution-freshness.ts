@@ -419,3 +419,59 @@ export function runItemHasFreshnessState({
     Boolean(staleAfter)
   );
 }
+
+// ============================================================================
+// S870d: a gone ad is recorded once, then left alone.
+//
+// A tracked portal post whose own record is "expired" or "removed" cannot turn
+// live again by itself: only a person or the robot re-posting changes that
+// record. The sweep still flagged such a run item every 15 minutes (four items
+// had passed 5,000 checks each), and each pass re-read the proof row, moved its
+// clock and bumped the item's attempt count. S857d already stopped the new rows;
+// this stops the re-check itself.
+//
+// Skip only when the change is already on file:
+//   * the post's record is expired or removed, AND
+//   * the run item already reads "stale" (the first stale result was written),
+//     AND
+//   * the latest proof row says the same thing: a "stale" row that saw the
+//     tracker expired, or no row at all (pruned by the 30-day retention, or
+//     never pointed to; the item's own status already carries the answer).
+// Anything else is a change and goes through the normal write path: an item
+// that was verified live, a stale row written while the post was still live,
+// a different result on file. Pure.
+// ============================================================================
+
+export const GONE_POST_STATUSES: readonly ListingPostStatus[] = ["expired", "removed"];
+
+export type GonePostRecheckInput = {
+  listingPostStatus: string | null | undefined;
+  verificationStatus: string | null | undefined;
+  /** The run item's latest proof row, or null when there is none on file. */
+  lastProof: {
+    result: string | null | undefined;
+    matched_fields: Record<string, unknown> | null | undefined;
+  } | null;
+};
+
+export function isGonePostStatus(status: unknown): boolean {
+  return (
+    isListingPostStatus(status) &&
+    (GONE_POST_STATUSES as readonly string[]).includes(status)
+  );
+}
+
+/** Does this item only need a proof read (no write) to know it can be skipped? Pure. */
+export function gonePostNeedsProofRead(input: {
+  listingPostStatus: string | null | undefined;
+  verificationStatus: string | null | undefined;
+}): boolean {
+  return isGonePostStatus(input.listingPostStatus) && input.verificationStatus === "stale";
+}
+
+export function skipGonePostRecheck(input: GonePostRecheckInput): boolean {
+  if (!gonePostNeedsProofRead(input)) return false;
+  if (!input.lastProof) return true;
+  if (input.lastProof.result !== "stale") return false;
+  return input.lastProof.matched_fields?.trackerExpired === true;
+}

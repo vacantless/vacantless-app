@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   failedPath,
   isHourlyTick,
+  isTwiceDailyTick,
   sweepsForTick,
   repeatFailures,
   summarizeSweeps,
@@ -54,7 +55,12 @@ export async function GET(req: NextRequest) {
   const now = new Date();
   const runAll = req.nextUrl.searchParams.get("all") === "1";
   const paths = sweepsForTick(now, runAll);
-  const group = runAll ? "all" : isHourlyTick(now) ? "every_15_min+hourly" : "every_15_min";
+  // S870d: the twice-daily date nudges add "+twice_daily" at 9 am and 3 pm Toronto.
+  const group = runAll
+    ? "all"
+    : isHourlyTick(now)
+      ? `every_15_min+hourly${isTwiceDailyTick(now) ? "+twice_daily" : ""}`
+      : "every_15_min";
   const results: SweepResult[] = await Promise.all(
     paths.map(async (path): Promise<SweepResult> => {
       const started = Date.now();
