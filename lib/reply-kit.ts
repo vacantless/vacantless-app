@@ -38,6 +38,8 @@ export type ReplyKitCard = {
   available: boolean;
   sites: ReplyKitSite[];
   nextTimes: string | null;
+  /** S870a: the next 2 open viewing times, short ("Tue Dec 8 at 6 PM, Wed Dec 9 at 5:30 PM"), for the screenshot shortcut. */
+  nextTwoTimes?: string | null;
   hasViewingTimes: boolean;
   /** S750: the line Facebook shows on the chat, e.g. "CA$1,250 · 1 Bed 1 Bath Apartment". */
   facebookTitle: string | null;
@@ -98,12 +100,45 @@ export function nextTimesLabel(days: DaySlots[], weekdayLong: (dayKey: string) =
   return `${weekdayLong(day.dayKey)} at ${list}${suffix ? ` ${suffix}` : ""}`;
 }
 
+/** S870a: "6:00 PM" -> "6 PM"; "5:30 PM" stays. */
+function shortTime(label: string): string {
+  return label.replace(/:00(?= [AP]M$)/, "");
+}
+
+/** S870a: "Tue Dec 8" for a YYYY-MM-DD day key (a calendar day, no time zone shift). */
+export function shortDayLabel(dayKey: string): string {
+  const d = new Date(`${dayKey}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dayKey;
+  const wd = d.toLocaleDateString("en-CA", { weekday: "short", timeZone: "UTC" }).replace(/\.$/, "");
+  const mo = d.toLocaleDateString("en-CA", { month: "short", timeZone: "UTC" }).replace(/\.$/, "");
+  return `${wd} ${mo} ${d.getUTCDate()}`;
+}
+
+/**
+ * S870a: the next 2 open viewing times for the screenshot shortcut's reply:
+ * the first time on each of the next 2 open days ("Tue Dec 8 at 6 PM, Wed Dec
+ * 9 at 5:30 PM"). One open day only: its first 2 times ("Tue Dec 8 at 6 PM or
+ * 6:30 PM"). One time only: that time. Null when none.
+ */
+export function nextTwoTimesLabel(days: DaySlots[], dayLabel: (dayKey: string) => string = shortDayLabel): string | null {
+  const open = days.filter((d) => d.slots.length > 0);
+  if (open.length === 0) return null;
+  if (open.length === 1) {
+    const [a, b] = open[0].slots;
+    return `${dayLabel(open[0].dayKey)} at ${shortTime(a.label)}${b ? ` or ${shortTime(b.label)}` : ""}`;
+  }
+  return open
+    .slice(0, 2)
+    .map((d) => `${dayLabel(d.dayKey)} at ${shortTime(d.slots[0].label)}`)
+    .join(", ");
+}
+
 /** The cards for the page: rentals that are available, or rented with a live ad still up. */
 export function buildReplyKitCards(input: {
   appUrl: string;
   properties: ReplyKitProperty[];
   posts: ReplyKitPost[];
-  timesByProperty: Map<string, { hasViewingTimes: boolean; nextTimes: string | null }>;
+  timesByProperty: Map<string, { hasViewingTimes: boolean; nextTimes: string | null; nextTwoTimes?: string | null }>;
   /** Photo URLs per rental, already in the rental's order (cover first). */
   photosByProperty?: Map<string, string[]>;
   /** S812: each rental's details with the account and building defaults already merged in. */
@@ -148,6 +183,7 @@ export function buildReplyKitCards(input: {
       available,
       sites,
       nextTimes: t.nextTimes,
+      nextTwoTimes: t.nextTwoTimes ?? null,
       hasViewingTimes: t.hasViewingTimes,
       facebookTitle: facebookChatTitle(prop),
       photos: (input.photosByProperty?.get(prop.id) ?? []).slice(0, 3),

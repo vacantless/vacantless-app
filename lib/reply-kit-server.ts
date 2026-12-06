@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateSlots, type Availability } from "@/lib/booking";
 import { sortPhotos } from "@/lib/photos";
-import { buildReplyKitCards, longDayLabel, nextTimesLabel, type ReplyKitCard, type ReplyKitPost, type ReplyKitProperty } from "@/lib/reply-kit";
+import { buildReplyKitCards, longDayLabel, nextTimesLabel, nextTwoTimesLabel, type ReplyKitCard, type ReplyKitPost, type ReplyKitProperty } from "@/lib/reply-kit";
 import type { UnitFeatures } from "@/lib/property-features";
 import {
   POLICY_PROFILE_COLUMNS,
@@ -39,7 +39,7 @@ export async function loadReplyKitCards(
     .limit(500);
   const posts = (postRows ?? []) as ReplyKitPost[];
 
-  const timesByProperty = new Map<string, { hasViewingTimes: boolean; nextTimes: string | null }>();
+  const timesByProperty = new Map<string, { hasViewingTimes: boolean; nextTimes: string | null; nextTwoTimes: string | null }>();
   await Promise.all(
     properties
       .filter((p) => p.status === "available")
@@ -51,6 +51,7 @@ export async function loadReplyKitCards(
           timesByProperty.set(p.id, {
             hasViewingTimes: days.some((d) => d.slots.length > 0),
             nextTimes: nextTimesLabel(days, longDayLabel),
+            nextTwoTimes: nextTwoTimesLabel(days),
           });
         } catch {
           // Keep the default wording when times can't be read.

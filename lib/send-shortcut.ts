@@ -244,25 +244,35 @@ export function shortcutReply(input: {
       const want2 = replySiteKey(input.site);
       const site2 = card.sites.find((x) => x.key === want2) ?? card.sites.find((x) => x.key === "direct") ?? card.sites[0];
       const [a1, a2] = answers as NonNullable<(typeof answers)[number]>[];
-      return {
-        text: answerReplyText({
-          answer: { ...a1, text: `${a1.text} ${a2.text}` },
-          bookingUrl: site2.bookingUrl,
-          hasViewingTimes: card.hasViewingTimes,
-          renterName: input.renterName,
-        }),
-        why: "ok",
-      };
+      const both = answerReplyText({
+        answer: { ...a1, text: `${a1.text} ${a2.text}` },
+        bookingUrl: site2.bookingUrl,
+        hasViewingTimes: card.hasViewingTimes,
+        renterName: input.renterName,
+      });
+      return { text: withNextTwoTimes(both, site2.bookingUrl, card, null), why: "ok" };
     }
   }
   const fromTopic = card.available ? (two[0] ?? answerKeyForTopic(input.topic)) : "first";
   if (fromTopic === "none") return { text: null, why: "no_answer" };
   const key = !card.available || fromTopic === "first" ? null : fromTopic ?? answerKeyForQuestion(input.question);
   if (key && !card.answers.some((a) => a.key === key)) return { text: null, why: "no_answer" };
-  return {
-    text: replyKitText({ card, site, phone: input.phone, renterName: input.renterName, answerKey: key }),
-    why: "ok",
-  };
+  // S870a: the shortcut names the next 2 open times itself, so the card's
+  // first-day list ("The next open times are ...") is left out here.
+  const text = replyKitText({ card: card.nextTwoTimes ? { ...card, nextTimes: null } : card, site, phone: input.phone, renterName: input.renterName, answerKey: key });
+  return { text: withNextTwoTimes(text, site.bookingUrl, card, key), why: "ok" };
+}
+
+/**
+ * S870a: "Next open viewings: Tue Dec 8 at 6 PM, Wed Dec 9 at 5:30 PM." right
+ * after the booking link (Noam, 2026-12-06). Only for an available rental with
+ * open times; never on a by-request rental (it keeps "Request a viewing") and
+ * never on the "we got your form" reply.
+ */
+export function withNextTwoTimes(text: string, bookingUrl: string, card: ReplyKitCard, answerKey: string | null): string {
+  if (!card.available || !card.hasViewingTimes || !card.nextTwoTimes || answerKey === "applied") return text;
+  if (!bookingUrl || !text.includes(bookingUrl)) return text;
+  return text.replace(bookingUrl, () => `${bookingUrl} Next open viewings: ${card.nextTwoTimes}.`);
 }
 
 /** The second line the Shortcut shows under the saved line. */
