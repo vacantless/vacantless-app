@@ -24,7 +24,7 @@ function ok(name: string, cond: boolean, extra?: unknown) {
 }
 
 // 1. The four kinds and their events.
-ok("four kinds", PUSH_KINDS.map((k) => k.kind).join(",") === "renter,viewing,emergency,rent_failed");
+ok("five kinds", PUSH_KINDS.map((k) => k.kind).join(",") === "renter,viewing,emergency,rent_failed,pay_approval");
 const keys = new Set(NOTIFICATION_EVENTS.map((e) => e.key));
 const allEvents = PUSH_KINDS.flatMap((k) => k.events);
 ok("every alert event exists", allEvents.every((e) => keys.has(e)), allEvents.filter((e) => !keys.has(e)));

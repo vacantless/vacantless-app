@@ -3,7 +3,7 @@
 // phone shows. No I/O here; lib/push-server.ts sends, scripts/test-s861-push.ts
 // tests this file.
 
-export type PushKind = "renter" | "viewing" | "emergency" | "rent_failed";
+export type PushKind = "renter" | "viewing" | "emergency" | "rent_failed" | "pay_approval";
 
 export type PushKindInfo = {
   kind: PushKind;
@@ -43,6 +43,13 @@ export const PUSH_KINDS: readonly PushKindInfo[] = [
     kind: "rent_failed",
     label: "A rent payment fails",
     hint: "A tenant's rent debit is refused by their bank. Account owners only.",
+    events: [],
+  },
+  {
+    // S869g: the helper is at a site's Pay step and asks before paying.
+    kind: "pay_approval",
+    label: "A site fee needs approval",
+    hint: "The helper is at a site's Pay step and asks before paying. Approvers only.",
     events: [],
   },
 ];

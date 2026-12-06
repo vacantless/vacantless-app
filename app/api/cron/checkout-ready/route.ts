@@ -8,6 +8,8 @@ import { siteName } from "@/lib/ads-still-up";
 import { shortAddress } from "@/lib/posting-coverage";
 import { checkoutReadyAction, checkoutReadyEmail } from "@/lib/checkout-ready";
 import { claimNull } from "@/lib/claim-stamp";
+import { closeUnreportedPayRequests } from "@/lib/helper-pay-server";
+import { HELPER_PAY_REPORT_GRACE_MS } from "@/lib/helper-pay";
 
 // S829c: email the landlord when the robot leaves a paid ad waiting at a
 // site's checkout, and remind once 4 hours later if it is still unpaid
@@ -54,6 +56,8 @@ export async function GET(req: NextRequest) {
   if (!admin) return NextResponse.json({ ok: false, reason: "service_role_not_configured" }, { status: 500 });
   const dry = req.nextUrl.searchParams.get("dry") === "1";
   const now = Date.now();
+  // S869g: a helper Pay pass that was used but never reported counts as paid after 30 minutes.
+  if (!dry) await closeUnreportedPayRequests(admin, HELPER_PAY_REPORT_GRACE_MS).catch(() => 0);
 
   const { data: rows, error } = await admin
     .from("distribution_run_items")

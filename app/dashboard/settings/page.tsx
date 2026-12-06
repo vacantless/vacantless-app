@@ -55,6 +55,8 @@ import { orgShowsPostLease } from "@/lib/post-lease-surface";
 import { messageSetupFlash } from "@/lib/message-setup-save";
 import { PageHeader, IconTile } from "@/components/ui";
 import { TeamSection } from "./team-section";
+import { HelperPayCard } from "./helper-pay-card";
+import { loadPayApproverChoices, loadPaySettings } from "@/lib/helper-pay-server";
 import { roleCan } from "@/lib/roles";
 import {
   facebookOAuthConfigured,
@@ -371,6 +373,7 @@ export default async function SettingsPage(
       fb?: string; // Distribution → Facebook Page connect/disconnect flash (S705)
       team?: string; // S744: Team tab flash
       helpsetup?: string; // S830d: "Have someone set it up for me" from Getting started
+      helper_pay?: string; // S869g: Posting -> Helper may pay approved site fees flash
     }>;
   }
 ) {
@@ -766,6 +769,11 @@ export default async function SettingsPage(
   } catch {
     alertMobile = null;
   }
+  // S869g: the helper Pay switch, read only on the Posting tab. Off when there is no row.
+  const payAdmin = tab === "distribution" ? createAdminClient() : null;
+  const [paySettings, payTeammates] = payAdmin
+    ? await Promise.all([loadPaySettings(payAdmin, org.id), loadPayApproverChoices(payAdmin, org.id)])
+    : [null, []];
 
   return (
     <div>
@@ -2000,6 +2008,15 @@ export default async function SettingsPage(
             })}
           </div>
           </>)}
+          {paySettings ? (
+            <HelperPayCard
+              settings={paySettings}
+              teammates={payTeammates}
+              isOwner={currentOrgRole != null && roleCan(currentOrgRole, "manage_billing")}
+              alertMobile={alertMobile}
+              saved={searchParams.helper_pay ?? null}
+            />
+          ) : null}
         </div>
       )}
 

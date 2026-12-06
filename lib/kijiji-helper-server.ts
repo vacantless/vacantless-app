@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordLiveAdPost } from "@/lib/marketplace-kit-server";
 import { KIJIJI_HELPER_NOTE, kijijiCaptureAction, type HelperKijijiCapture } from "@/lib/kijiji-helper-kit";
+import { attachAdLinkToPayRequest } from "./helper-pay-server";
 
 // S868h: save the Kijiji ads the helper (1.3.0+) saw the landlord post after
 // "Fill Kijiji for me". Same writes as "Save the link to your ad": a live
@@ -42,7 +43,11 @@ export async function saveHelperKijijiAds(
       url: item.url,
       note: KIJIJI_HELPER_NOTE,
     });
-    if (res.ok) done.push(item.adId);
+    if (res.ok) {
+      done.push(item.adId);
+      // S869g: the ad's link on the pay request's audit trail (does nothing when none was paid).
+      await attachAdLinkToPayRequest(admin, { organizationId: orgId, propertyId: item.propertyId, channel: "kijiji", url: item.url }).catch(() => {});
+    }
   }
   return done;
 }
