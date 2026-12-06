@@ -1,3 +1,4 @@
+import { buildSiteCopyKits, type SiteCopyKit } from "@/lib/site-copy-kits";
 import { buildSiteRowNotes } from "@/lib/site-row-notes";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
 import { GROUP_SIZE_MAX, accountGroupRule } from "@/lib/group-viewing";
@@ -90,6 +91,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { MonthlyReportCard } from "./monthly-report-card";
 import { VacantHomeTaxCard } from "./vht-card";
 import { renterSourcesForRental } from "@/lib/renter-sources";
+import { bookingLinkGroupSource } from "@/lib/booking-link";
 import { postedResultsNextSteps, postedResultsSites } from "@/lib/posted-results";
 import { VideoAdCard } from "./video-ad-card";
 import { publicAddressLabel } from "@/lib/address-privacy";
@@ -469,6 +471,8 @@ type LeadRow = {
   created_at: string;
   /** S734: which site the renter came from (lib/renter-sources). */
   source: string | null;
+  /** S869c: tells the booking link apart (lib/booking-link). */
+  source_detail?: string | null;
   leased_date: string | null;
 };
 
@@ -1164,7 +1168,7 @@ export default async function PropertyDetailPage(
   const leadsEarly = early(supabase
     .from("leads")
     .select(
-      "id, name, email, phone, status, price_drop_notified_cents, listing_post_id, created_at, source, leased_date",
+      "id, name, email, phone, status, price_drop_notified_cents, listing_post_id, created_at, source, source_detail, leased_date",
     )
     .eq("property_id", p.id)
     .order("created_at", { ascending: false }));
@@ -1473,7 +1477,7 @@ export default async function PropertyDetailPage(
   const renterSources = renterSourcesForRental(
     leadRows.map((l) => ({
       id: l.id,
-      source: l.source,
+      source: bookingLinkGroupSource(l.source, l.source_detail),
       status: l.status,
       created_at: l.created_at,
       leased_date: l.leased_date,
@@ -2162,6 +2166,25 @@ export default async function PropertyDetailPage(
       photoCount: photoRows.length,
     };
   }
+  // --- S869f: copy kits for the sites a landlord posts on themselves -------
+  // Only for an account without robot posting; with it nothing changes.
+  const siteKits: SiteCopyKit[] =
+    linkIsLive && !robotPostingAccess.allowed
+      ? buildSiteCopyKits({
+          propertyId: p.id,
+          businessName: org?.name ?? null,
+          address: p.address,
+          rentCents: p.rent_cents,
+          beds: p.beds,
+          baths: p.baths,
+          description: p.description,
+          features: effectiveFeatures,
+          publicUrl,
+          posts: postRows,
+          trackedLinks: leadAttributionTrackedCopyEnabled(),
+          photoCount: photoRows.length,
+        })
+      : [];
   // --- S735: Realtor.ca through a partner agent (request, never a tile) ----
   // S747: hidden unless BROKERAGE_CARD_ENABLED=1 (Noam, 2026-11-03: keep the
   // brokerage out of view for now; no request was ever made).
@@ -5715,6 +5738,7 @@ export default async function PropertyDetailPage(
           shownChannelKeys={shownChannelKeys}
           marketplaceKit={marketplaceKit}
           kijijiKit={kijijiKit}
+          siteKits={siteKits}
           renewDueKeys={renewDueKeys}
           brokerage={brokerage}
           robotPostingAllowed={robotPostingAccess.allowed}

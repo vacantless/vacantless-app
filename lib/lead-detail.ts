@@ -15,6 +15,8 @@
 // ============================================================================
 
 import { portalLabel, normalizeUrl, normalizeText, normalizeDate } from "./listing-distribution";
+import { bookingLinkSourceLabel } from "./booking-link";
+import { siteKitSourceLabel } from "./site-copy-kits";
 import {
   PIPELINE_STAGES,
   statusLabel,
@@ -76,6 +78,20 @@ export function resolveLeadSource(input: {
   const detail = normalizeText(input.source_detail);
   const detailUrl = detail ? normalizeUrl(detail) : null;
   const isUrl = detailUrl !== null && /^https?:\/\//i.test(detailUrl);
+
+  // S869c: the account's booking link (/v/<slug>) rides utm_source, so the
+  // intake function saves it as "website" with the tag in source_detail.
+  const bookingLink = bookingLinkSourceLabel(detail);
+  if (bookingLink && (!label || label.toLowerCase() === "website")) {
+    return { label: bookingLink, url: null };
+  }
+
+  // S869f: a copy-kit site with no source of its own (Craigslist,
+  // Places4Students, Facebook groups) reads by its utm tag.
+  const kitSite = siteKitSourceLabel(detail);
+  if (kitSite && (!label || label.toLowerCase() === "website")) {
+    return { label: kitSite, url: null };
+  }
 
   if (label) {
     const friendly = FRIENDLY_SOURCE_LABELS[label.toLowerCase()] ?? label;

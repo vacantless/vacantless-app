@@ -5,6 +5,7 @@ import {
   type FeedOrgInput,
   type FeedListingInput,
 } from "@/lib/listing-feed";
+import { feedKeyMatches } from "@/lib/feed-key";
 
 // Public per-org rental syndication feed (the leasing-wedge front-of-funnel).
 // An unauthenticated aggregator crawler (Rentsync / Zumper / PadMapper) fetches
@@ -13,8 +14,12 @@ import {
 // from the SECURITY DEFINER get_org_listing_feed RPC (anon-callable; no table
 // grant to anon), so this route uses the ordinary anon server client. Only
 // status='available' listings appear, and only those carrying every required
-// field (price, photo, description, address) — the rest are dropped by the pure
+// field (price, photo, description, address); the rest are dropped by the pure
 // builder so the feed never ships an incomplete listing an aggregator rejects.
+//
+// S869c: the feed carries full addresses and the contact phone and email, and
+// renters now see the account slug (/v/<slug>). So the URL must carry
+// ?key=<key> (lib/feed-key). No key or a wrong key is a 404, like an unknown slug.
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,13 +32,16 @@ type FeedPayload = {
   listings: FeedListingInput[];
 };
 
-export async function GET(_req: NextRequest, props: { params: Promise<{ org: string }> }) {
+export async function GET(req: NextRequest, props: { params: Promise<{ org: string }> }) {
   const params = await props.params;
   // Accept "agile" or "agile.xml".
   const slug = decodeURIComponent(params.org || "")
     .replace(/\.xml$/i, "")
     .trim();
   if (!slug) {
+    return new Response("Not found", { status: 404 });
+  }
+  if (!feedKeyMatches(slug, req.nextUrl.searchParams.get("key"))) {
     return new Response("Not found", { status: 404 });
   }
 

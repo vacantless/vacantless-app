@@ -37,6 +37,8 @@
 import { FACEBOOK_RENEW_CHECK, FACEBOOK_RENEW_HOW } from "@/lib/facebook-renew";
 import { MarketplaceRow, type MarketplaceKitData } from "./marketplace-row";
 import { KijijiRow, type KijijiKitData } from "./kijiji-row";
+import { MoreSitesKits, SiteKitBody } from "./site-kit-row";
+import type { SiteCopyKit } from "@/lib/site-copy-kits";
 import { BrokerageRequestCard, type BrokerageRequestCardData } from "./brokerage-request-card";
 import type { AdPreview } from "@/lib/ad-preview";
 import { useState } from "react";
@@ -313,10 +315,13 @@ function ChannelRow({
   live = null,
   addonLocked = false,
   kijijiKit = null,
+  siteKit = null,
 }: {
   row: ResolvedRow;
   propertyId?: string;
   wizardEnabled?: boolean;
+  /** S869f: the copy kit for a held site the landlord posts themselves. */
+  siteKit?: SiteCopyKit | null;
   /** S868h: "Fill Kijiji for me" for an account without the Posting add-on. */
   kijijiKit?: KijijiKitData | null;
   /** S713: a robot site and the org has no Posting add-on. */
@@ -392,6 +397,10 @@ function ChannelRow({
         <div className="ml-10">
           <KijijiRow propertyId={propertyId as string} kit={kijijiKit as KijijiKitData} />
         </div>
+      ) : locked && siteKit && propertyId ? (
+        <div className="ml-10">
+          <SiteKitBody propertyId={propertyId} kit={siteKit} showCost={false} />
+        </div>
       ) : null}
 
       {propertyId && row.automationAction ? (
@@ -436,6 +445,7 @@ export function PublishEverywhere({
   shownChannelKeys = null,
   marketplaceKit = null,
   kijijiKit = null,
+  siteKits = [],
   brokerage = null,
   renewDueKeys = [],
   robotPostingAllowed = false,
@@ -476,6 +486,8 @@ export function PublishEverywhere({
   marketplaceKit?: MarketplaceKitData | null;
   /** S868h: the Kijiji kit the helper fills (accounts without the Posting add-on). */
   kijijiKit?: KijijiKitData | null;
+  /** S869f: copy kits for sites the landlord posts on themselves. */
+  siteKits?: SiteCopyKit[];
   /** S770: site keys whose live ad is due a renew (from lib/keep-fresh). */
   renewDueKeys?: readonly string[];
   /** S735: Realtor.ca through a partner agent (a request a person answers, never a tile). */
@@ -835,6 +847,7 @@ export function PublishEverywhere({
             listedByProfessional={String(basics.forRentBy ?? "").toLowerCase() === "professional"}
             marketplaceKit={marketplaceKit}
             kijijiKit={robotPostingAllowed ? null : kijijiKit}
+            siteKits={robotPostingAllowed ? [] : siteKits}
             brokerage={brokerage}
             robotPostingAllowed={robotPostingAllowed}
             capNotes={capNotes}
@@ -907,7 +920,10 @@ function ForYouHandoff({
   adPreview = null,
   otherRows = [],
   liveStateFor,
+  siteKits = [],
 }: {
+  /** S869f: copy kits for sites the landlord posts on themselves. */
+  siteKits?: SiteCopyKit[];
   capNotes?: Readonly<Record<string, string>>;
   /** S786: a site this rental gave away (Rentals.ca slot switch). */
   roomNotes?: Readonly<Record<string, string>>;
@@ -969,6 +985,12 @@ function ForYouHandoff({
           Posting the order is unchanged: the sites we post for you first. */}
       {(() => {
         const locked = (row: ResolvedRow) => !robotPostingAllowed && isRobotPostedChannel(row.key);
+        const kitsOpen = linkIsLive && !postingBlocker;
+        const rowKit = (row: ResolvedRow) =>
+          kitsOpen && locked(row) ? (siteKits.find((k) => k.inSiteList && k.key === row.key) ?? null) : null;
+        const listed = new Set<string>([...rows, ...otherRows].map((r) => r.key));
+        const moreKits = kitsOpen ? siteKits.filter((k) => !k.inSiteList && !listed.has(k.key)) : [];
+        const more = <MoreSitesKits propertyId={propertyId} kits={moreKits} />;
         const renderRow = (row: ResolvedRow) => (
           <ForYouRow
             key={row.key}
@@ -985,6 +1007,7 @@ function ForYouHandoff({
             listedByProfessional={listedByProfessional}
             marketplaceKit={row.key === "facebook" ? marketplaceKit : null}
             kijijiKit={row.key === "kijiji" ? kijijiKit : null}
+            siteKit={rowKit(row)}
             addonLocked={locked(row)}
             capNote={capNotes[row.key] ?? null}
             roomNote={roomNotes[row.key] ?? null}
@@ -1002,6 +1025,7 @@ function ForYouHandoff({
             live={liveStateFor ? liveStateFor(r) : null}
             addonLocked={locked(r)}
             kijijiKit={r.key === "kijiji" && linkIsLive ? kijijiKit : null}
+            siteKit={rowKit(r)}
           />
         );
         const otherBox = (list: ResolvedRow[]) =>
@@ -1019,6 +1043,7 @@ function ForYouHandoff({
             <>
               <ul className="mt-3 space-y-2.5">{rows.map(renderRow)}</ul>
               {otherBox(otherRows)}
+              {more}
             </>
           );
         }
@@ -1036,6 +1061,7 @@ function ForYouHandoff({
               {held.map(renderRow)}
             </ul>
             {otherBox(otherHeld)}
+            {more}
           </>
         );
       })()}
@@ -1071,6 +1097,7 @@ function ForYouRow({
   listedByProfessional = false,
   marketplaceKit = null,
   kijijiKit = null,
+  siteKit = null,
   addonLocked = false,
   capNote = null,
   roomNote = null,
@@ -1086,6 +1113,8 @@ function ForYouRow({
   marketplaceKit?: MarketplaceKitData | null;
   /** S868h: "Fill Kijiji for me" on a locked Kijiji row. */
   kijijiKit?: KijijiKitData | null;
+  /** S869f: the copy kit on a held Rentals.ca or Zumper row. */
+  siteKit?: SiteCopyKit | null;
   /** S713: a robot site and the org has no Posting add-on. */
   addonLocked?: boolean;
   row: ResolvedRow;
@@ -1177,7 +1206,11 @@ function ForYouRow({
       )}
 
       {locked ? (
-        kijijiSelf ? <KijijiRow propertyId={propertyId} kit={kijijiKit as KijijiKitData} /> : null
+        kijijiSelf ? (
+          <KijijiRow propertyId={propertyId} kit={kijijiKit as KijijiKitData} />
+        ) : siteKit && linkIsLive && !postingBlocked ? (
+          <SiteKitBody propertyId={propertyId} kit={siteKit} showCost={false} />
+        ) : null
       ) : postingBlocked && !isLive ? (
         <p className="mt-2 text-base leading-relaxed text-indigo-900/70">
           {blockedNeeds.length > 0 ? (

@@ -14,6 +14,7 @@ import type { DateRange, PropertyRef, RentRow } from "@/lib/statements";
 import type { WorkOrderCostRow } from "@/lib/work-orders";
 import type { LeadLite } from "@/lib/reports";
 import type { CostLite } from "@/lib/channel-costs";
+import { bookingLinkGroupSource } from "@/lib/booking-link";
 import { loadAdsDown } from "@/lib/ads-down-server";
 import { inTorontoMonth, torontoMonthBounds, torontoStamp, torontoStampOrNull } from "@/lib/toronto-month";
 
@@ -54,7 +55,7 @@ export async function loadAccountReport(
       .eq("organization_id", orgId)
       .gte("leased_at", bounds.startIso)
       .lt("leased_at", bounds.endIso),
-    db.from("leads").select("id, source, status, created_at, leased_date, property_id").eq("organization_id", orgId),
+    db.from("leads").select("id, source, source_detail, status, created_at, leased_date, property_id").eq("organization_id", orgId),
     db.from("showings").select("property_id, scheduled_at, outcome").eq("organization_id", orgId).gte("scheduled_at", bounds.startIso).lt("scheduled_at", bounds.endIso),
     db.from("marketing_costs").select("portal, label, amount_cents, spent_on").eq("organization_id", orgId),
     books
@@ -130,7 +131,14 @@ export async function loadAccountReport(
       (o) => ({ propertyId: o.property_id, address: o.address, availableSince: o.available_since, leasedAt: torontoStamp(o.leased_at), daysOnMarket: o.days_on_market }),
     ),
     // S849b: Toronto wall time (same instant), so the day test is a Toronto day.
-    leads: ((leadsRes.data ?? []) as LeadLite[]).map((l) => ({ ...l, created_at: torontoStamp(l.created_at) })),
+    // S869c: booking link renters are grouped by where the link was used.
+    leads: ((leadsRes.data ?? []) as (LeadLite & { source_detail?: string | null })[]).map(
+      ({ source_detail, ...l }): LeadLite => ({
+        ...l,
+        source: bookingLinkGroupSource(l.source, source_detail),
+        created_at: torontoStamp(l.created_at),
+      }),
+    ),
     showings: ((showRes.data ?? []) as { property_id: string | null; scheduled_at: string | null; outcome: string | null }[]).map((s) => ({
       propertyId: s.property_id,
       scheduledAt: torontoStampOrNull(s.scheduled_at),

@@ -13,6 +13,7 @@
 // gone; Connect / Disconnect Facebook Page lives in Settings. What remains below
 // Publish Everywhere is the live-ad-link list.
 
+import type { SiteCopyKit } from "@/lib/site-copy-kits";
 import type { SiteRowNote } from "@/lib/site-row-notes";
 import { slotIsStuck, type RentalsSlotChoice } from "@/lib/rentals-slots";
 import { captureNote, paidPressedAt } from "@/lib/paid-capture-note";
@@ -305,6 +306,7 @@ export function DistributeTab({
   shownChannelKeys = null,
   marketplaceKit = null,
   kijijiKit = null,
+  siteKits = [],
   brokerage = null,
   renewDueKeys = [],
   robotPostingAllowed = false,
@@ -345,6 +347,8 @@ export function DistributeTab({
   marketplaceKit?: MarketplaceKitData | null;
   /** S868h: the Kijiji kit for "Fill Kijiji for me", passed through. */
   kijijiKit?: KijijiKitData | null;
+  /** S869f: copy kits for sites the landlord posts on themselves, passed through. */
+  siteKits?: SiteCopyKit[];
   /** S770: site keys whose live ad is due a renew, for the row's Renew button. */
   renewDueKeys?: readonly string[];
   /** S735: Realtor.ca through a partner agent, passed through. */
@@ -486,6 +490,7 @@ export function DistributeTab({
         shownChannelKeys={shownChannelKeys}
         marketplaceKit={marketplaceKit}
         kijijiKit={kijijiKit}
+        siteKits={siteKits}
         renewDueKeys={renewDueKeys}
         brokerage={brokerage}
         robotPostingAllowed={robotPostingAllowed}

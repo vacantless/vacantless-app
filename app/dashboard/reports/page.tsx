@@ -1,3 +1,4 @@
+import { bookingLinkGroupSource } from "@/lib/booking-link";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
@@ -63,7 +64,7 @@ export default async function ReportsPage(
   ] = await Promise.all([
     supabase
       .from("leads")
-      .select("id, source, status, created_at, leased_date, property_id")
+      .select("id, source, source_detail, status, created_at, leased_date, property_id")
       .eq("organization_id", org.id),
     supabase
       .from("showings")
@@ -92,7 +93,10 @@ export default async function ReportsPage(
       .limit(1000),
   ]);
 
-  const allLeads = (leadsData ?? []) as LeadLite[];
+  // S869c: booking link renters are grouped by where the link was used.
+  const allLeads = ((leadsData ?? []) as (LeadLite & { source_detail?: string | null })[]).map(
+    ({ source_detail, ...l }): LeadLite => ({ ...l, source: bookingLinkGroupSource(l.source, source_detail) }),
+  );
   const allShowings = (showingsData ?? []) as ShowingLite[];
   const properties = (propsData ?? []) as PropertyLite[];
   const allFeedback = (feedbackData ?? []) as FeedbackLite[];

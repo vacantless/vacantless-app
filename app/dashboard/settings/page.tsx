@@ -1,3 +1,4 @@
+import { feedPath } from "@/lib/feed-key";
 import { CREDIT_CHECK_ONE_LINE, CREDIT_CHECK_ONTARIO_LINE, LTB_CHECK_LINE } from "@/lib/credit-check";
 import { safeTenancyBack } from "@/lib/rent-return";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -530,7 +531,9 @@ export default async function SettingsPage(
     },
     feedListings,
   );
-  const feedUrl = `${renterPageBaseUrl}/api/feed/${org.slug}`;
+  // S869c: the feed URL carries its key (lib/feed-key); the slug alone is a 404.
+  const feedPathWithKey = feedPath(org.slug);
+  const feedUrl = feedPathWithKey ? `${renterPageBaseUrl}${feedPathWithKey}` : "";
   const FEED_MISSING_LABEL: Record<FeedMissingField, string> = {
     price: "monthly rent",
     photo: "at least one photo",
@@ -1628,15 +1631,19 @@ export default async function SettingsPage(
                 <code className="min-w-[16rem] flex-1 overflow-x-auto rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
                   {feedUrl}
                 </code>
-                <CopyLinkButton path={`/api/feed/${org.slug}`} label="Copy feed URL" />
-                <a
-                  href={`/api/feed/${org.slug}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  Open feed ↗
-                </a>
+                {feedPathWithKey ? (
+                  <>
+                    <CopyLinkButton path={feedPathWithKey} label="Copy feed URL" />
+                    <a
+                      href={feedPathWithKey}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      Open feed ↗
+                    </a>
+                  </>
+                ) : null}
               </div>
 
               {/* Feed readiness - what syndicates vs what's skipped and why

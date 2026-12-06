@@ -15,6 +15,14 @@ import {
 import { StatusSelect } from "./status-select";
 import { mismatchChip } from "@/lib/screening";
 import { requestNow } from "@/lib/request-time";
+import { bookingLinkDisplaySource } from "@/lib/booking-link";
+
+// S869c: "Booking link" or "Booking link, Marketplace" when the renter came
+// through the account's booking link; else the saved source as before.
+function queueSourceLabel(source: string, sourceDetail: string | null | undefined): string {
+  const shown = bookingLinkDisplaySource(source, sourceDetail) ?? source;
+  return shown === "website" ? "your Vacantless page" : shown;
+}
 
 // TriageQueue — the Inquiries triage queue (Codex design audit #4, S377).
 // Replaces the flat chronological table (+ separate mobile cards) with a single
@@ -28,6 +36,8 @@ export type QueueLead = {
   name: string | null;
   email: string | null;
   source: string | null;
+  /** S869c: tells the booking link apart (lib/booking-link). */
+  source_detail?: string | null;
   status: LeadStatus;
   created_at: string;
   next_action_at: string | null;
@@ -180,7 +190,7 @@ function QueueRow({
         <p className="mt-1 text-sm text-gray-500 sm:truncate">
           {l.property?.address ?? "No rental linked"}
           {l.source && (
-            <span className="text-gray-400"> · via {l.source === "website" ? "your Vacantless page" : l.source}</span>
+            <span className="text-gray-400"> · via {queueSourceLabel(l.source, l.source_detail)}</span>
           )}
           <span className="text-gray-400">
             {" · "}

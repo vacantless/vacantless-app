@@ -9,6 +9,9 @@ import { loadReplyKitCards } from "@/lib/reply-kit-server";
 import { ReplyKit } from "./reply-kit";
 import { SendShortcutCard } from "./send-shortcut-card";
 import { SEND_SHORTCUT_FILE } from "@/lib/send-shortcut-copy";
+import { BookingLinkCard } from "./booking-link-card";
+import { BOOKING_LINK_FROM_MARKETPLACE, bookingLinkReplyText, bookingLinkUrl } from "@/lib/booking-link";
+import { qrSvg } from "@/lib/qr-svg";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -54,6 +57,19 @@ export default async function QuickRepliesPage(props: { searchParams?: Promise<{
       ? new Date(k.last_used_at).toLocaleString("en-CA", { timeZone: org.booking_timezone || "America/Toronto", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
       : null;
   }
+  // S869c: the account's one booking link (app/v/[slug]).
+  const bookingUrl = bookingLinkUrl(APP_URL, org.slug);
+  const marketplaceUrl = bookingLinkUrl(APP_URL, org.slug, BOOKING_LINK_FROM_MARKETPLACE);
+  const bookingQr = bookingUrl ? await qrSvg(bookingUrl, { width: 180 }) : null;
+  // The ready reply says "yes it's available", so it shows only with an open rental.
+  const { count: openRentalCount, error: openRentalError } = await supabase
+    .from("properties")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", org.id)
+    .eq("status", "available")
+    .is("archived_at", null);
+  // A failed count keeps the reply: it is the usual case.
+  const hasOpenRentals = openRentalError ? true : (openRentalCount ?? 0) > 0;
   const shortcutUrl = process.env.NEXT_PUBLIC_SEND_SHORTCUT_URL?.trim() || `${APP_URL}${SEND_SHORTCUT_FILE}`;
 
   return (
@@ -67,6 +83,15 @@ export default async function QuickRepliesPage(props: { searchParams?: Promise<{
         <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           You were signed out, so that screenshot was not saved. You are signed in now. Share the screenshot again.
         </p>
+      ) : null}
+      {bookingUrl && marketplaceUrl ? (
+        <BookingLinkCard
+          url={bookingUrl}
+          marketplaceUrl={marketplaceUrl}
+          marketplaceReply={bookingLinkReplyText(marketplaceUrl)}
+          hasOpenRentals={hasOpenRentals}
+          qr={bookingQr}
+        />
       ) : null}
       <ReplyKit cards={cards} phone={org.public_contact_phone ?? null} />
       <SendShortcutCard appUrl={APP_URL} hint={keyHint} lastUsed={keyLastUsed} shortcutUrl={shortcutUrl} />

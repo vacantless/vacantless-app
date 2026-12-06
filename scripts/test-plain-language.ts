@@ -77,6 +77,12 @@ const SURFACES: Surface[] = [
   { file: "app/dashboard/replies/page.tsx", mode: "ui" },
   { file: "app/dashboard/replies/reply-kit.tsx", mode: "ui" },
   { file: "app/dashboard/replies/send-shortcut-card.tsx", mode: "ui" },
+  // S869c: the account's booking link card and its words.
+  { file: "app/dashboard/replies/booking-link-card.tsx", mode: "ui" },
+  { file: "lib/booking-link.ts", mode: "ui" },
+  // S869f: copy kits for the sites a landlord posts on themselves.
+  { file: "app/dashboard/properties/[id]/site-kit-row.tsx", mode: "ui" },
+  { file: "lib/site-copy-kits.ts", mode: "ui" },
   // S824d+e: phone setup by QR code, and every message we send.
   { file: "app/phone/[token]/phone-setup.tsx", mode: "ui" },
   { file: "lib/phone-setup.ts", mode: "ui" },

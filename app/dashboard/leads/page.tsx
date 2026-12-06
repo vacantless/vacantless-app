@@ -35,6 +35,7 @@ type LeadRow = {
   email: string | null;
   phone: string | null;
   source: string | null;
+  source_detail?: string | null;
   status: LeadStatus;
   notes: string | null;
   created_at: string;
@@ -70,7 +71,7 @@ export default async function LeadsPage(
   const leadsQuery = supabase
     .from("leads")
     .select(
-      "id, name, email, phone, source, status, notes, created_at, next_action_at, qualified_out, qualify_out_reasons, property_id, property:properties(address, status)",
+      "id, name, email, phone, source, source_detail, status, notes, created_at, next_action_at, qualified_out, qualify_out_reasons, property_id, property:properties(address, status)",
     )
     .eq("organization_id", org.id);
   const { data } = await (q ? leadsQuery.or(renterSearchOr(q)) : leadsQuery)

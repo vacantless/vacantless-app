@@ -10,6 +10,7 @@ import type { PhotoQualityFlag } from "@/lib/photo-quality";
 import { dropboxListSharedTree, fetchDropboxSharedFile, getDropboxAccessToken } from "@/lib/dropbox-import-server";
 import { parseGroupSize } from "@/lib/group-viewing";
 import { countViewingTimes } from "@/lib/viewing-times-count";
+import { feedPath } from "@/lib/feed-key";
 import { SITES_SETUP_HREF } from "@/lib/sites-setup";
 import { isHiddenForOrg, isRobotPostedChannel, usesDeskAllowance } from "@/lib/posting-lanes";
 import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-posting-access";
@@ -3499,7 +3500,8 @@ async function stageDistributionRunForProperty({
     availabilityWindowCount: availabilityCount ?? 0,
   });
   const publicUrl = `/r/${propertyId}`;
-  const orgFeedUrl = org.slug ? `/api/feed/${org.slug}` : null;
+  // S869c: the feed URL carries its key (lib/feed-key).
+  const orgFeedUrl = feedPath(org.slug);
   const networkFeedEnabled = Boolean(process.env.NETWORK_FEED_TOKEN?.trim());
 
   const contextForChannel = (channel: PublishChannelKey): PublishChannelContext => {

@@ -34,6 +34,8 @@ import {
 import { Icons } from "@/components/icons";
 import { LaunchChecklist } from "./launch-checklist";
 import { GettingStartedCard } from "./getting-started-card";
+import { BookingLinkCard } from "./replies/booking-link-card";
+import { BOOKING_LINK_FROM_MARKETPLACE, bookingLinkReplyText, bookingLinkUrl } from "@/lib/booking-link";
 import { deriveRentIncrease } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import { RentIncreaseRow } from "@/components/rent-increase-card";
@@ -116,6 +118,10 @@ export default async function OverviewPage(props: OverviewPageProps) {
     process.env.ONBOARDING_WIZARD_ENABLED,
   );
   const timeZone = org.booking_timezone ?? "America/Toronto";
+  // S869c: the account's one booking link (app/v/[slug]).
+  const bookingAppUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://app.vacantless.com").replace(/\/+$/, "");
+  const bookingLink = bookingLinkUrl(bookingAppUrl, org.slug);
+  const bookingLinkMarketplace = bookingLinkUrl(bookingAppUrl, org.slug, BOOKING_LINK_FROM_MARKETPLACE);
   const user = await getRequestUser();
   const { data: myAgentRows } = org
     ? await supabase
@@ -887,6 +893,16 @@ export default async function OverviewPage(props: OverviewPageProps) {
 
       {showCompactChecklist && (
         <LaunchChecklist checklist={checklist} variant="compact" />
+      )}
+
+      {/* S869c: the account's one booking link, once a rental is live. */}
+      {(liveRentalCount ?? 0) > 0 && bookingLink && bookingLinkMarketplace && (
+        <BookingLinkCard
+          variant="short"
+          url={bookingLink}
+          marketplaceUrl={bookingLinkMarketplace}
+          marketplaceReply={bookingLinkReplyText(bookingLinkMarketplace)}
+        />
       )}
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
