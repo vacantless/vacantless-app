@@ -195,7 +195,7 @@ function escapeHtml(s: string): string {
 
 // {{token}} substitution for operator-authored template overrides.
 function applyTokens(tpl: string, vars: Record<string, string>): string {
-  return tpl.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (m, k) =>
+  return tpl.replace(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi, (m, k) =>
     Object.prototype.hasOwnProperty.call(vars, k.toLowerCase())
       ? vars[k.toLowerCase()]
       : m

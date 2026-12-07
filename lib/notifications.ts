@@ -815,9 +815,12 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     description:
       "Once a week, if the coming week has no open viewing times, your team gets a reminder to add availability. Quiet when the calendar is covered. Defaults to members who manage inquiries; edit the recipients below.",
     tokens: ["org_name", "open_days_next_7", "viewing_times_url"],
+    // S872: the body said "has {{open_days_next_7}} open viewing day(s)", and the
+    // token filler skipped names with a digit, so Agile read "has open viewing
+    // day(s)": the opposite. The email only sends at zero, so it says "no".
     defaultSubject: "Your viewing calendar is empty for next week",
     defaultBody:
-      "{{org_name}} has {{open_days_next_7}} open viewing day(s) in the next 7 days, so renters cannot book a viewing right now.\n\nSet your viewing times: {{viewing_times_url}}\n\nOnce you add a weekly window or a specific date, this reminder will stay quiet when the coming week is covered.",
+      "{{org_name}} has no open viewing times in the next 7 days, so renters cannot book a viewing right now.\n\nSet your viewing times: {{viewing_times_url}}\n\nOnce you add a weekly window or a specific date, this reminder will stay quiet when the coming week is covered.",
     active: true,
   },
   // Same-day viewing availability tripwire (S513a). Audience operator; unlike
