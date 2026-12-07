@@ -62,6 +62,12 @@ function HelperFill({ kit }: { kit: SiteCopyKit }) {
       <p className="mt-1 text-[11.5px] text-emerald-900/80">
         Sign in to {name} first. The first time, Chrome asks to let the helper work there.
       </p>
+      {kit.helperKit.site === "rentals_ca" && !kit.helperKit.fields.some((f) => f.id.startsWith("rentalsca-util-")) ? (
+        // S872: Rentals.ca will not go past Property Details without this answer.
+        <p className="mt-1 text-[11.5px] font-semibold text-amber-800">
+          Rentals.ca needs to know which utilities are in the rent. Answer heat, hydro and water on this rental first. They are under Edit listing, Parking and utilities.
+        </p>
+      ) : null}
     </div>
   );
 }

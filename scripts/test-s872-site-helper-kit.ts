@@ -113,6 +113,9 @@ ok("page builds the kits from the copy kits", page.includes("kit.helperKit = bui
 const row = readFileSync("app/dashboard/properties/[id]/site-kit-row.tsx", "utf8");
 ok("row sends site_fill only on a click", row.includes('type: "site_fill", kit: kit.helperKit'));
 ok("row needs helper 1.4.0", row.includes("SITE_HELPER_MIN_VERSION"));
+ok("row warns when Rentals.ca utilities are unanswered", row.includes('f.id.startsWith("rentalsca-util-")'));
+const wiz = readFileSync("lib/onboarding-wizard.ts", "utf8");
+ok("getting started no longer promises robot posting", !wiz.includes("Set Live posts each rental on every connected site") && wiz.includes("HELPER_FILL_SITES"));
 
 // Every id is one the helper knows, and the helper accepts the kit. The helper
 // repo sits beside this one on Noam's Mac only; CI checks out the app alone.

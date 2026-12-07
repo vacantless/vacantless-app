@@ -1,3 +1,4 @@
+import { HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE } from "./posting-copy";
 export type OnboardingWizardStepKey =
   | "property"
   | "viewing_times"
@@ -137,7 +138,11 @@ const STEP_DEFS: StepDef[] = [
     group: "start",
     label: "Connect your rental sites",
     description:
-      "One site is enough to start. You can add the others later. Connect your Facebook Page, install the helper for Marketplace, or sign in to Kijiji, Rentals.ca or Zumper. After this, Set Live posts each rental on every connected site. If a site signs you out, we tell you.",
+      // S872: the old line promised Set Live would post to every connected site,
+      // robot-era copy; accounts made from Dec 7 2026 post their own ads (S868j). The
+      // helper's sites come from lib/posting-copy so this never runs ahead of
+      // the Web Store.
+      `One site is enough to start. You can add the others later. Connect your Facebook Page and we post each rental there for you. Add the free helper to Chrome and it fills the ${HELPER_FILL_SITES} ${KIJIJI_FILL_ON_STORE ? "forms" : "form"} for you. For the other sites you get a ready ad to copy. You press Post. If a site signs you out, we tell you.`,
     href: "/dashboard/sites?from=getting-started",
     cta: "Connect sites",
   },
