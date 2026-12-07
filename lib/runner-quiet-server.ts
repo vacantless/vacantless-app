@@ -5,7 +5,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendNotificationEmail } from "@/lib/email";
 import { adminEmails } from "@/lib/provisioning-server";
-import { runnerQuietAlertDue, runnerQuietEmail } from "@/lib/robot-heartbeat";
+import {
+  FORM_CHECK_EVENT,
+  HOME_HEARTBEAT_EVENT,
+  formCheckCatchUpDue,
+  homeHeartbeatWakeDue,
+  runnerQuietAlertDue,
+  runnerQuietEmail,
+} from "@/lib/robot-heartbeat";
+import { POST_NOW_REPO } from "@/lib/post-now";
+import { githubDispatchRequest } from "@/lib/site-signin-dispatch";
 
 export async function runRunnerQuietAlert(admin: SupabaseClient, now = new Date()): Promise<string> {
   const { data, error } = await admin
@@ -43,4 +52,63 @@ export async function runRunnerQuietAlert(admin: SupabaseClient, now = new Date(
     if (r.sent) sent++;
   }
   return sent > 0 ? "alert_sent" : "alert_not_delivered";
+}
+
+async function dispatch(event: string, token: string, fetchImpl: typeof fetch): Promise<boolean> {
+  try {
+    const { url, init } = githubDispatchRequest(token, event, {}, POST_NOW_REPO);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetchImpl(url, { ...init, signal: controller.signal });
+    clearTimeout(timer);
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * S872: wake the home heartbeat and the daily form check when GitHub's own timer
+ * missed them (robot-heartbeat homeHeartbeatWakeDue / formCheckCatchUpDue).
+ * Returns a short status for the timer's JSON, e.g. "heartbeat_woken" or "none".
+ * Best effort: never throws.
+ */
+export async function runWorkerWakeups(
+  admin: SupabaseClient,
+  now = new Date(),
+  fetchImpl: typeof fetch = fetch,
+  token: string | undefined = process.env.POST_NOW_GITHUB_TOKEN,
+): Promise<string> {
+  if (!token) return "no_token";
+  const out: string[] = [];
+  try {
+    const { data } = await admin
+      .from("worker_heartbeats")
+      .select("last_seen_at")
+      .eq("runner", "home")
+      .maybeSingle();
+    const seen = (data as { last_seen_at: string | null } | null)?.last_seen_at ?? null;
+    if (homeHeartbeatWakeDue(seen, now)) {
+      out.push((await dispatch(HOME_HEARTBEAT_EVENT, token, fetchImpl)) ? "heartbeat_woken" : "heartbeat_wake_failed");
+    }
+  } catch {
+    out.push("heartbeat_read_failed");
+  }
+  try {
+    // Cheap guard first: the catch-up only exists in one tick a day.
+    if (formCheckCatchUpDue(null, now)) {
+      const { data } = await admin
+        .from("form_checks")
+        .select("checked_at")
+        .order("checked_at", { ascending: false })
+        .limit(1);
+      const latest = ((data ?? []) as { checked_at: string }[])[0]?.checked_at ?? null;
+      if (formCheckCatchUpDue(latest, now)) {
+        out.push((await dispatch(FORM_CHECK_EVENT, token, fetchImpl)) ? "form_check_started" : "form_check_start_failed");
+      }
+    }
+  } catch {
+    out.push("form_check_read_failed");
+  }
+  return out.length ? out.join(",") : "none";
 }

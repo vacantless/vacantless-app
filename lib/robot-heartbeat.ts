@@ -116,3 +116,36 @@ export function runnerQuietEmail(lastSeenAt: string, now: Date): { subject: stri
     ].join("\n\n"),
   };
 }
+
+// S872: GitHub's own timer is not reliable for this repo (Dec 7: home-heartbeat
+// fired once in 11 hours on a 2-hour cron; form-check ran 8 hours late on Dec 6).
+// So the app's 15-minute timer (Vercel, reliable) wakes both by repository_dispatch:
+// the heartbeat when the home computer is 110+ minutes late, and the form check
+// once at 07:00 Toronto when the 06:23 run has not written a row. If the Mac is
+// really off, the woken job just waits in GitHub's queue and the 12-hour quiet
+// email still goes out, so the alert stays honest.
+export const HOME_HEARTBEAT_EVENT = "home-heartbeat";
+export const FORM_CHECK_EVENT = "form-check";
+export const HOME_WAKE_AFTER_MINUTES = 110;
+
+/** True when the home heartbeat is late enough that the app should wake it. */
+export function homeHeartbeatWakeDue(lastSeenAt: string | null | undefined, now: Date): boolean {
+  if (!lastSeenAt) return false; // never checked in: no home computer set up
+  const seen = Date.parse(lastSeenAt);
+  if (!Number.isFinite(seen)) return false;
+  return (now.getTime() - seen) / 60_000 >= HOME_WAKE_AFTER_MINUTES;
+}
+
+/**
+ * True in the one 15-minute tick from 12:00 UTC (07:00 Toronto in winter, 08:00
+ * in summer) when no form check has been written since 11:00 UTC today, so the
+ * catch-up run finishes before the 8 AM health email in winter.
+ */
+export function formCheckCatchUpDue(latestCheckedAt: string | null | undefined, now: Date): boolean {
+  const h = now.getUTCHours();
+  const m = now.getUTCMinutes();
+  if (h !== 12 || m >= 15) return false;
+  const since = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 11, 0, 0);
+  const latest = latestCheckedAt ? Date.parse(latestCheckedAt) : NaN;
+  return !(Number.isFinite(latest) && latest >= since);
+}

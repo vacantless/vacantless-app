@@ -41,7 +41,7 @@ import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-pos
 import { standingApprovalApplies, standingApprovalAudit, STANDING_APPROVAL_SOURCE } from "@/lib/posting-autopilot";
 import { triggerPostNow } from "@/lib/post-now";
 import { shouldNudgePostNow, NUDGE_UNTIL_MINUTES } from "@/lib/robot-heartbeat";
-import { runRunnerQuietAlert } from "@/lib/runner-quiet-server";
+import { runRunnerQuietAlert, runWorkerWakeups } from "@/lib/runner-quiet-server";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
 import {
   daysParked,
@@ -99,6 +99,8 @@ type Summary = {
   postNowNudge?: boolean;
   /** S871: the home computer quiet 12+ hours: one staff email per quiet spell. */
   runnerQuiet?: string;
+  /** S872: the app woke a late home heartbeat or a missed form check. */
+  workerWakeups?: string;
   /**
    * S681: why the sweep did nothing, when it did nothing. The first version
    * returned a bare 0 on error, so a swallowed PostgREST failure looked exactly
@@ -395,6 +397,12 @@ export async function GET(req: NextRequest) {
     base.runnerQuiet = await runRunnerQuietAlert(admin);
   } catch {
     base.runnerQuiet = "error";
+  }
+  // S872: GitHub's timer misses runs; wake the heartbeat and form check from here.
+  try {
+    base.workerWakeups = await runWorkerWakeups(admin);
+  } catch {
+    base.workerWakeups = "error";
   }
 
   // Env dark gate (posting only).
