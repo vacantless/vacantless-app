@@ -61,7 +61,14 @@ if (existsSync(`${ext}/facebook-watch.js`)) {
   ok("helper reads only the menu on screen (S775)", watch.includes(".filter((m) => m.getClientRects().length > 0)"));
   ok("bridge answers get_renew_waits and forgets saved ones", bridge.includes('data.type === "get_renew_waits"') && bridge.includes('data.type === "renew_waits_saved"'));
   // S828x: 1.2.7 keeps the renew-wait report.
-  ok("helper version is 1.2.6 or later", /VERSION: "1\.2\.([6-9]|\d\d)"/.test(config) && /"version": "1\.2\.([6-9]|\d\d)"/.test(readFileSync(`${ext}/manifest.json`, "utf8")));
+  // S872: any version from 1.2.6 on (the old check read 1.2.x only and failed from 1.3.0).
+  const atLeast126 = (v: string | undefined) => {
+    const [a, b, c] = String(v ?? "").split(".").map(Number);
+    return a > 1 || (a === 1 && (b > 2 || (b === 2 && c >= 6)));
+  };
+  const cfgVersion = /VERSION: "(\d+\.\d+\.\d+)"/.exec(config)?.[1];
+  const manVersion = /"version": "(\d+\.\d+\.\d+)"/.exec(readFileSync(`${ext}/manifest.json`, "utf8"))?.[1];
+  ok("helper version is 1.2.6 or later", atLeast126(cfgVersion) && atLeast126(manVersion));
 }
 
 console.log(`helper-renew-wait: ${p} passed, ${f} failed`);

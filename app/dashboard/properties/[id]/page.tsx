@@ -334,6 +334,8 @@ import type { BrokerageRequestCardData } from "./brokerage-request-card";
 import type { MarketplaceKitData } from "./marketplace-row";
 import type { KijijiKitData } from "./kijiji-row";
 import { buildKijijiHelperKit, kijijiCopyDetails } from "@/lib/kijiji-helper-kit";
+import { buildSiteHelperKit } from "@/lib/site-helper-kit";
+import { readIngestAddress } from "@/lib/ingest-address-server";
 import type { AddressDisplayMode } from "@/lib/address-privacy";
 import { shareLinkStatus } from "@/lib/documents";
 import { requestNow } from "@/lib/request-time";
@@ -2185,6 +2187,31 @@ export default async function PropertyDetailPage(
           photoCount: photoRows.length,
         })
       : [];
+  // --- S872: "Fill Rentals.ca for me" / "Fill Zumper for me" (helper 1.4.0+) --
+  // Same accounts as the copy kits. The helper fills the site's own form on the
+  // landlord's account; the landlord picks the plan and presses Publish.
+  if (siteKits.some((k) => k.key === "rentals_ca" || k.key === "zumper")) {
+    const leadEmail = (org?.id ? await readIngestAddress(supabase, org.id) : null) || org?.public_contact_email || null;
+    const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: org?.booking_timezone || DEFAULT_TIME_ZONE });
+    for (const kit of siteKits) {
+      if (kit.key !== "rentals_ca" && kit.key !== "zumper") continue;
+      kit.helperKit = buildSiteHelperKit(kit.key, {
+        propertyId: p.id,
+        address: p.address,
+        rentCents: p.rent_cents,
+        beds: p.beds,
+        baths: p.baths,
+        title: kit.fields.find((x) => x.id === "title")?.value ?? "",
+        description: kit.fields.find((x) => x.id === "description")?.value ?? "",
+        features: effectiveFeatures,
+        unitType: p.unit_type,
+        photoUrls: photoRows.map((row) => row.url),
+        todayIso,
+        contactEmail: leadEmail,
+        contactPhone: org?.public_contact_phone ?? null,
+      });
+    }
+  }
   // --- S735: Realtor.ca through a partner agent (request, never a tile) ----
   // S747: hidden unless BROKERAGE_CARD_ENABLED=1 (Noam, 2026-11-03: keep the
   // brokerage out of view for now; no request was ever made).

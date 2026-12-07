@@ -8,6 +8,7 @@
 // Places4Students are not, so they save under "other" with the site name as
 // the label, which the check and the lead source both already allow. Facebook
 // groups stay copy only: one post per group, so there is no single ad link.
+import type { SiteHelperKit } from "./site-helper-kit";
 import { firstRunCostLine, channelByKey } from "./distribution-channels";
 import {
   buildHeadline,
@@ -256,6 +257,8 @@ export type SiteCopyKit = {
   copyOnlyNote: string | null;
   liveUrl: string | null;
   inSiteList: boolean;
+  /** S872: what the helper (1.4.0+) fills on this site; Rentals.ca and Zumper only, set by the page. */
+  helperKit?: SiteHelperKit | null;
 };
 
 export type SiteCopyKitInput = {

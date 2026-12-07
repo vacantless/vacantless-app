@@ -1,12 +1,70 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SiteCopyKit } from "@/lib/site-copy-kits";
+import { MARKETPLACE_HELPER_APP_SOURCE, isHelperPong, versionAtLeast } from "@/lib/marketplace-helper";
+import { SITE_HELPER_MIN_VERSION, siteHelperName } from "@/lib/site-helper-kit";
 import { addListingPost } from "../actions";
 
 // S869f: a copy kit for a site the landlord posts on themselves. Every part
 // of the ad has its own Copy button. Where the site's ad link can be saved,
 // pasting it marks the ad as posted.
+
+// S872: is a helper that fills Rentals.ca and Zumper (1.4.0+) in this Chrome?
+// Same ping and pong as the Kijiji row.
+function useSiteHelper(enabled: boolean): "unknown" | "absent" | "old" | "ready" {
+  const [state, setState] = useState<"unknown" | "absent" | "old" | "ready">("unknown");
+  useEffect(() => {
+    if (!enabled) return;
+    let answered = false;
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin) return;
+      if (!isHelperPong(event.data)) return;
+      answered = true;
+      setState(versionAtLeast(event.data.version, SITE_HELPER_MIN_VERSION) ? "ready" : "old");
+    };
+    window.addEventListener("message", onMessage);
+    const ping = () => window.postMessage({ source: MARKETPLACE_HELPER_APP_SOURCE, type: "ping" }, window.location.origin);
+    const timers = [0, 600, 1500, 3000].map((ms) => window.setTimeout(ping, ms));
+    const giveUp = window.setTimeout(() => {
+      if (!answered) setState("absent");
+    }, 3500);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      timers.forEach((t) => window.clearTimeout(t));
+      window.clearTimeout(giveUp);
+    };
+  }, [enabled]);
+  return state;
+}
+
+function HelperFill({ kit }: { kit: SiteCopyKit }) {
+  const helper = useSiteHelper(!!kit.helperKit);
+  if (!kit.helperKit || helper !== "ready") return null;
+  const name = siteHelperName(kit.helperKit.site);
+  return (
+    <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+      <p className="text-[12.5px] text-emerald-900">
+        The Vacantless helper fills {name}&apos;s form for you, photos included, one step at a time. At the end you choose the site&apos;s fee, if any, and press Post yourself.
+      </p>
+      <button
+        type="button"
+        onClick={() =>
+          window.postMessage(
+            { source: MARKETPLACE_HELPER_APP_SOURCE, type: "site_fill", kit: kit.helperKit },
+            window.location.origin,
+          )
+        }
+        className="mt-2 rounded-lg bg-emerald-700 px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-emerald-800"
+      >
+        Fill {name} for me →
+      </button>
+      <p className="mt-1 text-[11.5px] text-emerald-900/80">
+        Sign in to {name} first. The first time, Chrome asks to let the helper work there.
+      </p>
+    </div>
+  );
+}
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -122,6 +180,7 @@ export function SiteKitBody({
           {open ? "Hide copy kit" : "Copy kit"}
         </button>
       </div>
+      <HelperFill kit={kit} />
       {open ? <KitFields propertyId={propertyId} kit={kit} /> : null}
     </div>
   );
