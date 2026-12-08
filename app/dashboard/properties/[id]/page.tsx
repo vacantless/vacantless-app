@@ -163,6 +163,7 @@ import {
 } from "@/lib/listing-details";
 import { UnitJourneyLine } from "@/components/unit-journey-line";
 import { MarkRentedCard } from "./mark-rented-card";
+import { RentedByCard } from "./rented-by-card";
 import {
   LAUNDRY_OPTIONS,
   laundryLabel,
@@ -1050,6 +1051,7 @@ export default async function PropertyDetailPage(
       fbdown?: string;
       /** S845: just marked rented from the rental page. */
       rented?: string;
+      rented_by?: string;
       /** S761: sites updating after an edit ("rentals_ca,zumper,hand:kijiji"). */
       adupdate?: string;
       dated?: string; // S830g: dated-line fix result
@@ -4006,6 +4008,20 @@ export default async function PropertyDetailPage(
           posts={postRows}
           crewMarked={!!journey?.gap?.includes("marked it rented")}
         />
+      )}
+
+      {searchParams.rented_by === "1" && (
+        <p className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-900">
+          Saved. That renter is marked Rented.
+        </p>
+      )}
+      {searchParams.rented_by === "0" && (
+        <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          Not saved. Another renter on this rental is already marked Rented.
+        </p>
+      )}
+      {p.status === "leased" && !unitArchived && (
+        <RentedByCard propertyId={p.id} organizationId={p.organization_id} />
       )}
 
       {/* S810: the demand check sits under the progress line, so how the ad

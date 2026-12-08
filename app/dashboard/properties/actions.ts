@@ -235,7 +235,7 @@ import { sqftToSave } from "@/lib/sqft-estimate-server";
 import { copyBuildingPhotosTo, spreadBuildingPhotos } from "@/lib/building-photos-server";
 import { handleLeaseupAdLifecycle } from "@/lib/leaseup-takedown";
 import { notifyWaitingRentersRented } from "@/lib/rented-notice-server";
-import { markLeaseWinner } from "@/lib/lease-winner-server";
+import { markLeaseWinner, setRentedBy } from "@/lib/lease-winner-server";
 import { notifyAdsStillUp } from "@/lib/ads-still-up-server";
 import { takeDownFacebookPagePosts } from "@/lib/facebook-page-takedown";
 import { queueRobotTakedowns, robotTakedownPending } from "@/lib/robot-takedown";
@@ -2582,7 +2582,14 @@ export async function markPropertyRented(formData: FormData) {
       }
     }
     const steps: Array<() => Promise<unknown>> = [
-      () => markLeaseWinner({ client: supabase, organizationId: org.id, propertyId: id }),
+      // S873: "Who rented it?" on the card; empty keeps the signed-offer rule.
+      () =>
+        markLeaseWinner({
+          client: supabase,
+          organizationId: org.id,
+          propertyId: id,
+          choice: String(formData.get("rented_by") ?? ""),
+        }),
       () => takeDownFacebookPagePosts({ supabase, organizationId: org.id, propertyId: id }),
       () => queueRobotTakedowns({ supabase, organizationId: org.id, propertyId: id }),
       () => notifyAdsStillUp({ supabase, org, propertyId: id }),
@@ -2601,6 +2608,24 @@ export async function markPropertyRented(formData: FormData) {
   revalidatePropertyList();
   revalidatePath(back);
   redirect(`${back}?rented=1#ads-still-up`);
+}
+
+/** S873: on a rental already marked rented, record which renter rented it. */
+export async function setPropertyRentedBy(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  if (!id) redirect("/dashboard/properties");
+  const back = `/dashboard/properties/${encodeURIComponent(id)}`;
+  await requireCapability("manage_properties", `${back}?forbidden=1`);
+  const org = await getCurrentOrg();
+  if (!org) redirect("/onboarding");
+  const leadId = String(formData.get("rented_by") ?? "").trim();
+  let saved = false;
+  if (leadId) {
+    const supabase = createClient();
+    saved = await setRentedBy({ client: supabase, organizationId: org.id, propertyId: id, leadId });
+  }
+  revalidatePath(back);
+  redirect(`${back}?rented_by=${saved ? "1" : "0"}`);
 }
 
 export async function unarchiveProperty(formData: FormData) {
