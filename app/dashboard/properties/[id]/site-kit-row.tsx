@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { SiteCopyKit } from "@/lib/site-copy-kits";
-import { MARKETPLACE_HELPER_APP_SOURCE, isHelperPong, versionAtLeast } from "@/lib/marketplace-helper";
+import { MARKETPLACE_HELPER_APP_SOURCE, MARKETPLACE_HELPER_INSTALL_URL, isHelperPong, versionAtLeast } from "@/lib/marketplace-helper";
+import { KIJIJI_FILL_ON_STORE } from "@/lib/posting-copy";
 import { SITE_HELPER_MIN_VERSION, siteHelperName } from "@/lib/site-helper-kit";
 import { addListingPost } from "../actions";
 
@@ -40,8 +41,27 @@ function useSiteHelper(enabled: boolean): "unknown" | "absent" | "old" | "ready"
 
 function HelperFill({ kit }: { kit: SiteCopyKit }) {
   const helper = useSiteHelper(!!kit.helperKit);
-  if (!kit.helperKit || helper !== "ready") return null;
+  if (!kit.helperKit) return null;
   const name = siteHelperName(kit.helperKit.site);
+  // S873: the Store helper (1.5.2) fills this site, so point at it when it is missing or old.
+  if (KIJIJI_FILL_ON_STORE && helper === "old") {
+    return (
+      <p className="mt-2 text-[12px] text-amber-800">
+        Your Vacantless helper is an older version. Update it in Chrome, then reload this page, and it fills {name}&apos;s form for you.
+      </p>
+    );
+  }
+  if (KIJIJI_FILL_ON_STORE && helper === "absent") {
+    return (
+      <p className="mt-2 text-[12px] text-gray-600">
+        <a href={MARKETPLACE_HELPER_INSTALL_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-indigo-700 hover:underline">
+          Get the helper
+        </a>{" "}
+        for Chrome on a computer and it fills {name}&apos;s form for you, photos included.
+      </p>
+    );
+  }
+  if (helper !== "ready") return null;
   return (
     <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
       <p className="text-[12.5px] text-emerald-900">

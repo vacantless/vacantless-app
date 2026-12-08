@@ -8,7 +8,7 @@ import {
 } from "@/lib/marketplace-helper";
 
 // S751: tell a new landlord about the Vacantless helper (the Chrome extension
-// that fills the Facebook Marketplace form). Optional and not counted as a
+// that fills the Marketplace form; S873: Kijiji, Rentals.ca and Zumper too). Optional and not counted as a
 // setup step: whether it is installed is only known in this browser, so the
 // tip asks the helper itself (the same ping the dashboard sync uses) and says
 // "installed" only when the helper answers.
@@ -35,16 +35,16 @@ export function HelperInstallTip() {
       className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm"
     >
       <h2 id="helper-tip-title" className="font-semibold text-gray-900">
-        The Vacantless helper for Facebook Marketplace
+        The Vacantless helper for Chrome
       </h2>
       {installed ? (
         <p className="mt-1 text-sm leading-relaxed text-gray-600">
-          The helper is installed in this browser. On a rental&apos;s Marketplace row, it fills the Marketplace form for
-          you, photos included.
+          The helper is installed in this browser. On a rental&apos;s Marketplace, Kijiji, Rentals.ca and Zumper rows, it
+          fills each site&apos;s form for you, photos included.
         </p>
       ) : (
         <p className="mt-1 text-sm leading-relaxed text-gray-600">
-          Facebook lets only you post a rental on Marketplace, from your own profile. On a computer,{" "}
+          Rental sites let only you post your ad, from your own account. On a computer,{" "}
           <a
             href={MARKETPLACE_HELPER_INSTALL_URL}
             target="_blank"
@@ -53,8 +53,8 @@ export function HelperInstallTip() {
           >
             add the free Vacantless helper to Chrome
           </a>{" "}
-          and it fills the Marketplace form for you, photos included. Facebook only lets a person press Post there;
-          the helper does the typing. You don&apos;t need it for the other rental sites.
+          and it fills the Marketplace, Kijiji, Rentals.ca and Zumper forms for you, photos included. You press Post;
+          the helper does the typing. Other sites get a ready kit to copy.
         </p>
       )}
     </section>

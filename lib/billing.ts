@@ -942,7 +942,7 @@ export const POSTING_ADDON_NOTE_ON_SALE = "Part of the Posting add-on. $49 a mon
 // S868j: true for every account (a new one never had a free robot rental).
 export const POSTING_ADDON_NOTE_NOT_SOLD =
   KIJIJI_FILL_ON_STORE
-    ? "Post this one yourself. Kijiji: we fill the form, you press Post, with the helper on a computer. Other sites: a ready kit with your booking link."
+    ? "Post this one yourself. On a computer the helper fills the form and you press Post. Or copy the ready kit with your booking link."
     : "Post this one yourself with the ready kit and your booking link.";
 export const POSTING_ADDON_NOTE = POSTING_ADDON_ON_SALE ? POSTING_ADDON_NOTE_ON_SALE : POSTING_ADDON_NOTE_NOT_SOLD;
 export const POSTING_ADDON_HREF = "/dashboard/billing#posting-addon";

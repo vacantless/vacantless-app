@@ -529,7 +529,7 @@ const HOW_STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Press Set Live",
-    body: "Your rental goes up on your Facebook Page, and the Marketplace kit fills in the Marketplace form. Put your booking link in any Kijiji, Rentals.ca or Zumper ad. Every renter lands in the same place.",
+    body: "Your rental goes up on your Facebook Page, and on a computer the helper fills the Marketplace, Kijiji, Rentals.ca and Zumper forms. You press Post. Put your booking link in any other ad. Every renter lands in the same place.",
   },
   {
     title: "Show up",

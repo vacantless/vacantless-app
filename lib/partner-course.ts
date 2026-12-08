@@ -127,7 +127,7 @@ export const LESSONS: Lesson[] = [
     checks: [],
     reading: [
       "Most landlords spend their evenings answering the same Marketplace questions. Vacantless drafts the reply with the booking link, and Quick replies answer a chat in one tap.",
-      `The ad goes to the landlord's Facebook Page, and the helper fills the ${HELPER_FILL_SITES} form for the landlord to press Post. ${KIT_SITES_LINE.replace(": a ready kit to copy", " get a ready kit with the booking link")}. When the unit rents, Vacantless lists every ad still up.`,
+      `The ad goes to the landlord's Facebook Page, and the helper fills the ${HELPER_FILL_SITES} ${KIJIJI_FILL_ON_STORE ? "forms" : "form"} for the landlord to press Post. ${KIT_SITES_LINE.replace(": a ready kit to copy", " get a ready kit with the booking link")}. When the unit rents, Vacantless lists every ad still up.`,
       "Never promise a landlord a number of renters or a days-to-lease figure. Say what it does, not what it will achieve.",
     ],
   },

@@ -48,6 +48,14 @@ if (!KIJIJI_FILL_ON_STORE) {
   }
 }
 
+// S873: helper 1.5.2 is on the Store; the copy names the four sites it fills, and only those.
+if (KIJIJI_FILL_ON_STORE) {
+  ok(HELPER_FILL_LINE.startsWith("Marketplace, Kijiji, Rentals.ca and Zumper: we fill the form"), "helper line names the four helper sites");
+  ok(KIT_SITES_LINE === "Other sites: a ready kit to copy" && KIT_OTHER_LINE === KIT_SITES_LINE, "kit lines name other sites only");
+  ok(!/Facebook Page|viewit|Craigslist/.test(HELPER_FILL_LINE), "no site the helper cannot fill");
+  ok(!/\u2014/.test(HELPER_FILL_LINE + KIT_SITES_LINE + POSTING_ADDON_NOTE_NOT_SOLD), "no em dashes");
+}
+
 // Terms name today's plans and the Fill pack refund.
 const terms = read("app/terms/page.tsx");
 ok(!/Starter|Growth and Portfolio plans/.test(terms), "Terms: no retired plans sold");
