@@ -39,7 +39,11 @@ const EARN = PLANS.map((p) => {
   const total = Math.round((bonus + monthly * SHARE_MONTHS) * 100) / 100;
   return { ...p, bonus, monthly, total };
 });
-const GROWTH = EARN.find((e) => e.name === "Growth")!;
+// S872: the example plan. It read "Growth", a name no longer in PLANS since the
+// S868 rename, so find() returned undefined and every visit crashed (4 visitors
+// on Dec 7). The growth plan is shown as "Operator 25" now.
+const EXAMPLE_PLAN = "Operator 25";
+const GROWTH = EARN.find((e) => e.name === EXAMPLE_PLAN) ?? EARN[0];
 
 const WHO: string[] = [
   "Realtors who do leases, and showing agents",
@@ -141,9 +145,9 @@ export default function PartnersPage() {
               </table>
             </div>
 
-            <div className="mt-8 rounded-lg border border-[#d9e1dc] p-5" aria-label={`One Growth landlord, month by month: up to ${money(GROWTH.total)}`}>
+            <div className="mt-8 rounded-lg border border-[#d9e1dc] p-5" aria-label={`One ${EXAMPLE_PLAN} landlord, month by month: up to ${money(GROWTH.total)}`}>
               <p className="mb-4 font-bold">
-                One Growth landlord, month by month: up to {money(GROWTH.total)}
+                One {EXAMPLE_PLAN} landlord, month by month: up to {money(GROWTH.total)}
               </p>
               <div className="flex h-[150px] items-end gap-[6px]">
                 {Array.from({ length: BONUS_MONTHS + SHARE_MONTHS }, (_, i) => {
@@ -179,7 +183,7 @@ export default function PartnersPage() {
             </div>
 
             <p className="mt-6 max-w-[64ch] leading-relaxed text-[#384a42]">
-              Bring in 2 Growth landlords a month for a year and those 24 landlords are worth up to{" "}
+              Bring in 2 {EXAMPLE_PLAN} landlords a month for a year and those 24 landlords are worth up to{" "}
               {money(Math.round(GROWTH.total * 24))} to you over their first 14 months. No commission
               on landlords who stay on the free plan, or on taxes.
             </p>

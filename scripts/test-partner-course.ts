@@ -165,6 +165,12 @@ ok("turning a partner on moves only a free account to growth", server.includes("
 const partnersPage = readFileSync("app/partners/page.tsx", "utf8");
 ok("commission includes any GST/HST", agreementText().includes("Every amount in this agreement includes any GST/HST"));
 ok("partners page tells free Growth and the bug bonus", partnersPage.includes("Growth free with no card") && partnersPage.includes("CA$25 for"));
+// S872: the page's example plan must be one of its own PLANS rows ("Growth" was not, and every visit crashed).
+{
+  const example = /const EXAMPLE_PLAN = "([^"]+)"/.exec(partnersPage)?.[1] ?? "";
+  ok("partners page example plan is in its plan table", !!example && partnersPage.includes(`name: "${example}"`));
+  ok("partners page has no find() on a missing plan", !/EARN\.find\([^)]*"Growth"\)/.test(partnersPage));
+}
 
 console.log(`test-partner-course: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
