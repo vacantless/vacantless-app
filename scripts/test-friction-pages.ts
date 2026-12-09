@@ -50,7 +50,7 @@ ok("no back-office words on a landlord page", () => {
   }
 });
 ok("lookup, paths, sitemap and ad tags", () => {
-  assert.equal(frictionPage("no-shows")?.video, 6);
+  assert.equal(frictionPage("no-shows")?.video, 15); // S873: 6 lives on in 15
   assert.equal(frictionPage("nope"), null);
   assert.equal(frictionPath("no-shows"), "/fix/no-shows");
   assert.ok(isMarketingPath("/fix") && isMarketingPath("/fix/no-shows"));

@@ -112,7 +112,7 @@ export const LESSONS: Lesson[] = [
     key: "rental-and-times",
     title: "Add a rental and set viewing times",
     readingSeconds: 90,
-    videos: [1, 2],
+    videos: [13],
     checks: ["has_rental", "viewing_times"],
     reading: [
       "Every landlord starts here. Watch both videos, then do the same in your own training account: add a rental (any real-looking address is fine, it is not posted) and set weekly viewing times.",
@@ -123,7 +123,7 @@ export const LESSONS: Lesson[] = [
     key: "renters-and-sites",
     title: "Answering renters and posting to the sites",
     readingSeconds: 90,
-    videos: [3, 12],
+    videos: [14],
     checks: [],
     reading: [
       "Most landlords spend their evenings answering the same Marketplace questions. Vacantless drafts the reply with the booking link, and Quick replies answer a chat in one tap.",
@@ -135,7 +135,7 @@ export const LESSONS: Lesson[] = [
     key: "viewings",
     title: "Viewings",
     readingSeconds: 90,
-    videos: [5, 6, 8],
+    videos: [15],
     checks: ["test_viewing"],
     reading: [
       "Renters book a time themselves, get reminders, and confirm. Unconfirmed viewings are flagged before the landlord drives over. Showing agents get one link on their phone.",

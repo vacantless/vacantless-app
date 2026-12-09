@@ -44,7 +44,7 @@ ok("settings action validates link", read("app/dashboard/settings/actions.ts").i
 for (const p of ["/dashboard/people", "/dashboard/people/abc", "/dashboard/numbers", "/dashboard/crew", "/dashboard/settings", "/dashboard/me"]) {
   ok(`help matched ${p}`, helpVideosFor(p).length > 0);
 }
-ok("notifications still 7", helpVideosFor("/dashboard/settings/notifications")[0]?.n === 7);
+ok("notifications opens Run the viewing (S873: 7 folded into 15)", helpVideosFor("/dashboard/settings/notifications")[0]?.n === 15);
 
 console.log(`test-s818b-own-application-form: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

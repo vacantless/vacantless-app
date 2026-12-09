@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { PAGE_HELP_ROUTES, helpVideosFor } from "../lib/page-help";
-import { HOW_TO_VIDEOS, HOW_TO_FILE_VERSION, howToVideoSrc, howToPosterSrc } from "../lib/how-to-videos";
+import { HOW_TO_VIDEOS, HOW_TO_FILE_VERSION, HOW_TO_RETIRED, HOW_TO_SHOWN, howToVideoSrc, howToPosterSrc } from "../lib/how-to-videos";
 import { createHash } from "node:crypto";
 
 let n = 0;
@@ -26,30 +26,30 @@ ok("every route prefix is a real dashboard page", () => {
   }
 });
 ok("pages get the right video first", () => {
-  assert.deepEqual(nums("/dashboard/properties"), [1]);
-  assert.deepEqual(nums("/dashboard/properties/new"), [1]);
+  assert.deepEqual(nums("/dashboard/properties"), [13]);
+  assert.deepEqual(nums("/dashboard/properties/new"), [13]);
   // S870c: video 4 (robot posting) is retired, so it never opens from the "?".
-  assert.deepEqual(nums("/dashboard/properties/abc-123"), [1]);
-  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [1]);
-  assert.deepEqual(nums("/dashboard/availability"), [2]);
-  assert.deepEqual(nums("/dashboard/leads/xyz"), [3, 11, 6]);
-  assert.deepEqual(nums("/dashboard/leads"), [3, 12]);
+  assert.deepEqual(nums("/dashboard/properties/abc-123"), [13]);
+  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [13]);
+  assert.deepEqual(nums("/dashboard/availability"), [13]);
+  assert.deepEqual(nums("/dashboard/leads/xyz"), [14, 11, 15]);
+  assert.deepEqual(nums("/dashboard/leads"), [14]);
   // S816: Today, Leasing overview and Reports are pre-lease, not "After you lease".
-  assert.deepEqual(nums("/dashboard"), [3, 6]);
-  assert.deepEqual(nums("/dashboard/"), [3, 6]);
-  assert.deepEqual(nums("/dashboard/leasing"), [3, 6]);
-  assert.deepEqual(nums("/dashboard/reports"), [6, 3]);
+  assert.deepEqual(nums("/dashboard"), [14, 15]);
+  assert.deepEqual(nums("/dashboard/"), [14, 15]);
+  assert.deepEqual(nums("/dashboard/leasing"), [14, 15]);
+  assert.deepEqual(nums("/dashboard/reports"), [15, 14]);
   assert.deepEqual(nums("/dashboard/sites"), []);
-  assert.deepEqual(nums("/dashboard/showing-agents"), [5, 8]);
-  assert.deepEqual(nums("/dashboard/showings"), [6]);
-  assert.deepEqual(nums("/dashboard/settings/notifications"), [7]);
+  assert.deepEqual(nums("/dashboard/showing-agents"), [15]);
+  assert.deepEqual(nums("/dashboard/showings"), [15]);
+  assert.deepEqual(nums("/dashboard/settings/notifications"), [15]);
   assert.deepEqual(nums("/dashboard/tenancies"), [10]);
   assert.deepEqual(nums("/dashboard/tenancies/t1/lease/l1/standard"), [10, 9]);
   assert.deepEqual(nums("/dashboard/money/tax-package"), [10]);
-  assert.deepEqual(nums("/dashboard/settings"), [7]);
+  assert.deepEqual(nums("/dashboard/settings"), [15]);
   assert.deepEqual(nums("/dashboard/crew"), [10]);
-  assert.deepEqual(nums("/dashboard/people/p1"), [11, 6, 10]);
-  assert.deepEqual(nums("/dashboard/numbers"), [7, 3]);
+  assert.deepEqual(nums("/dashboard/people/p1"), [11, 15, 10]);
+  assert.deepEqual(nums("/dashboard/numbers"), [15, 14]);
 });
 ok("no prefix swallows a neighbour (showings vs showing-agents, rent vs rental)", () => {
   assert.deepEqual(nums("/dashboard/showings-x"), []);
@@ -77,6 +77,12 @@ ok("home screen: manifest names real icons and starts in the dashboard", () => {
     assert.equal(b.readUInt32BE(20), px, f);
   }
   assert.match(readFileSync("app/layout.tsx", "utf8"), /appleWebApp/);
+});
+// S873 (REVIEW-S870): six videos shown, in the order a new landlord needs them;
+// the merged ones replace the old numbers in every route.
+ok("six videos, merged ones first, old numbers hidden", () => {
+  assert.deepEqual(HOW_TO_SHOWN.map((v) => v.n), [13, 14, 15, 11, 9, 10]);
+  for (const [, vids] of PAGE_HELP_ROUTES) for (const v of vids) assert.ok(v === 4 || !HOW_TO_RETIRED.has(v), `route still names retired ${v}`);
 });
 // S816: each video's stamp matches its files, so a re-shot video or a new
 // poster can't be served from an old copy, and every page uses the stamp.

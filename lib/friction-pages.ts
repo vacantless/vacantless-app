@@ -47,7 +47,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "Group viewings: several renters at one time.",
     ],
     plan: "Free. Texts from your own number on any paid plan.",
-    video: 6,
+    video: 15,
     film: { seconds: 51, youtube: "60u389nYmjE" },
   },
   {
@@ -67,7 +67,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "A free Chrome helper fills replies in Facebook Marketplace chats.",
     ],
     plan: "Free.",
-    video: 3,
+    video: 14,
     film: { seconds: 38, youtube: "PJ3o8MvH6Os" },
   },
   {
@@ -85,7 +85,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "A waiting list for renters who fit later.",
     ],
     plan: "Free. The waiting list is on any paid plan.",
-    video: 3,
+    video: 14,
     film: { seconds: 36, youtube: "DANVe3KNRP0" },
   },
   {
@@ -124,7 +124,7 @@ export const FRICTION_PAGES: FrictionPage[] = [
       "Showing agents get the bookings on their own phone page.",
     ],
     plan: "Free.",
-    video: 5,
+    video: 15,
   },
   {
     slug: "posting-everywhere",
