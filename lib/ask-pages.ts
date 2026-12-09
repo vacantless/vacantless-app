@@ -24,7 +24,7 @@ export type AskPage = {
 };
 
 export const ASK_PATH = "/ask";
-export const ASK_CHECKED = "2026-12-01";
+export const ASK_CHECKED = "2026-12-08";
 
 const LTB_SERVE: AskSource = {
   label: "Landlord and Tenant Board: How to serve documents",
@@ -424,6 +424,79 @@ export const ASK_PAGES: AskPage[] = [
       { label: "Ontario.ca: File enforcement documents online", url: "https://www.ontario.ca/page/file-enforcement-documents-online" },
     ],
     related: { href: "/fix/late-rent", label: "Late rent, fixed" },
+  },
+  {
+    slug: "tenant-wont-pay-their-share-of-utilities",
+    question: "My tenant won't pay their share of the utilities. Can I use an N4?",
+    answer:
+      "No. A share of a utility bill is not rent. Instead, file an L2 to claim the unpaid heat, electricity or water.",
+    details: [
+      "A flat monthly utility amount paid to you counts as rent.",
+      "That flat amount can go on an N4.",
+      "The L2 claim is only for heat, electricity and water the lease made theirs.",
+      "You can claim the money without asking to end the tenancy.",
+      "The tenant must still live there when you file the L2.",
+      "List each bill: provider, date, period, total, and what they paid.",
+      "Before the hearing, give the tenant and the Board the bills and the lease.",
+    ],
+    sources: [
+      {
+        label: "Landlord and Tenant Board: L2 instructions, utilities",
+        url: "https://tribunalsontario.ca/documents/ltb/Landlord%20Applications%20&%20Instructions/L2_Instructions.html",
+      },
+      {
+        label: "Landlord and Tenant Board: N4 instructions",
+        url: "https://tribunalsontario.ca/documents/ltb/Notices%20of%20Termination%20&%20Instructions/N4_Instructions.html",
+      },
+    ],
+    related: { href: "/fix/late-rent", label: "Late rent, fixed" },
+  },
+  {
+    slug: "can-i-enter-for-a-routine-inspection",
+    question: "Can I enter for a routine inspection, and can my tenant refuse?",
+    answer:
+      "Yes, with 24 hours' written notice, if the inspection is reasonable. You can enter even if the tenant isn't home. They can refuse only if the notice was wrong.",
+    details: [
+      "The inspection must check that the unit is in good repair.",
+      "The notice gives the reason, the date, and a time between 8 a.m. and 8 p.m.",
+      "Keep the time window short. A court found nine hours too long.",
+      "An inconvenient time is not a reason to refuse entry.",
+      "The tenant may stay in the unit while you're there.",
+      "Inspecting more often than needed can count as harassment.",
+      "Keep the dated notice with your inspection photos.",
+    ],
+    sources: [
+      {
+        label: "Landlord and Tenant Board: Interpretation Guideline 19, right of entry",
+        url: "https://tribunalsontario.ca/documents/ltb/Interpretation%20Guidelines/19%20-%20The%20Landlords%20Right%20of%20Entry%20into%20a%20Rental%20Unit.html",
+      },
+      LTB_GUIDE,
+    ],
+    related: { href: "/fix/repairs-and-emergencies", label: "Repairs without phone tag" },
+  },
+  {
+    slug: "who-clears-snow-and-cuts-grass-at-a-rental",
+    question: "Who has to clear the snow and cut the grass at my rental?",
+    answer:
+      "You do, unless your tenant clearly agrees to take it on. Keeping walkways and outdoor areas safe is the landlord's job. A tenant can do it if you agree the tasks and their pay.",
+    details: [
+      "A lease term can't take away a duty the Act gives the landlord.",
+      "Pay the tenant, or give something of value, like lower rent.",
+      "Write down the tasks: driveway, walks, steps, and how soon after snow.",
+      "City bylaws can set deadlines. Waterloo wants snow cleared within 24 hours.",
+      "Some cities clear an unshovelled sidewalk and bill the owner.",
+      "If no deal is in writing, plan on a contractor or doing it yourself.",
+    ],
+    sources: [
+      { label: "Ontario.ca: Guide to Ontario's standard lease", url: "https://www.ontario.ca/page/guide-ontarios-standard-lease" },
+      { label: "CLEO (Community Legal Education Ontario): Maintenance and repairs", url: "https://www.cleo.on.ca/en/publications/mainreps/all" },
+      { label: "City of Waterloo: Being a good landlord", url: "https://www.waterloo.ca/media/irhju4un/being-a-good-landlord-guide.pdf" },
+      {
+        label: "Landlord and Tenant Board: Maintenance and Repairs",
+        url: "https://tribunalsontario.ca/documents/ltb/Brochures/Maintenance%20and%20Repairs%20%28EN%29.pdf",
+      },
+    ],
+    related: { href: "/fix/repairs-and-emergencies", label: "Repairs without phone tag" },
   },
 ];
 
