@@ -35,6 +35,7 @@ export const maxDuration = 60;
 
 const DAY_MS = 86_400_000;
 const BREVO_EVENTS = ["hardBounces", "softBounces", "blocked", "invalid", "error", "spam"] as const;
+const BREVO_RETRY_MS = 2_000;
 
 function authorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -107,14 +108,23 @@ async function brevoProblems(): Promise<HealthInput["emails"]> {
   if (!key) return { checked: false, note: "no Brevo key", problems: [] };
   const problems: EmailProblem[] = [];
   try {
-    const lists = await Promise.all(
-      BREVO_EVENTS.map(async (event) => {
+    // S874b: one event at a time, with one retry after a 429. Six calls at once
+    // tripped Brevo's rate limit on Dec 9 ("brevo hardBounces 429").
+    const lists: EmailProblem[][] = [];
+    for (const event of BREVO_EVENTS) {
+      lists.push(await (async () => {
         const url = `https://api.brevo.com/v3/smtp/statistics/events?limit=100&days=1&event=${event}`;
-        const res = await fetch(url, {
-          headers: { "api-key": key, accept: "application/json" },
-          cache: "no-store",
-          signal: AbortSignal.timeout(15_000),
-        });
+        const get = () =>
+          fetch(url, {
+            headers: { "api-key": key, accept: "application/json" },
+            cache: "no-store",
+            signal: AbortSignal.timeout(15_000),
+          });
+        let res = await get();
+        if (res.status === 429) {
+          await new Promise((r) => setTimeout(r, BREVO_RETRY_MS));
+          res = await get();
+        }
         if (!res.ok) throw new Error(`brevo ${event} ${res.status}`);
         const json = (await res.json()) as {
           events?: { email?: string; subject?: string; reason?: string; event?: string; date?: string }[];
@@ -129,8 +139,8 @@ async function brevoProblems(): Promise<HealthInput["emails"]> {
           subject: e.subject ?? null,
           reason: e.reason ?? null,
         }));
-      }),
-    );
+      })());
+    }
     for (const l of lists) problems.push(...l);
     return { checked: true, problems };
   } catch (err) {

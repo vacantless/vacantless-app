@@ -1,6 +1,6 @@
 // S739 "Keep it fresh" card (review item 10). Run: npx tsx scripts/test-keep-fresh.ts
 import { readFileSync } from "node:fs";
-import { keepFreshRows, shortDate } from "@/lib/keep-fresh";
+import { keepFreshRows, shortDate, RENEW_MANAGE_PAGE } from "@/lib/keep-fresh";
 let p = 0, f = 0;
 function ok(n: string, c: boolean, g?: unknown) { if (c) p++; else { f++; console.log("FAIL", n, JSON.stringify(g ?? "")); } }
 
@@ -65,5 +65,8 @@ const listPage = readFileSync("app/dashboard/properties/page.tsx", "utf8");
 ok("S740f: rentals-list row sends Facebook to Your listings, records nothing (S805: shared link)", listPage.includes('item.portal === "facebook"') && listPage.includes("FACEBOOK_RENEW_CHECK") && listPage.includes("<FacebookRenewLink"));
 ok("S773: emailed #renew-ads links still land on the Rentals list", listPage.includes('<div id="renew-ads" />'));
 
+{
+  ok("S874a: Rentals.ca Renew goes to the landlord listings page", RENEW_MANAGE_PAGE.rentals_ca === "https://rentals.ca/manage/listings" && !("facebook" in RENEW_MANAGE_PAGE) && !("kijiji" in RENEW_MANAGE_PAGE));
+}
 console.log(`keep-fresh: ${p} passed, ${f} failed`);
 if (f) process.exit(1);

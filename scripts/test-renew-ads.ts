@@ -18,6 +18,8 @@ ok("action exists", start > 0);
 ok("needs manage_properties", body.includes('requireCapability("manage_properties"'));
 ok("scoped to the rental", body.includes('.eq("property_id", propertyId)'));
 ok("scoped to one site", body.includes('.eq("portal", portal)'));
+// S874a: "Renew on Rentals.ca" opened nothing and marked the ad renewed.
+ok("S874a: Rentals.ca Renew opens the listings page before any update", body.includes("RENEW_MANAGE_PAGE[portal]") && body.indexOf("redirect(managePage)") > 0 && body.indexOf("redirect(managePage)") < body.indexOf(".update({ posted_on: today })"));
 ok("only live ads", body.includes('.eq("status", "live")'));
 ok("org timezone date", body.includes("localDateString(") && body.includes("booking_timezone"));
 ok("only posted_on changes", body.includes(".update({ posted_on: today })"));

@@ -32,6 +32,15 @@ export type KeepFreshRow = {
 
 const FACEBOOK_RENEW_DAYS = 8; // S856: matches CHANNEL_REFRESH_DAYS.facebook (was 7, KI1793)
 const KIJIJI_AD_DAYS = 31;
+/**
+ * S874a: sites whose Renew lives on the landlord's own listings page, not on the
+ * public ad. "Renew on <site>" opens this page and records nothing; only
+ * "I already renewed it" moves the date (Noam, 2026-12-09: the Rentals.ca
+ * button marked Unit 3 renewed and opened nothing).
+ */
+export const RENEW_MANAGE_PAGE: Readonly<Record<string, string>> = {
+  rentals_ca: "https://rentals.ca/manage/listings",
+};
 const RENTALS_FREE_DAYS = 21;
 const RENTALS_ROBOT_RENEW_DAYS = 18;
 

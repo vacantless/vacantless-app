@@ -1,5 +1,6 @@
 "use server";
 
+import { RENEW_MANAGE_PAGE } from "@/lib/keep-fresh";
 import { cancelRentedUnitViewings } from "@/lib/showing-release";
 import { actorLabel } from "@/lib/showing-cancel";
 import { cleanArrivalNote, looksLikeAccessCode } from "@/lib/arrival-note";
@@ -3047,6 +3048,11 @@ export async function markAdsRenewed(formData: FormData) {
   const propertyId = String(formData.get("property_id") ?? "");
   const portal = normalizePortal(formData.get("portal"));
   if (!propertyId || !isPortalKey(portal)) return;
+
+  // S874a: Rentals.ca keeps Renew on the landlord's listings page. Open it and
+  // record nothing: the landlord has not renewed yet ("I already renewed it" does).
+  const managePage = RENEW_MANAGE_PAGE[portal];
+  if (formData.get("then") === "open" && managePage) redirect(managePage);
 
   const org = await getCurrentOrg();
   const today = localDateString(Date.now(), org?.booking_timezone || "America/Toronto");
