@@ -42,6 +42,8 @@ export type HealthInput = {
   signIns: SignInProblem[];
   /** S736: the server's Node (process.version), so the email says when the security fix lands. */
   serverNode?: { version: string; fixed: boolean } | null;
+  /** S875: which key signs emailed links (lib/link-signing linkSigningKeyKind). */
+  linkKey?: "dedicated" | "service_role" | "cron" | "none" | null;
   /** S748: page crashes recorded by the error pages (app_errors), last 24 hours. Null = not read. */
   appErrors?: { path: string | null }[] | null;
   /** S754: available rentals missing from a site the account can post to, per account (lib/posting-coverage coverageHealthLines). */
@@ -275,6 +277,12 @@ export function buildHealthDigest(input: HealthInput): { subject: string; body: 
   // only speaks if the server ever runs an unpatched Node again.
   if (input.serverNode && !input.serverNode.fixed) {
     parts.push(`Server Node: ${input.serverNode.version}. The security fix is not on the server.`);
+  }
+  // S875: information only. Silent once LINK_SIGNING_SECRET is set in Vercel.
+  if (input.linkKey && input.linkKey !== "dedicated") {
+    parts.push(
+      `Emailed links are signed with ${input.linkKey === "service_role" ? "the Supabase service key" : input.linkKey === "cron" ? "the cron secret" : "no key"}. Set LINK_SIGNING_SECRET in Vercel so that key is not doing double duty.`,
+    );
   }
   return { subject, body: parts.join("\n\n"), problems };
 }

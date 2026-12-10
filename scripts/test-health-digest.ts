@@ -141,6 +141,13 @@ ok("toronto: 03:00Z is the previous local day", torontoDateHour(new Date("2026-1
   ok("node: patched adds no line (S769)", !fixed.body.includes("Server Node"), fixed.body);
   ok("node: no line when not given", !buildHealthDigest(clean).body.includes("Server Node"));
   ok("node: route passes the server Node", readFileSync("app/api/cron/health-digest/route.ts", "utf8").includes("nodeHasBrotliFix(process.version)"));
+  // S875: the link-signing key line (information, never a problem).
+  const shared = buildHealthDigest({ ...clean, linkKey: "service_role" });
+  ok("link key: service key named", shared.body.includes("Emailed links are signed with the Supabase service key. Set LINK_SIGNING_SECRET in Vercel"), shared.body);
+  ok("link key: not a problem", shared.problems === 0 && shared.subject.endsWith("all clear"));
+  ok("link key: dedicated adds no line", !buildHealthDigest({ ...clean, linkKey: "dedicated" }).body.includes("Emailed links"));
+  ok("link key: route passes it", readFileSync("app/api/cron/health-digest/route.ts", "utf8").includes("linkKey: linkSigningKeyKind()"));
+  ok("link key: the 15-minute log keeps it", readFileSync("app/api/cron/sweep-all/route.ts", "utf8").includes('"link-key": { status: null, reason: linkSigningKeyKind() }'));
   ok("node: the 15-minute log keeps it", readFileSync("app/api/cron/sweep-all/route.ts", "utf8").includes('"server-node": { status: null, reason: process.version }'));
 }
 

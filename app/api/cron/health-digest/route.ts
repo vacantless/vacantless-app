@@ -22,6 +22,7 @@ import {
 import type { FormCheckRow } from "@/lib/form-check-health";
 import { HOME_LANE_CHANNELS } from "@/lib/robot-heartbeat";
 import { brevoProblems } from "@/lib/brevo-health";
+import { linkSigningKeyKind } from "@/lib/link-signing";
 
 // S720: the daily health email to Noam (lib/health-digest.ts says why).
 // Called every 15 minutes by /api/cron/sweep-all; sends once a day, the first
@@ -305,7 +306,11 @@ export async function GET(req: NextRequest) {
   }
   input.coverageGaps = coverageGaps;
 
-  const email = buildHealthDigest({ ...input, serverNode: { version: process.version, fixed: nodeHasBrotliFix(process.version) } });
+  const email = buildHealthDigest({
+    ...input,
+    serverNode: { version: process.version, fixed: nodeHasBrotliFix(process.version) },
+    linkKey: linkSigningKeyKind(),
+  });
   if (dry) return NextResponse.json({ ok: true, dry: true, ...email });
   // This route runs inside a sweep, which logs itself only when it finishes.
   // Right after the log table appeared there is no line yet; wait one tick

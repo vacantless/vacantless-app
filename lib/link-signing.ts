@@ -12,6 +12,18 @@ export function linkSigningSecret(env: Record<string, string | undefined> = proc
   return (env.LINK_SIGNING_SECRET || "").trim() || env.SUPABASE_SERVICE_ROLE_KEY || env.CRON_SECRET || "";
 }
 
+/**
+ * S875 (REVIEW-S875-FABLE): which key signs new links, for the sweep log and
+ * the health email. "dedicated" is the goal; "service_role" or "cron" means
+ * LINK_SIGNING_SECRET is not set in Vercel and the service key does double duty.
+ */
+export function linkSigningKeyKind(env: Record<string, string | undefined> = process.env): "dedicated" | "service_role" | "cron" | "none" {
+  if ((env.LINK_SIGNING_SECRET || "").trim()) return "dedicated";
+  if (env.SUPABASE_SERVICE_ROLE_KEY) return "service_role";
+  if (env.CRON_SECRET) return "cron";
+  return "none";
+}
+
 /** Every key a link may have been signed with, newest first, no blanks or repeats. */
 export function linkVerifySecrets(env: Record<string, string | undefined> = process.env): string[] {
   const all = [(env.LINK_SIGNING_SECRET || "").trim(), env.SUPABASE_SERVICE_ROLE_KEY || "", env.CRON_SECRET || ""];

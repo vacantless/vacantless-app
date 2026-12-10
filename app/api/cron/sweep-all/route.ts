@@ -13,6 +13,7 @@ import {
 import { sendNotificationEmail } from "@/lib/email";
 import { adminEmails } from "@/lib/provisioning-server";
 import { torontoDateHour } from "@/lib/health-digest";
+import { linkSigningKeyKind } from "@/lib/link-signing";
 
 // S713e: the database's 15-minute timer (pg_cron, migration 0245) calls this
 // one address, and it runs every background sweep. Two ways in:
@@ -120,6 +121,8 @@ export async function GET(req: NextRequest) {
         details: {
           ...sweepDetails(results),
           "server-node": { status: null, reason: process.version },
+          // S875: which key signs emailed links ("dedicated" is the goal).
+          "link-key": { status: null, reason: linkSigningKeyKind() },
           // S857d: which group ran on this tick.
           "sweep-group": { status: null, reason: group },
           ...(summary.slow.length ? { "slow-sweeps": { status: null, reason: summary.slow.join(",").slice(0, 160) } } : {}),
