@@ -251,7 +251,8 @@ ok("Posting is off sale, existing accounts keep it (S868)", read("lib/billing.ts
 // S720: the homepage says Kijiji charges its own fee, as Billing does.
 // S767: the Posting card reads the one free-rental line, which names the Kijiji fee.
 ok("billing still says Kijiji charges its own fee", read("lib/billing.ts").includes("Kijiji charges its own ad fee"));
-ok("homepage renders the add-on line", home.includes("{p.addon}"));
+// S875: the full plan cards moved to /pricing (components/pricing-sections.tsx).
+ok("plans page renders the add-on line", read("components/pricing-sections.tsx").includes("{p.addon}") && read("app/pricing/page.tsx").includes("<Pricing />"));
 
 // S714: no second buy button while a purchase is still landing.
 ok("pending: just added, flag not flipped yet", postingAddonPending("add", { addon: "added" }) === "switching_on");

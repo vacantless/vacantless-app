@@ -33,6 +33,8 @@ if (!KIJIJI_FILL_ON_STORE) {
   ok(!kijijiFill.test(shown), "billing, plans and Fill pack copy");
   for (const f of [
     "app/page.tsx",
+    "components/pricing-sections.tsx",
+    "components/home-feature-sections.tsx",
     "app/compare/singlekey/page.tsx",
     "app/compare/showinghero/page.tsx",
     "app/realtors/page.tsx",

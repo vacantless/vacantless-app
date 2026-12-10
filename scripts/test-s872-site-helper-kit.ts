@@ -53,7 +53,7 @@ const base: SiteHelperKitInput = {
     flooring: "laminate",
   },
   unitType: "apartment",
-  photoUrls: ["https://x.supabase.co/a.jpg", "http://bad", null],
+  photoUrls: ["https://nvhvdyxpyogvadpjlvij.supabase.co/a.jpg", "http://bad", null],
   todayIso: "2026-12-07",
   contactEmail: "u-abc@in.vacantless.com",
   contactPhone: "519-915-8865 ext 103",

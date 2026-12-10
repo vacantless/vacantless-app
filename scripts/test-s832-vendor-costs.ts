@@ -49,7 +49,9 @@ ok(
 );
 
 // 3. Shown on both pages.
-ok("homepage shows the table", read("app/page.tsx").includes("<VendorCostTable"));
+// S875: the table moved with the full plan list to /pricing; the home page shows three prices.
+ok("plans page shows the table", read("components/pricing-sections.tsx").includes("<VendorCostTable") && read("app/pricing/page.tsx").includes("<Pricing />"));
+ok("homepage no longer shows the table", !read("app/page.tsx").includes("VendorCostTable"));
 ok("billing page shows the table", read("app/dashboard/billing/page.tsx").includes("<VendorCostTable"));
 ok("billing page shows the grouped list", read("app/dashboard/billing/page.tsx").includes("PAID_FEATURE_GROUPS.map"));
 
@@ -62,9 +64,12 @@ ok("turnover line does not promise ads down without Posting", !/ads down when re
 ok("data sheet named on Free and paid", /data sheet/.test(TIERS.free.features.join(" ")) && /data sheet/.test(paid));
 ok("lease reading named", /signed lease/.test(paid));
 ok("monthly report named", /monthly report/i.test(paid));
+// S875: the touch-up section is kept, off the home page (components/home-feature-sections.tsx).
 const home = read("app/page.tsx");
-ok("homepage before/after photos", home.includes("/marketing/touchup-before.jpg") && home.includes("/marketing/touchup-after.jpg"));
-ok("homepage touch-up names uploads and folders", /upload or pull from your Drive or Dropbox folder come in brighter/.test(home));
+const kept = read("components/home-feature-sections.tsx");
+ok("kept section: before/after photos", kept.includes("/marketing/touchup-before.jpg") && kept.includes("/marketing/touchup-after.jpg"));
+ok("kept section: touch-up names uploads and folders", /upload or pull from your Drive or Dropbox folder come in brighter/.test(kept));
+ok("homepage does not sell photo touch-up", !home.includes("touchup-before") && !home.includes("LessTyping"));
 
 // 5. S832c: one Canadian-dollar price, a monthly subtotal, one worked example.
 for (const v of VENDOR_COSTS) {
@@ -110,7 +115,8 @@ ok("no average word on the page", !/average/i.test(noComments(comp)));
 
 // S835g: the comparison near the top of the homepage, and the restyled table.
 const band = noComments(read("components/savings-band.tsx"));
-ok("the homepage shows the comparison right after What you stop doing", /<StopDoing \/>\s*<SavingsBand \/>/.test(home));
+// S875: the comparison leads the plans page; it left the home page.
+ok("the plans page shows the comparison above the plans", /<SavingsBand \/>\s*<Pricing \/>/.test(read("app/pricing/page.tsx")) && !home.includes("SavingsBand"));
 ok("the band adds up the monthly apps only", band.includes("monthlySubtotalCad()") && !/reduce\(|perJob|per_job/.test(band));
 ok("the band keeps the manager line outside the total", /share_of_rent/.test(band) && !/sub\.(low|high)\s*\+/.test(band));
 ok("the band never promises a saving", !/you will save|you'll save|save you \$|average/i.test(band));

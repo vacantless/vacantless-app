@@ -97,19 +97,17 @@ export function isBot(userAgent: string | null | undefined): boolean {
 // was shortened: measure before changing the layout again). The homepage tells
 // the server each section a browser brought into view; the admin console shows
 // how many browsers reached each one. Order here is the order on the page.
+// S875: the homepage was cut to one job (REVIEW-S875-FABLE finding 3), so the
+// list is shorter. Sections seen before the cut under an id that is gone are
+// dropped by sectionReach; ids that stayed keep counting.
 // ----------------------------------------------------------------------------
 
 export const HOME_SECTIONS: readonly { id: string; label: string }[] = [
   { id: "top", label: "Top of the page" },
-  { id: "stop-doing", label: "What you stop doing" },
-  { id: "what-it-replaces", label: "What it replaces" },
+  { id: "by-hand", label: "Why not by hand" },
   { id: "video", label: "See it work" },
-  { id: "leasing", label: "It already runs for our launch partner" },
-  { id: "automations", label: "Then it runs the rest" },
-  { id: "less-typing", label: "Less typing. Brighter photos." },
   { id: "how", label: "Set up in one sitting" },
-  { id: "little-things", label: "Little things" },
-  { id: "pricing", label: "Pricing" },
+  { id: "pricing", label: "What it costs" },
   { id: "about", label: "Why we built it" },
   { id: "questions", label: "Questions" },
   { id: "closing", label: "The last button" },

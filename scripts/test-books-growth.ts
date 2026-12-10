@@ -77,7 +77,7 @@ for (const f of lockPages) {
 ok("bank feed routing untouched", !read("lib/bank-feed/index.ts").includes("canUseBooks"));
 ok("no books add-on migration", !existsSync("supabase/migrations/0274_books_addon.sql"));
 ok("no books-access module", !existsSync("lib/books-access.ts"));
-for (const f of ["lib/billing.ts", "lib/stripe.ts", "app/api/stripe/webhook/route.ts", "app/dashboard/billing/actions.ts", "app/dashboard/billing/page.tsx", "app/page.tsx"]) {
+for (const f of ["lib/billing.ts", "lib/stripe.ts", "app/api/stripe/webhook/route.ts", "app/dashboard/billing/actions.ts", "app/dashboard/billing/page.tsx", "app/page.tsx", "components/pricing-sections.tsx"]) {
   ok(`${f} has no books add-on`, !/BOOKS_ADDON|booksAddon|books_addon|books-addon/.test(read(f)));
 }
 ok("dispatch lock line names the plans (S779)", read("lib/work-order-dispatch.ts").includes("Sending a job to a trade comes with Landlord and up."));

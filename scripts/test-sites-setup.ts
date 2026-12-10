@@ -135,8 +135,11 @@ ok(
   home.includes("Renters from Kijiji, Zumper or your own link get a reply in seconds.") &&
     home.includes("A Marketplace chat? Share a screenshot and the reply is ready to paste"),
 );
-ok("homepage names the T776 and the accountant zip", home.includes("T776 rental tax summary") && home.includes("One zip for your accountant"));
-ok("homepage names rent collection in the automations", home.includes("Rent in on the first"));
+// S875: rent and taxes left the home page; the wording is kept in components/home-feature-sections.tsx.
+const keptSections = read("components/home-feature-sections.tsx");
+ok("kept sections name the T776 and the accountant zip", keptSections.includes("T776 rental tax summary") && keptSections.includes("One zip for your accountant"));
+ok("kept sections name rent collection in the automations", keptSections.includes("Rent in on the first"));
+ok("homepage points to the rest in one line", home.includes("Also in Vacantless,") && !home.includes("Rent in on the first") && !home.includes("T776"));
 ok("SITES_SETUP_HREF", SITES_SETUP_HREF === "/dashboard/sites");
 
 // --- S770 (REVIEW-S770 section 3 item 3): "I don't have a Facebook Page" ------

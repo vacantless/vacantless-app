@@ -1,4 +1,7 @@
 // S859b: hero proof bar, two buttons, contact as a text link.
+// S875 (REVIEW-S875-FABLE finding 9): the bar shows one figure, the share of
+// renters who booked within an hour. The inquiry and booked-viewing counts are
+// no longer headline numbers.
 // Run: npx tsx scripts/test-s859b-hero-proof.ts
 import { readFileSync } from "node:fs";
 import { PROOF } from "../lib/proof-stats";
@@ -17,7 +20,7 @@ const home = readFileSync("app/page.tsx", "utf8");
 const heroStart = home.indexOf("function Hero()");
 const heroEnd = home.indexOf("const HERO_PROOF");
 const hero = home.slice(heroStart, heroEnd);
-const bar = home.slice(heroEnd, home.indexOf("const STOP_DOING"));
+const bar = home.slice(heroEnd, home.indexOf("function ProductPreview()"));
 
 ok("hero renders the proof bar", hero.includes("<HeroProofBar />"));
 ok("second hero paragraph is gone", !home.includes("Press Set Live and your ad goes up"));
@@ -26,11 +29,14 @@ ok("Talk to our team is not a button in the hero", !/<SecondaryButton href=\{CON
 ok("Talk to our team stays as a text link", /<a href=\{CONTACT_HREF\}/.test(hero) && hero.includes("{CONTACT_LABEL}"));
 ok("live account comes before the contact link", hero.indexOf("See a live account") < hero.indexOf("{CONTACT_LABEL}"));
 ok("live account is still a plain link", /<a\s+href="https:\/\/app\.vacantless\.com\/demo"/.test(hero));
-ok("bar reads the figures from PROOF", bar.includes("PROOF.inquiries") && bar.includes("PROOF.viewings") && bar.includes("PROOF.withinHour"));
-ok("no hard-coded figures in the bar", !bar.includes(String(PROOF.inquiries)) && !bar.includes(String(PROOF.viewings)));
-ok("bar keeps the honest label", bar.includes("Your results will vary") && bar.includes("Windsor"));
+ok("bar reads its one figure from PROOF", bar.includes("PROOF.withinHour") && bar.includes("PROOF.countedOn"));
+ok("booked viewings and inquiry counts are not headline numbers", !home.includes("PROOF.inquiries") && !home.includes("PROOF.viewings") && !home.includes("LEASING_PROOF_STATS") && !/viewings booked|renter inquiries/.test(home));
+ok("the figure is not typed in", !home.includes(PROOF.withinHour));
+ok("no hard-coded counts anywhere on the page", !new RegExp(`\\b(${PROOF.inquiries}|${PROOF.viewings})\\b`).test(home));
+ok("bar keeps the honest label", bar.includes("Your results will vary") && bar.includes("Windsor") && bar.includes("a company our founder is a partner in"));
+ok("the launch partner is never named", !/Agile/.test(home));
 ok("9 in 10 is of renters who booked", bar.includes("of renters who booked"));
-ok("works-with line names, no logos", bar.includes("Answers renters from Facebook Marketplace, Kijiji and Zumper. Collects rent through your own Stripe or Rotessa account.") && !/<img|<Image/.test(bar));
+ok("works-with line names, no logos, renters only", bar.includes("Answers renters from Facebook Marketplace, Kijiji, Zumper and your own booking link.") && !/Stripe|Rotessa/.test(bar) && !/<img|<Image/.test(bar));
 // S859f: phones see the figures before the product preview; desktop keeps the band.
 ok("phones: bar before the preview", hero.indexOf("<HeroProofBar inline />") > 0 && hero.indexOf("<HeroProofBar inline />") < hero.indexOf("<ProductPreview />"));
 ok("desktop: band after the grid", hero.lastIndexOf("<HeroProofBar />") > hero.indexOf("<ProductPreview />"));

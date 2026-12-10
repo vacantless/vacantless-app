@@ -245,7 +245,7 @@ for (const rel of ["lib/site-copy-kits.ts", "app/dashboard/properties/[id]/site-
   const src = read(rel);
   ok(!DASH.test(src), `${rel}: no em dash or en dash in the file`);
 }
-for (const rel of ["app/page.tsx", "app/dashboard/billing/page.tsx", "lib/site-copy-kits.ts", "app/dashboard/properties/[id]/site-kit-row.tsx"]) {
+for (const rel of ["app/page.tsx", "components/pricing-sections.tsx", "components/home-feature-sections.tsx", "app/dashboard/billing/page.tsx", "lib/site-copy-kits.ts", "app/dashboard/properties/[id]/site-kit-row.tsx"]) {
   ok(!/up to 9 sites/i.test(read(rel)), `${rel}: no "up to 9 sites" line`);
 }
 

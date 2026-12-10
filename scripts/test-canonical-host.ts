@@ -51,6 +51,8 @@ ok("middleware uses the helper and a permanent redirect", mw.includes("canonical
 const CANONICAL_PAGES: [string, string][] = [
   ["app/page.tsx", "/"],
   ["app/about/page.tsx", "/about"],
+  // S875: every plan on its own page.
+  ["app/pricing/page.tsx", "/pricing"],
   ["app/compare/showinghero/page.tsx", "/compare/showinghero"],
   ["app/compare/singlekey/page.tsx", "/compare/singlekey"],
   ["app/compare/tenantcloud/page.tsx", "/compare/tenantcloud"],

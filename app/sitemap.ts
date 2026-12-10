@@ -17,6 +17,8 @@ const APP_URL =
 const WWW = "https://www.vacantless.com";
 const MARKETING_PAGES: MetadataRoute.Sitemap = [
   { url: `${WWW}/`, changeFrequency: "weekly", priority: 1 },
+  // S875: every plan on its own page.
+  { url: `${WWW}/pricing`, changeFrequency: "monthly", priority: 0.9 },
   { url: `${WWW}/realtors`, changeFrequency: "monthly", priority: 0.8 },
   { url: `${WWW}/partners`, changeFrequency: "monthly", priority: 0.5 },
   { url: `${WWW}/compare/showinghero`, changeFrequency: "monthly", priority: 0.8 },

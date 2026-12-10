@@ -100,7 +100,10 @@ async function main() {
   ok("tenancy page explains and links Billing", tpage.includes("plan: PAD_PLAN_LINE") && tpage.includes("href={PAD_PLAN_HREF}"));
   ok("rent signup lands on Billing with Landlord", read("app/onboarding/actions.ts").includes('if (planIntent === "rent") redirect("/dashboard/billing?plan=starter")'));
   const home = read("app/page.tsx");
-  ok("homepage rent card sells Landlord", home.includes('href="/signup?plan=starter">Choose Landlord') && !home.includes("No Vacantless plan needed"));
+  // S875: the full plan list, the rent card and the plan questions moved to
+  // /pricing (components/pricing-sections.tsx). The home page shows three prices.
+  const plans = read("components/pricing-sections.tsx");
+  ok("plans page rent card sells Landlord", read("app/pricing/page.tsx").includes("<Pricing />") && plans.includes('href="/signup?plan=starter">Choose Landlord') && !plans.includes("No Vacantless plan needed") && !home.includes("No Vacantless plan needed"));
 
   // 3. S868j: no robot posting for accounts made from the cutover, on any
   // plan, and a Fill pack never grants it. Older accounts: exactly as before.
@@ -144,8 +147,9 @@ async function main() {
   ok("Fill pack copy does not promise posting", !promise.test([FILL_PACK_COPY.body, ...FILL_PACK_COPY.includes, FILL_PACK_COPY.kijiji].join(" ")));
   ok("Fill pack: second live rental, applications, helper fill", FILL_PACK_COPY.includes.some((f) => f.includes("on top of Free's one")) && FILL_PACK_COPY.includes.some((f) => f.includes("Applications")) && FILL_PACK_COPY.includes.some((f) => f.includes("we fill the form, you press Post")));
   ok("Fill pack does not promise texts (Free has no renter texts)", !/text/i.test([FILL_PACK_COPY.body, ...FILL_PACK_COPY.includes].join(" ")));
-  ok("homepage: no ROBOT_RENTALS_BY_PLAN, no posted-for-you plan lines", !home.includes("ROBOT_RENTALS_BY_PLAN") && !home.includes("rentals posted for you") && !home.includes("ads we posted for you"));
-  ok("homepage Kijiji FAQ: paid straight to Kijiji", home.includes("You do, straight to Kijiji, when you press Post."));
+  ok("homepage and plans page: no ROBOT_RENTALS_BY_PLAN, no posted-for-you plan lines", [home, plans].every((s) => !s.includes("ROBOT_RENTALS_BY_PLAN") && !s.includes("rentals posted for you") && !s.includes("ads we posted for you")));
+  ok("homepage and plans page never promise posting", [home, plans].every((s) => !promise.test(s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""))));
+  ok("Kijiji FAQ: paid straight to Kijiji, on the plans page and the home page", plans.includes("You do, straight to Kijiji, when you press Post.") && home.includes('"Who pays the Kijiji fee?"'));
   for (const f of ["app/compare/singlekey/page.tsx", "app/compare/showinghero/page.tsx", "app/realtors/page.tsx", "lib/partner-course.ts", "lib/friction-pages.ts"]) {
     ok(`${f}: no "we post one rental"`, !/we post one rental|On every plan we post/i.test(read(f)));
   }
@@ -254,8 +258,11 @@ async function main() {
   ok("chooser: two buttons", PRICING_CHOOSER.length === 2 && PRICING_CHOOSER[0].ask === "A second vacancy, or applications?" && PRICING_CHOOSER[1].ask === "Tenants in place?");
   const allCopy = [...Object.values(FILL_PACK_COPY).flat(), ...Object.values(PRICING_LINES), ...PRICING_CHOOSER.flatMap((c) => [c.ask, c.answer])].join(" ");
   ok("no em dashes in the new copy", !allCopy.includes("—"));
-  ok("homepage: chooser, band, Free/Landlord/Operator", home.includes("PRICING_CHOOSER.map") && home.includes('id="fill-pack"') && home.includes('name: "Operator"') && home.includes('anchor: "landlord"'));
-  ok("homepage FAQ: day 30, Kijiji, refund", home.includes("What happens at day 30 of a Fill pack?") && home.includes("Who pays the Kijiji fee?") && home.includes("Can I get my Fill pack money back?"));
+  ok("plans page: chooser, band, Free/Landlord/Operator", plans.includes("PRICING_CHOOSER.map") && plans.includes('id="fill-pack"') && plans.includes('name: "Operator"') && plans.includes('anchor: "landlord"') && plans.includes('anchor: "operator"'));
+  ok("homepage: three prices from the price files, and a link to the rest", home.includes("TIERS.free.name") && home.includes("FILL_PACK_COPY.name") && home.includes("TIERS.starter.priceCents") && !home.includes("PRICING_CHOOSER") && !home.includes("TIERS.growth") && !home.includes("TIERS.portfolio") && !home.includes("yearlyCents") && /<Link href="\/pricing"[^>]*>\s*See all plans/.test(home));
+  ok("homepage Fill pack price matches the price file", FILL_PACK_PRICE_CENTS === 5900 && home.includes('price: "CA$59"'));
+  ok("homepage two months free is true", TIERS.starter.yearlyCents === TIERS.starter.priceCents * 10 && home.includes("Pay yearly and get two months free"));
+  ok("plans page FAQ: day 30, Kijiji, refund", plans.includes("What happens at day 30 of a Fill pack?") && plans.includes("Who pays the Kijiji fee?") && plans.includes("Can I get my Fill pack money back?"));
   const bill = read("app/dashboard/billing/page.tsx");
   ok("billing page: chooser and Fill pack band", bill.includes("PRICING_CHOOSER.map") && bill.includes('id="fill-pack"'));
 

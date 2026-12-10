@@ -85,10 +85,11 @@ ok("lead page passes ontario", lead.includes("ontario={isOntarioRental(l.propert
 const settings = read("app/dashboard/settings/page.tsx");
 ok("settings rule lines", settings.includes("{CREDIT_CHECK_ONTARIO_LINE}") && settings.includes("{LTB_CHECK_LINE}"));
 ok("settings no longer says straight after signing", !settings.includes("they go straight to it"));
-const home = read("app/page.tsx");
-ok("homepage one check line", home.includes("Only the applicant you pick gets your link"));
-ok("homepage ltb line", home.includes("Landlord and Tenant Board orders free"));
-ok("homepage old line gone", !home.includes("After signing, renters go straight to your link."));
+// S875: Little things left the home page; the lines are kept in components/home-feature-sections.tsx.
+const home = read("app/page.tsx") + read("components/home-feature-sections.tsx");
+ok("one check line kept", home.includes("Only the applicant you pick gets your link"));
+ok("ltb line kept", home.includes("Landlord and Tenant Board orders free"));
+ok("old line gone", !home.includes("After signing, renters go straight to your link."));
 
 console.log(`test-s818-credit-check: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

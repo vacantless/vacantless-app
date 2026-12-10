@@ -110,12 +110,15 @@ ok("visits table is closed to the public", /enable row level security/.test(mig)
 {
   const { HOME_SECTIONS, cleanSections, sectionReach, halfwayLine, SECTION_COUNT_STARTED } = require("../lib/stranger-funnel");
   const ids: string[] = HOME_SECTIONS.map((x: { id: string }) => x.id);
-  ok("sections start at the top", ids[0] === "top" && ids.length === 13);
+  // S875: the homepage was cut to one job; eight sections.
+  ok("sections start at the top", ids[0] === "top" && ids.length === 8);
   const pageNoComments = home.replace(/\/\*[\s\S]*?\*\//g, "");
-  const band = readFileSync("components/savings-band.tsx", "utf8");
-  ok("every section id is on the homepage", ids.slice(1).every((id) => (pageNoComments + band).includes(`id="${id}"`)));
+  // The Questions section is shared with /pricing (components/pricing-sections.tsx).
+  const shared = readFileSync("components/pricing-sections.tsx", "utf8");
+  ok("every section id is on the homepage", ids.slice(1).every((id) => (id === "questions" ? shared : pageNoComments).includes(`id="${id}"`)));
   // The page renders its sections in the order of <main>; each id belongs to one component.
-  const comp: Record<string, string> = { "stop-doing": "<StopDoing />", "what-it-replaces": "<SavingsBand />", video: "<SeeItWork />", leasing: "<LeasingProof />", automations: "<Automations />", "less-typing": "<LessTyping />", how: "<HowItWorks />", "little-things": "<LittleThings />", pricing: "<Pricing />", about: "<FounderBand />", questions: "<Questions />", closing: "<ClosingCta />" };
+  const comp: Record<string, string> = { "by-hand": "<ByHand />", video: "<SeeItWork />", how: "<HowItWorks />", pricing: "<HomePricing />", about: "<FounderBand />", questions: "<Questions items={HOME_QUESTIONS} />", closing: "<ClosingCta />" };
+  ok("every section has its component", ids.slice(1).every((id) => !!comp[id]));
   const mainHtml = home.slice(home.indexOf("<main>"), home.indexOf("</main>"));
   const pos = ids.slice(1).map((id) => mainHtml.indexOf(comp[id]));
   ok("section order matches the page", pos.every((p, i) => p > 0 && (i === 0 || pos[i - 1] < p)));
@@ -140,7 +143,7 @@ ok("visits table is closed to the public", /enable row level security/.test(mig)
   ok("no visitors, no percent", sectionReach([]).every((r: { count: number; pct: number | null }) => r.count === 0 && r.pct === null));
   ok("too few visitors, no headline", halfwayLine(reach) === null);
   const many = Array.from({ length: 30 }, (_, i) => ({ visitor: `v${i}`, section: i < 10 ? "pricing" : "video" }));
-  ok("names where half are gone", halfwayLine(sectionReach(many)) === 'Half of visitors are gone before "It already runs for our launch partner".');
+  ok("names where half are gone", halfwayLine(sectionReach(many)) === 'Half of visitors are gone before "Set up in one sitting".');
   const deep = Array.from({ length: 30 }, (_, i) => ({ visitor: `v${i}`, section: "closing" }));
   ok("says when most reach the bottom", halfwayLine(sectionReach(deep)) === "More than half of visitors reach the bottom of the page.");
   ok("start date is a date", /^\d{4}-\d{2}-\d{2}$/.test(SECTION_COUNT_STARTED));
