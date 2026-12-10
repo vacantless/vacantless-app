@@ -16,12 +16,12 @@ import {
   robotRowIsProblem,
   portalOutcomeIsProblem,
   torontoDateHour,
-  type EmailProblem,
   type HealthInput,
   type ProxyStatus,
 } from "@/lib/health-digest";
 import type { FormCheckRow } from "@/lib/form-check-health";
 import { HOME_LANE_CHANNELS } from "@/lib/robot-heartbeat";
+import { brevoProblems } from "@/lib/brevo-health";
 
 // S720: the daily health email to Noam (lib/health-digest.ts says why).
 // Called every 15 minutes by /api/cron/sweep-all; sends once a day, the first
@@ -34,8 +34,6 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const DAY_MS = 86_400_000;
-const BREVO_EVENTS = ["hardBounces", "softBounces", "blocked", "invalid", "error", "spam"] as const;
-const BREVO_RETRY_MS = 2_000;
 
 function authorized(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -103,54 +101,7 @@ async function decodoTraffic30d(key: string): Promise<ProxyStatus> {
   return { checked: true, usedGb: decodoGb(bytes), limitGb: null, periodDays: 30 };
 }
 
-async function brevoProblems(): Promise<HealthInput["emails"]> {
-  const key = process.env.BREVO_API_KEY;
-  if (!key) return { checked: false, note: "no Brevo key", problems: [] };
-  const problems: EmailProblem[] = [];
-  try {
-    // S874b: one event at a time, with one retry after a 429. Six calls at once
-    // tripped Brevo's rate limit on Dec 9 ("brevo hardBounces 429").
-    const lists: EmailProblem[][] = [];
-    for (const event of BREVO_EVENTS) {
-      lists.push(await (async () => {
-        const url = `https://api.brevo.com/v3/smtp/statistics/events?limit=100&days=1&event=${event}`;
-        const get = () =>
-          fetch(url, {
-            headers: { "api-key": key, accept: "application/json" },
-            cache: "no-store",
-            signal: AbortSignal.timeout(15_000),
-          });
-        let res = await get();
-        if (res.status === 429) {
-          await new Promise((r) => setTimeout(r, BREVO_RETRY_MS));
-          res = await get();
-        }
-        if (!res.ok) throw new Error(`brevo ${event} ${res.status}`);
-        const json = (await res.json()) as {
-          events?: { email?: string; subject?: string; reason?: string; event?: string; date?: string }[];
-        };
-        // S816f: Brevo's days=1 spans about two calendar days, so one bounce
-        // showed in two mornings' emails (demo@ on Nov 17 and 18). Keep only
-        // events from the last 24 hours; an event with no date is kept.
-        const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-        return (json.events ?? []).filter((e) => !e.date || !(Date.parse(e.date) < cutoff)).map((e) => ({
-          event: event as string,
-          email: e.email ?? "(unknown)",
-          subject: e.subject ?? null,
-          reason: e.reason ?? null,
-        }));
-      })());
-    }
-    for (const l of lists) problems.push(...l);
-    return { checked: true, problems };
-  } catch (err) {
-    return {
-      checked: false,
-      note: err instanceof Error ? err.message : "Brevo did not answer",
-      problems,
-    };
-  }
-}
+// S875: moved to lib/brevo-health.ts (daily totals first, list only what is non-zero).
 
 export async function GET(req: NextRequest) {
   if (!authorized(req)) {
@@ -210,7 +161,7 @@ export async function GET(req: NextRequest) {
         .from("distribution_channel_session_status")
         .select("organization_id, channel, alive, last_check_code")
         .eq("alive", false),
-      brevoProblems(),
+      brevoProblems(process.env.BREVO_API_KEY),
       // S748: page crashes (app_errors, migration 0269). A read error leaves it "not checked".
       // S825c: a dropped connection the page retried by itself (kind network) is not a crash.
       admin.from("app_errors").select("path").gte("at", since).neq("kind", "network").limit(500),

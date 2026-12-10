@@ -179,20 +179,14 @@ ok("toronto: 03:00Z is the previous local day", torontoDateHour(new Date("2026-1
   ok("no em dash in the new lines", !/\u2014/.test(gapsOnly.subject + gapsOnly.body + mixed.subject + mixed.body));
 }
 
-{
-  // S874b: Dec 9 email said "brevo hardBounces 429": six calls at once hit the rate limit.
-  const r = readFileSync("app/api/cron/health-digest/route.ts", "utf8");
-  ok("S874b: Brevo events asked one at a time", r.includes("for (const event of BREVO_EVENTS)") && !r.includes("BREVO_EVENTS.map("));
-  ok("S874b: one retry after a 429", r.includes("res.status === 429") && r.includes("BREVO_RETRY_MS"));
-}
 console.log(`\nhealth-digest: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
 
 
 // S816f: Brevo events older than 24 hours are dropped (one bounce showed two mornings).
 {
-  const route = readFileSync("app/api/cron/health-digest/route.ts", "utf8");
-  if (!route.includes("Date.now() - 24 * 60 * 60 * 1000") || !route.includes("Date.parse(e.date) < cutoff")) {
+  const route = readFileSync("lib/brevo-health.ts", "utf8");
+  if (!route.includes("nowMs - 24 * 60 * 60 * 1000") || !route.includes("Date.parse(e.date) < cutoff")) {
     console.error("FAIL: health digest keeps Brevo events older than 24 hours");
     process.exit(1);
   }
