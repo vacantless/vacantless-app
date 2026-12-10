@@ -111,6 +111,14 @@ ok("signed-in visitors go to the dashboard", home.includes('if (user) redirect("
 ok("section ids match the funnel list", HOME_SECTIONS.length === 8 && HOME_SECTIONS.slice(1).every((s) => (s.id === "questions" ? plans : home).includes(`id="${s.id}"`)));
 ok("nav anchors still land", home.includes('id="how"') && home.includes('id="pricing"'));
 
+// S875e: /pricing must not be redirected away (the S728 rule sent it to /#pricing).
+{
+  const cfg = read("next.config.mjs");
+  ok("no redirect from /pricing", !/source: "\/pricing"/.test(cfg));
+  ok("/plans goes to /pricing", cfg.includes('{ source: "/plans", destination: "/pricing", permanent: true }'));
+  ok("no redirect to the gone #product section", !cfg.includes("/#product"));
+}
+
 // 8. Copy rules.
 for (const [name, src] of [["home", raw], ["plans page", plansPage], ["plan sections", plans], ["kept sections", kept], ["shared bits", read("components/marketing-ui.tsx")]] as const) {
   ok(`${name}: no em dash`, !src.includes("—"));

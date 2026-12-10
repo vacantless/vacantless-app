@@ -30,9 +30,10 @@ const nextConfig = {
   // link it. Both short paths were 404s.
   async redirects() {
     return [
-      { source: "/pricing", destination: "/#pricing", permanent: true },
-      { source: "/plans", destination: "/#pricing", permanent: true },
-      { source: "/features", destination: "/#product", permanent: true },
+      // S875e: /pricing is a real page now (S875d); /plans goes there. The
+      // home page has no #product section any more.
+      { source: "/plans", destination: "/pricing", permanent: true },
+      { source: "/features", destination: "/", permanent: true },
       { source: "/compare", destination: "/compare/showinghero", permanent: true },
       { source: "/videos", destination: "/how-to", permanent: true },
     ];
