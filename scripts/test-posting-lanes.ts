@@ -7,6 +7,8 @@ import {
   isHiddenForOrg,
   isHiddenMarketplace,
   isRobotPostedChannel,
+  robotRunsChannel,
+  ROBOT_RUN_CHANNELS,
   marketplaceShownFor,
   usesDeskAllowance,
   withoutHiddenChannels,
@@ -30,6 +32,10 @@ for (const ch of ["kijiji", "rentals_ca", "zumper"]) {
   ok(`${ch} is robot posted`, isRobotPostedChannel(ch));
   ok(`${ch} skips the desk allowance`, !usesDeskAllowance(ch));
 }
+// S875: Rentals.ca stays a landlord-account site, but the robot no longer runs it.
+ok("robot runs Kijiji and Zumper", robotRunsChannel("kijiji") && robotRunsChannel("zumper"));
+ok("robot does not run Rentals.ca", !robotRunsChannel("rentals_ca"));
+ok("robot run list", ROBOT_RUN_CHANNELS.join() === "kijiji,zumper");
 ok("marketplace uses the desk allowance", usesDeskAllowance("facebook"));
 ok("realtor.ca uses the desk allowance", usesDeskAllowance("realtor_ca"));
 ok("junk input is not robot posted", !isRobotPostedChannel(null));
@@ -92,7 +98,7 @@ ok("Add this site refuses a hidden site", actions.includes("if (isHiddenForOrg(c
 
 // S702w: Rentals.ca and Zumper reach the robot through the app.
 ok("Add this site accepts robot sites", actions.includes("isCopilotChannel(channel) || isRobotPostedChannel(channel)"));
-ok("page marks authorized robot sites ready", page.includes("isRobotPostedChannel(channel.key) &&") && page.includes("robotReady: card.robotReady === true"));
+ok("page marks authorized robot sites ready", page.includes("robotRunsChannel(channel.key) && // S875: not Rentals.ca") && page.includes("robotReady: card.robotReady === true"));
 ok("publish surface passes robotReady", pe.includes("robotReady: card.robotReady === true"));
 
 // S703: a site whose ad died can be posted again from the app.

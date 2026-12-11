@@ -12,6 +12,7 @@
 //
 // Deliberately NOT done here (FINDINGS-S675): no automatic delete, no change to
 // the leased ladder, no listing_posts status written by automation.
+import { robotRunsChannel } from "./posting-lanes";
 
 export const UNAVAILABLE_STATUSES = ["leased", "off_market", "paused"] as const;
 
@@ -110,7 +111,8 @@ export function rentalsCaCapNote(liveElsewhere: number): string | null {
  * account's robot may act on this rental.
  */
 export function signInFixes(portal: string | null | undefined, robotAllowed: boolean): boolean {
-  return robotAllowed && (portal === "kijiji" || portal === "zumper" || portal === "rentals_ca");
+  // S875: the robot no longer runs Rentals.ca, so signing in never takes it down.
+  return robotAllowed && robotRunsChannel(portal);
 }
 
 /** S846c: where the landlord signs in to that site. */
@@ -127,7 +129,9 @@ export function handReason(portal: string | null | undefined, robotTried: boolea
   if (robotTried) return "Our robot tried and could not remove it this time.";
   if (portal === "facebook_feed") return "Your Facebook Page is not connected here, so we cannot delete the post.";
   if (portal === "facebook") return "Facebook lets no app delete a Marketplace ad on a personal profile. With the Vacantless helper, press Mark as rented there and this clears.";
-  if (portal === "kijiji" || portal === "zumper" || portal === "rentals_ca") {
+  // S875: Rentals.ca is posted by the landlord (with the helper), never by the robot.
+  if (portal === "rentals_ca") return "You posted this ad from your own Rentals.ca account.";
+  if (portal === "kijiji" || portal === "zumper") {
     return "This site is not signed in here, so our robot cannot reach the ad.";
   }
   return "We do not post to this site, so it is yours to delete.";

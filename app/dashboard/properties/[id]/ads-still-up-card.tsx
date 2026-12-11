@@ -87,7 +87,7 @@ export function AdsStillUpCard({
       )}
       {robotPosts.map((p) => {
         const tries = robotTries?.[p.portal] ?? 0;
-        const timing = p.portal === "rentals_ca" ? "This can take until tomorrow morning." : "This usually takes minutes.";
+        const timing = "This usually takes minutes."; // S875: the robot no longer runs Rentals.ca
         return (
           <p key={p.id} className="mt-1 text-green-800">
             <span className="font-medium">{siteName(p.portal)}:</span>{" "}

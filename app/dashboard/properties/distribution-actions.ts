@@ -20,7 +20,7 @@ import { takenDownNote } from "@/lib/ads-still-up";
 import { closeTakedownItems, resetLiveRunItemsForPost } from "@/lib/facebook-page-takedown";
 import { queueRobotTakedowns } from "@/lib/robot-takedown";
 import { SLOT_WAIT_CODE, slotTakedownId, slotWaitMessage, slotWaitNote } from "@/lib/rentals-slots";
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
@@ -454,7 +454,8 @@ export async function authorizeAutopilotSubmit(formData: FormData) {
   // Posting add-on. Checked before anything is approved or the robot is woken.
   if (pendingItem?.channel && isRobotPostedChannel(pendingItem.channel)) {
     const access = await readRobotPostingAccess(supabase, org.id, { rental: propertyId || null });
-    if (!access.allowed) {
+    // S875: the robot no longer runs Rentals.ca, for any account.
+    if (!access.allowed || !robotRunsChannel(pendingItem.channel)) {
       if (propertyId) backTo(propertyId, "posting_addon", pendingItem.channel);
       // S868f: no Billing dead end while Posting is not sold.
       redirect(POSTING_ADDON_ON_SALE ? "/dashboard/billing#posting-addon" : "/dashboard/properties");
@@ -1867,6 +1868,8 @@ export async function switchRentalsSlot(formData: FormData) {
   await requireCapability("manage_properties", FORBIDDEN);
   const propertyId = String(formData.get("property_id") ?? "");
   const itemId = String(formData.get("item_id") ?? "");
+  // S875: the robot no longer runs Rentals.ca, so no robot slot switch or retry.
+  if (!robotRunsChannel("rentals_ca")) redirect(propertyId ? `/dashboard/properties/${propertyId}` : "/dashboard/properties");
   const weakPostId = String(formData.get("weak_listing_post_id") ?? "");
   if (!propertyId || !itemId || !weakPostId) redirect("/dashboard/properties");
   const org = await getCurrentOrg();
@@ -1941,6 +1944,8 @@ export async function retryRentalsSlot(formData: FormData) {
   await requireCapability("manage_properties", FORBIDDEN);
   const propertyId = String(formData.get("property_id") ?? "");
   const itemId = String(formData.get("item_id") ?? "");
+  // S875: the robot no longer runs Rentals.ca, so no robot slot switch or retry.
+  if (!robotRunsChannel("rentals_ca")) redirect(propertyId ? `/dashboard/properties/${propertyId}` : "/dashboard/properties");
   if (!propertyId || !itemId) redirect("/dashboard/properties");
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");

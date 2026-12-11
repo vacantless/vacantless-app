@@ -10,7 +10,7 @@
 // A site the org has not signed in to is not a gap on a rental; it is listed
 // once per org as "sign in to add it".
 
-import { isRobotPostedChannel, ROBOT_POSTED_CHANNELS } from "./posting-lanes";
+import { ROBOT_POSTED_CHANNELS, ROBOT_RUN_CHANNELS, robotRunsChannel } from "./posting-lanes";
 
 export const MARKETPLACE_KEY = "facebook";
 const API_KEYS = ["facebook_feed", "instagram"] as const;
@@ -96,7 +96,7 @@ export function offeredSites(input: Pick<CoverageInput, "sessions" | "postingAdd
   const alive = new Set(input.sessions.filter((s) => s.alive === true).map((s) => s.channel));
   const out: string[] = [MARKETPLACE_KEY];
   if (input.postingAddon) {
-    for (const k of ROBOT_POSTED_CHANNELS) if (alive.has(k)) out.push(k);
+    for (const k of ROBOT_RUN_CHANNELS) if (alive.has(k)) out.push(k); // S875: not Rentals.ca
   }
   for (const k of API_KEYS) if (alive.has(k)) out.push(k);
   return SITE_ORDER.filter((k) => out.includes(k));
@@ -106,7 +106,7 @@ export function postingCoverage(input: CoverageInput): Coverage {
   const offered = offeredSites(input);
   const alive = new Set(input.sessions.filter((s) => s.alive === true).map((s) => s.channel));
   const signInToAdd = input.postingAddon
-    ? ROBOT_POSTED_CHANNELS.filter((k) => !alive.has(k))
+    ? ROBOT_RUN_CHANNELS.filter((k) => !alive.has(k))
     : [];
   const liveByProperty = new Map<string, Set<string>>();
   for (const p of input.posts) {
@@ -131,7 +131,7 @@ export function postingCoverage(input: CoverageInput): Coverage {
       address: prop.address,
       live: SITE_ORDER.filter((k) => live.has(k)),
       missing,
-      missingRobot: missing.filter((k) => isRobotPostedChannel(k)),
+      missingRobot: missing.filter((k) => robotRunsChannel(k)),
       offered: offered.length,
       madeRoomFor,
       optional,

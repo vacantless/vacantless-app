@@ -114,9 +114,9 @@ ok("due soon makes it a sitting", withSoon.actionLabel === "Sign in to Rentals.c
 ok("no em dash", !/[—–]/.test(one.subject + one.body + two.body + withSoon.body));
 
 // Today's card.
-const tiles = { zumper: "dead_session", rentals_ca: "dead_session", kijiji: "linked" };
+const tiles = { zumper: "dead_session", rentals_ca: "dead_session", kijiji: "dead_session" }; // S875: Rentals.ca gives no card
 ok("both cards without the rule", needsYouNotices({ postingAllowed: true, tileStateByChannel: tiles }).length === 2);
-const quietRentals = needsYouNotices({ postingAllowed: true, tileStateByChannel: tiles, nothingWaiting: (c) => c === "rentals_ca" });
+const quietRentals = needsYouNotices({ postingAllowed: true, tileStateByChannel: tiles, nothingWaiting: (c) => c === "kijiji" });
 ok("a signed-out site with nothing waiting gets no card", quietRentals.length === 1 && quietRentals[0].channel === "zumper");
 
 // The sitting.

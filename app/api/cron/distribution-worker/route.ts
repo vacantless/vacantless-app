@@ -36,7 +36,7 @@ import {
   type WorkerListingFacts,
 } from "@/lib/distribution-worker";
 import { composePostWithAgent } from "@/lib/distribution-worker-ai";
-import { isRobotPostedChannel, robotNextStep } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotNextStep, robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-posting-access";
 import { standingApprovalApplies, standingApprovalAudit, STANDING_APPROVAL_SOURCE } from "@/lib/posting-autopilot";
 import { triggerPostNow } from "@/lib/post-now";
@@ -456,7 +456,8 @@ export async function GET(req: NextRequest) {
           access = await readRobotPostingAccess(admin, c.organization_id, { rental: candProperty });
           robotAccessByOrg.set(accessKey, access);
         }
-        if (!access.allowed) {
+        // S875: the robot no longer runs Rentals.ca, for any account.
+        if (!access.allowed || !robotRunsChannel(c.channel)) {
           skippedForAddon += 1;
           continue;
         }
@@ -691,7 +692,7 @@ export async function GET(req: NextRequest) {
     // ad on the spot and wakes the browser robot, so the landlord never comes
     // back to press "Approve and post". Guarded on the gate we just wrote and
     // on no approval yet; a paid ad parks at needs_payment and never passes.
-    const robotAccess = isRobotPostedChannel(job.channel)
+    const robotAccess = robotRunsChannel(job.channel)
       ? robotAccessByOrg.get(`${job.organization_id}|${propertyId ?? ""}`) ?? null
       : null;
     if (

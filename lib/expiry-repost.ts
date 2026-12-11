@@ -15,7 +15,7 @@
 // only an ad that stayed up at least a week (a site that pulls a fresh ad is
 // moderation, not expiry), and once per removed row (a note line marks it).
 
-import { isRobotPostedChannel } from "./posting-lanes";
+import { robotRunsChannel } from "./posting-lanes";
 import { siteName } from "./ads-still-up";
 
 /** A removal older than this is not re-posted automatically. */
@@ -79,7 +79,7 @@ export type ExpiryRepostReason =
 
 export function expiryRepostDecision(input: ExpiryRepostInput): { repost: boolean; reason: ExpiryRepostReason } {
   const no = (reason: ExpiryRepostReason) => ({ repost: false, reason });
-  if (!isRobotPostedChannel(input.portal)) return no("not_robot_site");
+  if (!robotRunsChannel(input.portal)) return no("not_robot_site"); // S875: not Rentals.ca
   if (input.postStatus !== "removed") return no("not_removed");
   if (String(input.notes ?? "").toLowerCase().includes(EXPIRY_REPOST_MARK)) return no("already_handled");
   const removedOn = removalDateFromNotes(input.notes);

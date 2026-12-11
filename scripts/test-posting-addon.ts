@@ -196,7 +196,7 @@ const signinPage = read("app/dashboard/site-signin/[channel]/page.tsx");
 ok("sign-in page shows the note, not the form", signinPage.includes("{!access.setup && (") && signinPage.includes("POSTING_ADDON_NOTE"));
 
 const pe = read("app/dashboard/properties/[id]/publish-everywhere.tsx");
-ok("site rows get the add-on lock", pe.includes("const locked = (row: ResolvedRow) => !robotPostingAllowed && isRobotPostedChannel(row.key);") && pe.includes("addonLocked={locked(row)}"));
+ok("site rows get the add-on lock", pe.includes("isRobotPostedChannel(row.key) && (!robotPostingAllowed || !robotRunsChannel(row.key));") && pe.includes("addonLocked={locked(row)}"));
 // S734c: the one-line rows render inside ForYouHandoff with the same lock.
 ok("other rows get the add-on lock", pe.includes("addonLocked={locked(r)}"));
 // S734: one Posting offer card under the list, no note per locked row.

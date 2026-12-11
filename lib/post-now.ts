@@ -74,11 +74,14 @@ export async function triggerTakedownNow(
 // S785: Rentals.ca takedowns run on the home runner (rentals-live-check-home.yml).
 // A slot switch asks it to run now instead of at its daily 14:17 UTC run.
 export const RENTALS_TAKEDOWN_EVENT = "rentals-takedown";
+export const RENTALS_HOME_RETIRED = true;
 
 export async function triggerRentalsTakedown(
   fetchImpl: typeof fetch = fetch,
   token: string | undefined = process.env.POST_NOW_GITHUB_TOKEN,
 ): Promise<boolean> {
+  // S875: the home runner is retired; Rentals.ca ads come down by hand with the helper.
+  if (RENTALS_HOME_RETIRED) return false;
   if (!token) return false;
   try {
     const { url, init } = postNowRequest(token);

@@ -12,7 +12,7 @@
 // exists so a regression that tried to emit a terminal state fails loudly.
 // ============================================================================
 
-import { isRobotPostedChannel } from "./posting-lanes";
+import { robotRunsChannel } from "./posting-lanes";
 import type { PublishMode, PublishStatus } from "./distribution-publish";
 import type { RunStep } from "./distribution-run";
 
@@ -94,7 +94,7 @@ export function workerAccountConnected(input: {
   automationAuthorized: boolean | null;
 }): boolean {
   if (input.accountStatus === "connected") return true;
-  return isRobotPostedChannel(input.channel) && input.automationAuthorized === true;
+  return robotRunsChannel(input.channel) && input.automationAuthorized === true;
 }
 
 /**

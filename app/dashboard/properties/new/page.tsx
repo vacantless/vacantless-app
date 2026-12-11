@@ -11,6 +11,7 @@ import {
   MARKETPLACE_CHANNEL_KEY,
   RENTALS_CA_CHANNEL_KEY,
   ROBOT_POSTED_CHANNELS,
+  ROBOT_RETIRED_CHANNELS,
 } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { createClient } from "@/lib/supabase/server";
@@ -85,7 +86,7 @@ export default async function NewPropertyPage(
           smoking: org.policy_smoking ?? null,
           ac_type: org.policy_ac_type ?? null,
         }}
-        postingAddonChannels={robotPostingAccess.allowed ? [] : [...ROBOT_POSTED_CHANNELS]}
+        postingAddonChannels={robotPostingAccess.allowed ? [...ROBOT_RETIRED_CHANNELS] : [...ROBOT_POSTED_CHANNELS]}
         hiddenReadinessChannels={[
           // The readiness panel names Marketplace "facebook_marketplace".
           ...(isHiddenForOrg(MARKETPLACE_CHANNEL_KEY, org.id) ? ["facebook_marketplace"] : []),

@@ -240,7 +240,9 @@ ok(row.includes("addListingPost"), "the row saves through the existing action");
 ok(row.includes('name="label"') && row.includes('name="portal"'), "the save form sends the portal and its label");
 ok(row.includes("Copy kit"), "the row offers the copy kit");
 const page = read("app/dashboard/properties/[id]/page.tsx");
-ok(/linkIsLive && !robotPostingAccess\.allowed\s*\?\s*buildSiteCopyKits/.test(page), "kits are built only without robot posting");
+// S875: built whenever the link is live, then kept to the retired robot site(s)
+// (Rentals.ca) for an account with robot posting.
+ok(/linkIsLive\s*\?\s*buildSiteCopyKits/.test(page) && page.includes(").filter((k) => !robotPostingAccess.allowed || ROBOT_RETIRED_CHANNELS.includes(k.key));"), "kits: every site without robot posting, Rentals.ca only with it");
 for (const rel of ["lib/site-copy-kits.ts", "app/dashboard/properties/[id]/site-kit-row.tsx", "scripts/test-s869f-copy-kits.ts"]) {
   const src = read(rel);
   ok(!DASH.test(src), `${rel}: no em dash or en dash in the file`);

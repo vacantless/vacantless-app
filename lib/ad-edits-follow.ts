@@ -16,7 +16,7 @@
 //    the sweep makes when that takedown is done.
 // ============================================================================
 
-import { isRobotPostedChannel } from "./posting-lanes";
+import { robotRunsChannel } from "./posting-lanes";
 import { siteName } from "./ads-still-up";
 
 /** The saved fields every ad shows. A change to one of them must reach the ads. */
@@ -89,7 +89,7 @@ export function adUpdatePlan(input: {
     const robotCanRepost =
       input.postingAllowed &&
       input.autopilot === true &&
-      isRobotPostedChannel(p.portal) &&
+      robotRunsChannel(p.portal) &&
       REPOST_ON_EDIT_CHANNELS.includes(p.portal) &&
       alive.has(p.portal);
     if (robotCanRepost) {

@@ -47,8 +47,9 @@ const posts = [
 ];
 const base = { posts, aliveChannels: ["rentals_ca", "zumper", "kijiji"], postingAllowed: true, autopilot: true as boolean | null };
 const plan = adUpdatePlan(base);
-ok("free sites re-post", plan.repost.join() === "rentals_ca,zumper");
-ok("Kijiji and Marketplace by hand, with the ad link", plan.byHand.map((b) => b.portal).join() === "kijiji,facebook" && plan.byHand[0].url === "https://kijiji.ca/x");
+// S875: Rentals.ca left the robot, so it is edited by hand like Kijiji.
+ok("free sites re-post", plan.repost.join() === "zumper");
+ok("Rentals.ca, Kijiji and Marketplace by hand, with the ad link", plan.byHand.map((b) => b.portal).join() === "rentals_ca,kijiji,facebook" && plan.byHand[1].url === "https://kijiji.ca/x");
 ok("the Page post is neither (API)", !plan.byHand.some((b) => b.portal === "facebook_feed"));
 ok("a removed ad is ignored", !plan.repost.includes("zumper") || plan.repost.filter((p) => p === "zumper").length === 1);
 ok("signed-out site falls to by hand", adUpdatePlan({ ...base, aliveChannels: ["rentals_ca"] }).byHand.some((b) => b.portal === "zumper"));
@@ -73,7 +74,7 @@ ok("not a takedown is dropped", d({ transport: null }) === "drop");
 ok("takedown audit says updating", /Updating your Rentals\.ca ad/.test(updateTakedownAudit("rentals_ca")));
 ok("repost audit says updated", /updated Zumper ad/.test(updateRepostAudit("zumper")));
 const notice = adUpdateNotice(plan);
-ok("notice names both kinds", /Rentals\.ca and Zumper: we are updating your ad\./.test(notice ?? "") && /Kijiji still shows the old details/.test(notice ?? ""));
+ok("notice names both kinds", /Zumper: we are updating your ad\./.test(notice ?? "") && /Rentals\.ca still shows the old details/.test(notice ?? "") && /Kijiji still shows the old details/.test(notice ?? ""));
 ok("no notice when nothing is up", adUpdateNotice({ repost: [], byHand: [] }) === null);
 // S764: Marketplace gets the helper's update button instead of the line.
 const fbPlan = { repost: [], byHand: [{ portal: "facebook", url: null }, { portal: "kijiji", url: null }] };

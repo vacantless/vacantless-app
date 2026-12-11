@@ -135,7 +135,8 @@ eq(
 );
 
 // --- S702w: robot sites the org authorized are "we post it", not "sign in once" ---
-eq("Rentals.ca robotReady -> copilot_fill", mode({ key: "rentals_ca", mode: "feed_or_assisted", integrationStatus: "live", robotReady: true }), "copilot_fill");
+// S875: Rentals.ca left the robot, so robotReady no longer makes it "we post it".
+eq("Rentals.ca robotReady ignored -> needs_connection", mode({ key: "rentals_ca", mode: "feed_or_assisted", integrationStatus: "live", robotReady: true }), "needs_connection");
 eq("Zumper robotReady -> copilot_fill", mode({ key: "zumper", mode: "feed_or_assisted", integrationStatus: "live", robotReady: true }), "copilot_fill");
 eq("Rentals.ca not authorized -> needs_connection (unchanged)", mode({ key: "rentals_ca", mode: "feed_or_assisted", integrationStatus: "live", robotReady: false }), "needs_connection");
 eq("Rentals.ca accepted feed still wins -> instant_auto", mode({ key: "rentals_ca", mode: "feed_or_assisted", integrationStatus: "live", robotReady: true, feedAccepted: true }), "instant_auto");

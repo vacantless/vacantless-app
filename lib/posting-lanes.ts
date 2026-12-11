@@ -17,6 +17,20 @@ export function isRobotPostedChannel(channel: unknown): boolean {
   return (ROBOT_POSTED_CHANNELS as readonly string[]).includes(String(channel ?? ""));
 }
 
+// S875 (AUDIT-S875-REMOVE-HOME-MAC, Noam's go 2026-12-11): the robot no longer
+// runs Rentals.ca. It ran only on Noam's Mac (Cloudflare blocks GitHub), every
+// saved Rentals.ca sign-in had expired, and the helper fills Rentals.ca for
+// every account. Rentals.ca stays a landlord-account site (isRobotPostedChannel:
+// the helper and copy-kit rows), but nothing queues, renews or takes it down
+// for anyone: every account treats it as a site the robot does not post.
+export const ROBOT_RETIRED_CHANNELS: readonly string[] = ["rentals_ca"];
+/** True only for a site the robot really runs today (Kijiji, Zumper). */
+export function robotRunsChannel(channel: unknown): boolean {
+  return isRobotPostedChannel(channel) && !ROBOT_RETIRED_CHANNELS.includes(String(channel ?? ""));
+}
+/** S875: the sites the robot runs today, in the usual order (Kijiji, Zumper). */
+export const ROBOT_RUN_CHANNELS: readonly string[] = ROBOT_POSTED_CHANNELS.filter((c) => robotRunsChannel(c));
+
 /**
  * S719: what the landlord does next when the robot has built an ad and
  * stopped. On a robot site the landlord never submits the ad or pastes a link:

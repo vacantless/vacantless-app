@@ -37,7 +37,7 @@ assert.equal(a.offered, 3);
 const b = cov.rows.find((r) => r.propertyId === "b")!;
 assert.deepEqual(b.missing, [], "a live ad on a site the org is not signed in to still counts as live");
 assert.equal(cov.gaps, 1);
-assert.deepEqual(cov.signInToAdd, ["rentals_ca"]);
+assert.deepEqual(cov.signInToAdd, []); // S875: Rentals.ca has no robot sign-in
 
 assert.equal(shortAddress("833 Pillette Rd, Unit 33, Windsor, ON N8Y 3B4"), "833 Pillette Rd, Unit 33");
 assert.equal(shortAddress("1195 Bruce Ave, Windsor, ON"), "1195 Bruce Ave");
@@ -85,7 +85,7 @@ const choice = postingCoverage({
 const ca = choice.rows.find((r) => r.propertyId === "a")!;
 assert.deepEqual(ca.missing, ["zumper"], "only the free, open site is missing");
 assert.deepEqual(ca.missingRobot, ["zumper"], "the main button never offers a paid or full site");
-assert.deepEqual(ca.optional, [{ channel: "kijiji", reason: "fee" }, { channel: "rentals_ca", reason: "full" }]);
+assert.deepEqual(ca.optional, [{ channel: "kijiji", reason: "fee" }]); // S875: Rentals.ca is not a robot site
 const cb = choice.rows.find((r) => r.propertyId === "b")!;
 assert.deepEqual(cb.optional, [], "a site with a live ad is not listed as a choice");
 assert.equal(choice.gaps, 1);

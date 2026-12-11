@@ -36,7 +36,7 @@ ok("banner says active once active", /view\.isPaid && !addonPending[\s\S]{0,120}
 
 // 27: robot sites count toward the details from the start.
 const page = read("app/dashboard/properties/[id]/page.tsx");
-ok("robot sites in the packet", /robotPortalChannels[\s\S]{0,400}isRobotPostedChannel\(key\)/.test(page) && /\.\.\.robotPortalChannels/.test(page));
+ok("robot sites in the packet", /robotPortalChannels[\s\S]{0,400}robotRunsChannel\(key\)/.test(page) && /\.\.\.robotPortalChannels/.test(page));
 
 // 21: every photo control names its photo.
 const pm = read("app/dashboard/properties/[id]/photo-manager.tsx");

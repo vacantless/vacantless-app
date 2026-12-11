@@ -69,7 +69,8 @@ const fakeFetch = (async (_url: string, init: RequestInit) => {
     fakeFetch,
     "t",
   );
-  ok("Dec 7 morning: wakes both", r1 === "heartbeat_woken,form_check_started" && sent.join() === "home-heartbeat,form-check");
+  // S875: the home runner is retired; only the form check is woken.
+ok("Dec 7 morning: wakes the form check only", r1 === "form_check_started" && sent.join() === "form-check");
   sent.length = 0;
   const r2 = await runWorkerWakeups(
     fakeAdmin({ heartbeat: { last_seen_at: mAgo(30) }, forms: [] }),
@@ -80,7 +81,7 @@ const fakeFetch = (async (_url: string, init: RequestInit) => {
   ok("fresh heartbeat, afternoon: nothing sent", r2 === "none" && sent.length === 0);
   const failFetch = (async () => new Response("no", { status: 404 })) as unknown as typeof fetch;
   const r3 = await runWorkerWakeups(fakeAdmin({ heartbeat: { last_seen_at: mAgo(200) }, forms: [] }), now, failFetch, "t");
-  ok("GitHub refuses: reported, no throw", r3 === "heartbeat_wake_failed");
+  ok("retired heartbeat: nothing sent, no throw", r3 === "none");
 
   const route = readFileSync("app/api/cron/distribution-worker/route.ts", "utf8");
   const gate = route.indexOf("// Env dark gate (posting only).");
@@ -92,7 +93,7 @@ const fakeFetch = (async (_url: string, init: RequestInit) => {
   const hb = "../vacantless-worker/.github/workflows/home-heartbeat.yml";
   const fc = "../vacantless-worker/.github/workflows/form-check.yml";
   if (existsSync(hb) && existsSync(fc)) {
-    ok("worker heartbeat listens for home-heartbeat", /repository_dispatch:\s*\n\s*types: \[home-heartbeat\]/.test(readFileSync(hb, "utf8")));
+    ok("S875: worker heartbeat no longer listens for home-heartbeat", !/types: \[home-heartbeat\]/.test(readFileSync(hb, "utf8")));
     ok("worker form check listens for form-check", /repository_dispatch:\s*\n\s*types: \[form-check\]/.test(readFileSync(fc, "utf8")));
   } else {
     console.log("(worker repo not beside the app: yml checks skipped)");

@@ -1,4 +1,4 @@
-import { isHiddenForOrg, isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isHiddenForOrg, isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
 import { POSTING_ADDON_HREF, POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { createClient } from "@/lib/supabase/server";
@@ -119,7 +119,8 @@ export async function buildLinkPortalsViewModel(
     // S704: Rentals.ca shows only for Agile (our robot cannot post it).
     if (isHiddenForOrg(row.channel, orgId)) return null;
 
-    const needsAddon = !robotAccess.setup && isRobotPostedChannel(row.channel);
+    // S875: a site the robot no longer runs (Rentals.ca) gets no robot sign-in either.
+    const needsAddon = (!robotAccess.setup || !robotRunsChannel(row.channel)) && isRobotPostedChannel(row.channel);
     // S732 walk-through: without the add-on a Kijiji, Rentals.ca or Zumper
     // tile read "Needs you - Sign in once. Then we post your ads on it" with no
     // sign-in button, under a header that promised posting. The tile now says

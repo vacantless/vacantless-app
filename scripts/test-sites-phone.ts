@@ -51,7 +51,7 @@ const noAddr = sitesComputerEmail({ address: null });
 ok("subject", withAddr.subject === "Connect your rental sites from your computer");
 ok("body names the rental", withAddr.body.includes("for 833 Pillette Rd Unit 3."));
 ok("body without a rental reads cleanly", noAddr.body.includes("in Vacantless.\n") && !noAddr.body.includes(", for"));
-ok("body names the three sites", /Kijiji, Rentals\.ca and Zumper/.test(withAddr.body));
+ok("body names the robot sign-in sites (S875: not Rentals.ca)", /Sign in to Kijiji and Zumper there/.test(withAddr.body));
 
 ok("sent line", sitesPhoneMailedLine("1", "a@b.c") === "Sent to a@b.c. Open it on your computer.");
 ok("sent line without email", sitesPhoneMailedLine("1", null) === "Sent. Open it on your computer.");

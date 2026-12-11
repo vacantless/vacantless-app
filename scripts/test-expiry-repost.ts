@@ -34,7 +34,8 @@ const base: Parameters<typeof expiryRepostDecision>[0] = {
 };
 const r = (o: Partial<Parameters<typeof expiryRepostDecision>[0]>) => expiryRepostDecision({ ...base, ...o }).reason;
 eq(expiryRepostDecision(base), { repost: true, reason: "repost" }, "Kijiji 60-day expiry on an available rental");
-eq(r({ portal: "rentals_ca", notes: HOME, nowISO: "2026-11-15T14:30:00Z" }), "repost", "Rentals.ca via the home check");
+// S875: Rentals.ca left the robot (the home check is retired).
+eq(r({ portal: "rentals_ca", notes: HOME, nowISO: "2026-11-15T14:30:00Z" }), "not_robot_site", "Rentals.ca is not a robot site");
 eq(r({ portal: "zumper" }), "repost", "Zumper");
 eq(r({ portal: "facebook_feed" }), "not_robot_site", "Page posts are not robot sites");
 eq(r({ portal: "facebook" }), "not_robot_site", "Marketplace stays the landlord's");

@@ -820,10 +820,11 @@ export const POSTING_ADDON = {
   // S779: CA$490 a year for accounts on a yearly plan (Noam 2026-11-10).
   yearlyCents: 49000,
   priceEnvYearly: "STRIPE_PRICE_POSTING_ADDON_YEARLY",
-  blurb: "We post your rentals to Kijiji, Rentals.ca and Zumper for you.",
+  // S875: the robot no longer runs Rentals.ca.
+  blurb: "We post your rentals to Kijiji and Zumper for you.",
   features: [
-    "We post to Kijiji, Rentals.ca and Zumper",
-    "Set up with you, on your own Kijiji, Rentals.ca and Zumper accounts",
+    "We post to Kijiji and Zumper",
+    "Set up with you, on your own Kijiji and Zumper accounts",
     "Ads go up as soon as they are ready",
     "Change the rent, dates or photos and your live ads update",
     "A site ended your ad early? We post it again",
@@ -925,8 +926,8 @@ export function robotPostingAllowedFor(
 // keep their one free robot rental). Never shown to a new account: use
 // postingLineFor(access.legacyFreeRental).
 export const FREE_RENTAL_POSTING_LINE = POSTING_ADDON_ON_SALE
-  ? "Your account has one rental we post to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental."
-  : "Your account has one rental we post to Rentals.ca and Zumper at no charge. Kijiji charges its own ad fee. For your other rentals, put your booking link in your own ads.";
+  ? "Your account has one rental we post to Zumper at no charge. Kijiji charges its own ad fee. Posting, $49 a month, covers every other rental."
+  : "Your account has one rental we post to Zumper at no charge. Kijiji charges its own ad fee. For your other rentals, put your booking link in your own ads.";
 // S868j (Noam 2026-12-06): how every account made from the cutover on posts,
 // on every plan and with a Fill pack. We never post for them.
 export const SELF_POSTING_LINE =

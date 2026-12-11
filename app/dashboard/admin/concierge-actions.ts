@@ -1,7 +1,7 @@
 "use server";
 
 import { triggerPostNow } from "@/lib/post-now";
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { checkPeriodSpend, spendCapBlockMessage } from "@/lib/spend-cap";
 import { revalidatePath } from "next/cache";
@@ -403,7 +403,9 @@ export async function approveConciergeSubmit(formData: FormData) {
   if (
     capItem?.channel &&
     isRobotPostedChannel(capItem.channel as string) &&
-    !(await readRobotPostingAccess(admin, capItem.organization_id as string, { rental: capProperty })).allowed
+    // S875: Rentals.ca is never posted by the robot now.
+    (!robotRunsChannel(capItem.channel as string) ||
+      !(await readRobotPostingAccess(admin, capItem.organization_id as string, { rental: capProperty })).allowed)
   ) {
     redirect(`${DESK}?err=posting_addon`);
   }

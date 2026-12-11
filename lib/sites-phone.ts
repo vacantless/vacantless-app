@@ -20,7 +20,7 @@ export function isPhoneUserAgent(ua: string | null | undefined): boolean {
 }
 
 export const SITES_PHONE_LINE =
-  "Signing in to Kijiji, Rentals.ca and Zumper needs a computer. So does the free Marketplace helper. We can email you the link to open there.";
+  "Signing in to Kijiji and Zumper needs a computer. So does the free Marketplace helper. We can email you the link to open there.";
 
 export const SITES_PHONE_BUTTON = "Email me the link";
 
@@ -47,7 +47,7 @@ export function sitesComputerEmail(input: { address: string | null }): { subject
       "It opens Connect your rental sites in Vacantless" +
       (where ? `, for ${where}` : "") +
       ".\n" +
-      "Sign in to Kijiji, Rentals.ca and Zumper there, one after the other.\n" +
+      "Sign in to Kijiji and Zumper there, one after the other.\n" +
       "Then add the free Marketplace helper to Chrome.\n" +
       "After that, every rental you post goes up on those sites for you. If a site signs you out, we tell you.\n\n" +
       "If Vacantless asks you to sign in, use the same email as this one.",

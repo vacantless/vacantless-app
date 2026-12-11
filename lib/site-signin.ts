@@ -18,14 +18,21 @@ export const SITE_SIGNIN_LABEL: Record<SiteSigninChannel, string> = {
   rentals_ca: "Rentals.ca",
 };
 
-/** S717: sites whose window opens on the home runner (worker signin-window-home.yml). */
-export const SIGNIN_AT_HOME: readonly SiteSigninChannel[] = ["rentals_ca"];
+/** S717: sites whose window opens on the home runner (worker signin-window-home.yml).
+ * S875: none. The home runner is retired; Rentals.ca is a helper site. */
+export const SIGNIN_AT_HOME: readonly SiteSigninChannel[] = [];
+/** S875: sites kept in the type for old rows, but never offered a robot sign-in. */
+export const RETIRED_SIGNIN_CHANNELS: readonly string[] = ["rentals_ca"];
 export function signinOpensAtHome(channel: SiteSigninChannel): boolean {
   return SIGNIN_AT_HOME.includes(channel);
 }
 
 export function isSiteSigninChannel(v: unknown): v is SiteSigninChannel {
-  return typeof v === "string" && (SITE_SIGNIN_CHANNELS as readonly string[]).includes(v);
+  return (
+    typeof v === "string" &&
+    (SITE_SIGNIN_CHANNELS as readonly string[]).includes(v) &&
+    !RETIRED_SIGNIN_CHANNELS.includes(v)
+  );
 }
 
 /**
@@ -251,7 +258,7 @@ export function siteSigninView(
 // feed is closed to us, so this is the ceiling for the three robot sites.
 
 /** The order the chain runs. Kijiji first: it is where most renters are. */
-export const SITE_SIGNIN_ORDER: readonly SiteSigninChannel[] = ["kijiji", "rentals_ca", "zumper"];
+export const SITE_SIGNIN_ORDER: readonly SiteSigninChannel[] = ["kijiji", "zumper"]; // S875: no Rentals.ca
 
 export type SiteSigninChainStep = {
   channel: SiteSigninChannel;
@@ -300,7 +307,10 @@ export function signinChainSummary(chain: readonly SiteSigninChainStep[]): strin
   const todo = shown.filter((s) => s.state === "todo").length;
   if (shown.length === 0) return "No sites to sign in to.";
   if (todo === 0) return "You are signed in to every site. We post your approved ads from now on.";
-  if (todo === shown.length) return `Sign in to ${shown.length} sites, one after the other. About ${shown.length * 2} minutes.`;
+  if (todo === shown.length)
+    return shown.length === 1
+      ? `Sign in to ${shown[0].label}. About 2 minutes.` // S875: one site left
+      : `Sign in to ${shown.length} sites, one after the other. About ${shown.length * 2} minutes.`;
   return `${todo} of ${shown.length} sites still need a sign-in.`;
 }
 

@@ -12,7 +12,7 @@
 // never claims transport=takedown rows. Best-effort: never throws.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TAKEDOWN_TRANSPORT } from "@/lib/distribution-worker";
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { UNAVAILABLE_STATUSES, siteName } from "@/lib/ads-still-up";
 import { triggerRentalsTakedown, triggerTakedownNow } from "@/lib/post-now";
@@ -28,7 +28,7 @@ export function robotTakedownTargets(input: {
   if (!input.postingAllowed) return [];
   const alive = new Set(input.aliveChannels);
   return input.posts
-    .filter((p) => p.status === "live" && !!p.url && isRobotPostedChannel(p.portal) && alive.has(p.portal))
+    .filter((p) => p.status === "live" && !!p.url && robotRunsChannel(p.portal) && alive.has(p.portal))
     .map((p) => ({ id: p.id, portal: p.portal, url: p.url }));
 }
 
@@ -163,7 +163,7 @@ export async function robotTakedownPending(args: {
       .eq("run_id", runId)
       .eq("transport", TAKEDOWN_TRANSPORT)
       .in("publish_status", ["queued", "submitting"]);
-    return ((data ?? []) as { channel: string }[]).map((r) => r.channel).filter((c) => isRobotPostedChannel(c));
+    return ((data ?? []) as { channel: string }[]).map((r) => r.channel).filter((c) => robotRunsChannel(c));
   } catch {
     return [];
   }
@@ -201,7 +201,7 @@ export async function queueTakedownsAfterSignin(args: {
 }): Promise<number> {
   try {
     const { supabase, organizationId, channel } = args;
-    if (!isRobotPostedChannel(channel)) return 0;
+    if (!robotRunsChannel(channel)) return 0;
     const { data: posts } = await supabase
       .from("listing_posts")
       .select("property_id, status, url")

@@ -69,15 +69,16 @@ for (const s of ["needs_operator", "needs_login", "needs_payment", "submitting",
 
 // --- S702w: an authorized robot site counts as connected ------------------
 ok("connected account is connected", workerAccountConnected({ channel: "facebook_feed", accountStatus: "connected", automationAuthorized: false }));
-ok("Rentals.ca needs_setup + authorized -> connected", workerAccountConnected({ channel: "rentals_ca", accountStatus: "needs_setup", automationAuthorized: true }));
+// S875: the robot no longer runs Rentals.ca, so an old authorization no longer counts.
+ok("Rentals.ca needs_setup + authorized -> not connected (robot retired)", !workerAccountConnected({ channel: "rentals_ca", accountStatus: "needs_setup", automationAuthorized: true }));
 ok("Zumper needs_setup + authorized -> connected", workerAccountConnected({ channel: "zumper", accountStatus: "needs_setup", automationAuthorized: true }));
 ok("Rentals.ca not authorized -> not connected", !workerAccountConnected({ channel: "rentals_ca", accountStatus: "needs_setup", automationAuthorized: false }));
 ok("non-robot site needs connected status", !workerAccountConnected({ channel: "facebook", accountStatus: "needs_setup", automationAuthorized: true }));
 ok(
-  "Agile Rentals.ca gates at needs_operator, not needs_login",
+  "an authorized Zumper gates at needs_operator, not needs_login",
   selectGate({
     requiresLogin: true,
-    connected: workerAccountConnected({ channel: "rentals_ca", accountStatus: "needs_setup", automationAuthorized: true }),
+    connected: workerAccountConnected({ channel: "zumper", accountStatus: "needs_setup", automationAuthorized: true }),
     channelRequiresPayment: false,
     paymentCleared: false,
   }) === "needs_operator",

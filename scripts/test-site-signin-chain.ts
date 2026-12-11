@@ -14,25 +14,25 @@ assert.equal(signinNeeded("connected"), false);
 assert.equal(signinNeeded("checking"), false);
 assert.equal(signinNeeded(null), false);
 
+// S875: the robot no longer runs Rentals.ca, so the chain is Kijiji then Zumper.
 const all = buildSigninChain({ kijiji: "not_linked", rentals_ca: "not_linked", zumper: "not_linked" });
-assert.deepEqual(all.map((s) => s.channel), ["kijiji", "rentals_ca", "zumper"]);
+assert.deepEqual(all.map((s) => s.channel), ["kijiji", "zumper"]);
 assert.equal(nextSigninChannel(all, null), "kijiji");
-assert.equal(nextSigninChannel(all, "kijiji"), "rentals_ca");
+assert.equal(nextSigninChannel(all, "kijiji"), "zumper");
 assert.equal(nextSigninChannel(all, "zumper"), null);
-assert.equal(signinChainSummary(all), "Sign in to 3 sites, one after the other. About 6 minutes.");
+assert.equal(signinChainSummary(all), "Sign in to 2 sites, one after the other. About 4 minutes.");
 
 const some = buildSigninChain({ kijiji: "connected", rentals_ca: "not_linked", zumper: "dead_session" });
-assert.equal(nextSigninChannel(some, null), "rentals_ca");
-assert.equal(nextSigninChannel(some, "rentals_ca"), "zumper");
-assert.equal(signinChainSummary(some), "2 of 3 sites still need a sign-in.");
+assert.equal(nextSigninChannel(some, null), "zumper");
+assert.equal(signinChainSummary(some), "1 of 2 sites still need a sign-in.");
 
 const done = buildSigninChain({ kijiji: "connected", rentals_ca: "connected", zumper: "connected" });
 assert.equal(nextSigninChannel(done, null), null);
 assert.match(signinChainSummary(done), /signed in to every site/);
 
-const hidden = buildSigninChain({ kijiji: "not_linked", rentals_ca: "not_linked", zumper: "not_linked" }, (c) => c === "rentals_ca");
-assert.equal(hidden.find((s) => s.channel === "rentals_ca")?.state, "off");
-assert.equal(nextSigninChannel(hidden, "kijiji"), "zumper");
-assert.equal(signinChainSummary(hidden), "Sign in to 2 sites, one after the other. About 4 minutes.");
+const hidden = buildSigninChain({ kijiji: "not_linked", rentals_ca: "not_linked", zumper: "not_linked" }, (c) => c === "zumper");
+assert.equal(hidden.find((s) => s.channel === "zumper")?.state, "off");
+assert.equal(nextSigninChannel(hidden, "kijiji"), null);
+assert.equal(signinChainSummary(hidden), "Sign in to Kijiji. About 2 minutes.");
 
 console.log("test-site-signin-chain: all passed");

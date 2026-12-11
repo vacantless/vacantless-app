@@ -5,7 +5,7 @@
 // presses "Approve and post" for a free ad. Money never passes here: a paid ad
 // parks at needs_payment and that gate is not in the list.
 
-import { isRobotPostedChannel } from "./posting-lanes";
+import { robotRunsChannel } from "./posting-lanes";
 
 export type StandingApprovalInput = {
   gate: string;
@@ -19,7 +19,7 @@ export type StandingApprovalInput = {
 /** True when the prepared item should be approved without a person. */
 export function standingApprovalApplies(input: StandingApprovalInput): boolean {
   if (input.gate !== "needs_operator") return false;
-  if (!isRobotPostedChannel(input.channel)) return false;
+  if (!robotRunsChannel(input.channel)) return false;
   if (input.autopilot !== true) return false;
   return input.addonAllowed === true;
 }
@@ -36,7 +36,7 @@ export function queueOnFirstClick(input: {
   autopilot: boolean | null | undefined;
   addonAllowed: boolean;
 }): boolean {
-  if (!isRobotPostedChannel(input.channel)) return false;
+  if (!robotRunsChannel(input.channel)) return false;
   if (input.autopilot !== true) return false;
   return input.addonAllowed === true;
 }
@@ -51,7 +51,7 @@ export function standingApprovalAudit(siteLabel: string): string {
 /** Copy for the Billing switch. */
 export const POSTING_AUTOPILOT_COPY = {
   title: "Post without asking each time",
-  on: "On. Each ad goes up on your Kijiji, Rentals.ca and Zumper accounts as soon as it is ready, and goes up again if the site ends it while the rental is still available. Paid Kijiji ads still wait for you at checkout.",
+  on: "On. Each ad goes up on your Kijiji and Zumper accounts as soon as it is ready, and goes up again if the site ends it while the rental is still available. Paid Kijiji ads still wait for you at checkout.",
   off: "Off. We build each ad and wait for you to press Approve and post on the rental.",
   turnOn: "Turn on",
   turnOff: "Turn off",

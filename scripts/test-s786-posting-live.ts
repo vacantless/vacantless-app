@@ -80,7 +80,8 @@ const cov2 = postingCoverage({
   sessions: [{ channel: "rentals_ca", alive: true }],
   postingAddon: true,
 });
-ok("without it Rentals.ca is missing", cov2.rows[0].missing.includes("rentals_ca"));
+// S875: Rentals.ca left the robot, so robot coverage no longer counts it.
+ok("Rentals.ca is not a robot coverage site", !cov2.rows[0].missing.includes("rentals_ca"));
 
 // page wiring
 const pe = readFileSync(new URL("../app/dashboard/properties/[id]/publish-everywhere.tsx", import.meta.url), "utf8");

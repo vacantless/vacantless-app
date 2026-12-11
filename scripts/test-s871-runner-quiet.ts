@@ -54,20 +54,22 @@ const base = {
   signIns: [],
 };
 const quiet = buildHealthDigest({ ...base, homeRunner: { checked: true, lastSeenAt: hAgo(20), waiting: [] } });
-ok("digest flags a quiet home computer with nothing waiting", quiet.problems === 1 && quiet.body.includes("not checked in for 20 hours"));
+// S875: retired, so a quiet home computer is no longer a problem.
+ok("digest ignores a quiet home computer (retired)", quiet.problems === 0 && !quiet.body.includes("not checked in for"));
 const fine = buildHealthDigest({ ...base, homeRunner: { checked: true, lastSeenAt: hAgo(2), waiting: [] } });
 ok("digest quiet when it checked in", fine.problems === 0);
 const both = buildHealthDigest({
   ...base,
   homeRunner: { checked: true, lastSeenAt: hAgo(30), waiting: [{ channel: "rentals_ca", approvedAt: hAgo(8) }] },
 });
-ok("digest: waiting-post line wins, no double line", both.problems === 1 && !both.body.includes("not checked in for"));
+ok("digest: no home lines at all (retired)", both.problems === 0 && !both.body.includes("home computer"));
 
 const worker = readFileSync("app/api/cron/distribution-worker/route.ts", "utf8");
 const gate = worker.indexOf("// Env dark gate (posting only).");
 const call = worker.indexOf("runRunnerQuietAlert(admin)");
 ok("timer runs the alert before the dark gate", call > 0 && call < gate);
 const server = readFileSync("lib/runner-quiet-server.ts", "utf8");
+ok("S875: the quiet email is retired", server.includes('if (HOME_RUNNER_RETIRED) return "retired";'));
 ok("server claims before sending", server.indexOf("quiet_alert_sent_at: now") < server.indexOf("sendNotificationEmail({"));
 ok("server sends to staff only", server.includes("adminEmails()"));
 ok("migration adds the stamp", readFileSync("supabase/migrations/0366_runner_quiet_alert.sql", "utf8").includes("add column if not exists quiet_alert_sent_at"));
@@ -75,7 +77,8 @@ ok("migration adds the stamp", readFileSync("supabase/migrations/0366_runner_qui
 const ymlPath = "../vacantless-worker/.github/workflows/home-heartbeat.yml";
 if (existsSync(ymlPath)) {
   const yml = readFileSync(ymlPath, "utf8");
-  ok("worker heartbeat every 2 hours on the home runner", yml.includes('cron: "53 */2 * * *"') && yml.includes("vacantless-home"));
+  // S875: retired; manual runs only, still on the home runner.
+  ok("worker heartbeat has no schedule (retired)", !yml.includes("schedule:") && yml.includes("vacantless-home"));
   ok("worker heartbeat never writes the alert stamp", !yml.includes("quiet_alert_sent_at"));
 } else {
   console.log("skip: worker repo not beside the app (CI)");

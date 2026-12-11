@@ -1,5 +1,5 @@
 import { getUserByIdCached } from "@/lib/auth-email-cache";
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess } from "@/lib/robot-posting-access";
 import { localDateString } from "@/lib/leasing-snapshot";
 import { NextResponse, type NextRequest } from "next/server";
@@ -1421,7 +1421,8 @@ async function executeRelistRadarFreeRefreshes({
           allowed = (await readRobotPostingAccess(admin, event.organization_id, { rental: event.property_id })).allowed;
           robotAccessByOrg.set(accessKey, allowed);
         }
-        if (!allowed) {
+        // S875: the robot no longer runs Rentals.ca, for any account.
+        if (!allowed || !robotRunsChannel(event.channel)) {
           summary.skipped++;
           pushDetail(summary, {
             relist_radar_execute: "skipped",

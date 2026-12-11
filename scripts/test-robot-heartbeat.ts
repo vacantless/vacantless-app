@@ -43,8 +43,8 @@ const d = buildHealthDigest({
   signIns: [],
   homeRunner: { checked: true, lastSeenAt: hAgo(30), waiting: [{ channel: "rentals_ca", approvedAt: hAgo(8) }] },
 });
-ok("digest counts it as a problem", d.problems === 1 && d.body.includes("home computer"));
-ok("digest says home computer was checked", d.body.includes("sign-ins, the home computer"));
+// S875: the home runner is retired, so the digest writes no home-computer line.
+ok("digest has no home-computer problem (retired)", d.problems === 0 && !d.body.includes("home computer"));
 
 const worker = readFileSync("app/api/cron/distribution-worker/route.ts", "utf8");
 ok("worker timer nudges", worker.includes("shouldNudgePostNow(approvedAt"));

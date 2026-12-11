@@ -13,7 +13,7 @@ import { parseGroupSize } from "@/lib/group-viewing";
 import { countViewingTimes } from "@/lib/viewing-times-count";
 import { feedPath } from "@/lib/feed-key";
 import { SITES_SETUP_HREF } from "@/lib/sites-setup";
-import { isHiddenForOrg, isRobotPostedChannel, usesDeskAllowance } from "@/lib/posting-lanes";
+import { isHiddenForOrg, isRobotPostedChannel, usesDeskAllowance, robotRunsChannel } from "@/lib/posting-lanes";
 import { readRobotPostingAccess, type RobotPostingAccess } from "@/lib/robot-posting-access";
 import { queueOnFirstClick } from "@/lib/posting-autopilot";
 import { robotSitesToPostAtSetLive, setLiveAudit } from "@/lib/set-live-posts";
@@ -4100,7 +4100,8 @@ export async function startSitePost(formData: FormData) {
   let robotAccess: RobotPostingAccess | null = null;
   if (isRobotPostedChannel(channel)) {
     robotAccess = await readRobotPostingAccess(supabase, org.id, { rental: propertyId });
-    if (!robotAccess.allowed) {
+    // S875: the robot no longer runs Rentals.ca, for any account.
+    if (!robotAccess.allowed || !robotRunsChannel(channel)) {
       redirect(`/dashboard/properties/${propertyId}?run=postingaddon#distribute-header`);
     }
     // S760: without a sign-in the robot can only park the item at needs-login
@@ -6216,7 +6217,8 @@ export async function requestConciergePublish(formData: FormData) {
   // S713: a robot-posted site needs the Posting add-on on the RUN'S org.
   if (isRobotPostedChannel(item.channel)) {
     const access = await readRobotPostingAccess(supabase, runOrgId, { rental: propertyId });
-    if (!access.allowed) {
+    // S875: the robot no longer runs Rentals.ca, for any account.
+    if (!access.allowed || !robotRunsChannel(item.channel)) {
       redirect(
         `/dashboard/properties/${propertyId}?run=postingaddon#distribute-header`,
       );

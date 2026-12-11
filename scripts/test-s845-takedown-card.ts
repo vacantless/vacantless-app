@@ -1,7 +1,7 @@
 // Run with: npx tsx scripts/test-s845-takedown-card.ts
 // S845: the ads-still-up card names why each ad is the landlord's to delete,
 // shows a robot that gave up, and a second "I took it down" lands on a new URL.
-import { handReason } from "../lib/ads-still-up";
+import { handReason, signInFixes } from "../lib/ads-still-up";
 import { readFileSync } from "node:fs";
 
 let pass = 0;
@@ -17,7 +17,9 @@ function ok(name: string, cond: boolean) {
 ok("robot tried wins over site", handReason("zumper", true).includes("robot tried"));
 ok("marketplace personal profile", handReason("facebook", false).includes("personal profile"));
 ok("robot site not signed in", handReason("kijiji", false).includes("not signed in"));
-ok("rentals.ca not signed in", handReason("rentals_ca", false).includes("not signed in"));
+// S875: the robot no longer runs Rentals.ca; the landlord deletes it there.
+ok("rentals.ca is yours to delete", handReason("rentals_ca", false) === "You posted this ad from your own Rentals.ca account.");
+ok("S875: signing in never takes Rentals.ca down", !signInFixes("rentals_ca", true) && signInFixes("kijiji", true) && signInFixes("zumper", true) && !signInFixes("kijiji", false));
 ok("other site is theirs", handReason("viewit", false).includes("do not post"));
 for (const p of ["zumper", "facebook", "kijiji", "viewit"]) {
   ok(`no dash in ${p}`, !/[–—]/.test(handReason(p, false)));

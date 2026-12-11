@@ -9,7 +9,10 @@
 // into five rows with one state each, and one summary line. Pure: no I/O.
 // ============================================================================
 
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
+
+/** S875: the landlord-account sites in their row order (Rentals.ca kept, as an own-ad row). */
+const SITES_ROW_ORDER: readonly SiteSigninChannel[] = ["kijiji", "rentals_ca", "zumper"];
 import { POSTING_ADDON_ON_SALE } from "@/lib/billing";
 import { SITE_SIGNIN_ORDER, signinNeeded, siteSigninHref, type SiteSigninChannel } from "@/lib/site-signin";
 import { MARKETPLACE_HELPER_INSTALL_URL } from "@/lib/marketplace-helper";
@@ -172,12 +175,14 @@ export function buildSitesSetup(input: SitesSetupInput): SitesSetup {
   }
 
   // 3-5. The robot sites, in the sign-in order.
+  // S875: Rentals.ca keeps its row, but the robot no longer runs it, so every
+  // account gets the own-ad row for it (no sign-in, no "we post it").
   let nextSignin: SiteSigninChannel | null = null;
-  for (const key of SITE_SIGNIN_ORDER) {
+  for (const key of SITES_ROW_ORDER) {
     if (hidden(key)) continue;
     // No tile row yet (a brand-new org) means not signed in.
     const state = input.tileStateByChannel[key] ?? "not_linked";
-    if (!input.postingAllowed) {
+    if (!input.postingAllowed || !robotRunsChannel(key)) {
       rows.push({
         key,
         label: ROBOT_LABEL[key],
@@ -229,7 +234,7 @@ export function buildSitesSetup(input: SitesSetupInput): SitesSetup {
       note: zumperFirst ? "Make your Zumper landlord account and send your ID on Zumper today. Sign in here once Zumper approves you." : null,
     };
     if (zumperFirst) {
-      const firstRobot = rows.findIndex((r) => (SITE_SIGNIN_ORDER as readonly string[]).includes(r.key));
+      const firstRobot = rows.findIndex((r) => (SITES_ROW_ORDER as readonly string[]).includes(r.key));
       if (firstRobot === -1) rows.push(row);
       else rows.splice(firstRobot, 0, row);
     } else {
@@ -249,7 +254,13 @@ export function buildSitesSetup(input: SitesSetupInput): SitesSetup {
         : needs === 0 && withPosting > 0
           ? POSTING_ADDON_ON_SALE
             ? "Your free sites are connected. Add Posting and we post to the other three for you."
-            : "Your free sites are connected. On the other three, put your booking link in your own ads."
+            : withPosting === 3
+              ? "Your free sites are connected. On the other three, put your booking link in your own ads."
+              : // S875: name the own-ad sites (an account with the robot has Rentals.ca only).
+                `Your free sites are connected. On ${rows
+                  .filter((r) => r.state === "with_posting")
+                  .map((r) => r.label)
+                  .join(" and ")}, put your booking link in your own ${withPosting === 1 ? "ad" : "ads"}.`
           : "Do this once. Some sites sign you out every few weeks, and we tell you when.";
 
   return {

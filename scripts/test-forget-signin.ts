@@ -25,7 +25,7 @@ ok("account marked as needing a new sign-in",
 ok("action never trusts an org id from the client", !/organizationId|org_id\s*:/.test(body.split("{")[0]));
 ok("kijiji and zumper are sign-in sites", isSiteSigninChannel("kijiji") && isSiteSigninChannel("zumper"));
 // S717: Rentals.ca signs in from the home runner, so it is a sign-in site too.
-ok("rentals.ca is a sign-in site", isSiteSigninChannel("rentals_ca"));
+ok("S875: rentals.ca is no longer a sign-in site", !isSiteSigninChannel("rentals_ca"));
 ok("other sites are refused", !isSiteSigninChannel("facebook_page") && !isSiteSigninChannel("x"));
 
 const vm = readFileSync("app/dashboard/link-portals/view-model.ts", "utf8");

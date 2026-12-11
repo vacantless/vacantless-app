@@ -48,5 +48,16 @@ ok("robot takedown is queued", fn.includes("queueRobotTakedowns") && fn.includes
 const line = readFileSync("components/unit-journey-line.tsx", "utf8");
 ok("all-done line ends green", line.includes("journey.current == null && i === journey.steps.length - 1"));
 
+// S875: the robot no longer runs Rentals.ca. Even signed in, with Posting, Mark as
+// rented never offers a Rentals.ca sign-in or says the robot takes it down.
+{
+  const rc = [{ id: "rc", portal: "rentals_ca", status: "live", url: "https://rentals.ca/x" }];
+  for (const alive of [[], ["rentals_ca"]]) {
+    const plan = rentedPlan({ posts: rc, aliveChannels: alive, postingAllowed: true });
+    ok(`S875: Rentals.ca is the landlord's to delete (alive ${alive.join() || "none"})`,
+      plan.length === 1 && plan[0].byUs === false && !("signInHref" in plan[0] && plan[0].signInHref) &&
+      plan[0].line === "You delete this one. You posted this ad from your own Rentals.ca account.");
+  }
+}
 console.log(`${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

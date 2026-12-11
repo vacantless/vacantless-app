@@ -13,7 +13,7 @@
 // accepted; otherwise it honestly falls to "after setup". No overpromising.
 // ============================================================================
 
-import { isRobotPostedChannel } from "./posting-lanes";
+import { robotRunsChannel } from "./posting-lanes";
 import type {
   ChannelIntegrationStatus,
   ChannelConnectKind,
@@ -102,7 +102,7 @@ function computeMode(input: PublishChannelInput): PublishMode {
   // the landlord's own account, so it is "we post it" even though the catalog
   // marks Rentals.ca and Zumper as feed sites with no accepted feed. An
   // accepted partner feed still wins (it is hands-off).
-  if (input.robotReady === true && isRobotPostedChannel(input.key) && !input.feedAccepted) {
+  if (input.robotReady === true && robotRunsChannel(input.key) && !input.feedAccepted) {
     return input.hasFee ? "paid_optin" : "copilot_fill";
   }
   // A co-pilot-capable channel (Kijiji / FB Marketplace): the extension fill +

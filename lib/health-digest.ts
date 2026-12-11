@@ -14,7 +14,7 @@ export const DIGEST_TIMEZONE = "America/Toronto";
 import { disabledSweeps } from "@/lib/cron-sweeps";
 import { appErrorLines } from "@/lib/app-errors";
 import { coverageLabel } from "@/lib/posting-coverage";
-import { homeQuietLine, homeRunnerLine, type HomeRunnerFacts } from "@/lib/robot-heartbeat";
+import { HOME_RUNNER_RETIRED, homeQuietLine, homeRunnerLine, type HomeRunnerFacts } from "@/lib/robot-heartbeat";
 import { formCheckLines, type FormCheckFacts } from "@/lib/form-check-health";
 
 export type SweepRunRow = {
@@ -216,10 +216,11 @@ export function healthSections(input: HealthInput): HealthSection[] {
     robotLines.push(`${s.org}, ${coverageLabel(s.channel)}: signed out (${(s.code ?? "unknown").replace(/_/g, " ")}). Posting there stops until they sign in again.`);
   }
   // S859g: the home computer (Rentals.ca posts) silent while a post waits.
-  const home = homeRunnerLine(input.homeRunner, input.now);
+  // S875: retired (HOME_RUNNER_RETIRED), so neither home line is written.
+  const home = HOME_RUNNER_RETIRED ? null : homeRunnerLine(input.homeRunner, input.now);
   if (home) robotLines.push(home);
   // S871: the home computer quiet 12+ hours even with nothing waiting.
-  else if (input.homeRunner?.checked) {
+  else if (input.homeRunner?.checked && !HOME_RUNNER_RETIRED) {
     const quiet = homeQuietLine(input.homeRunner.lastSeenAt, input.now);
     if (quiet) robotLines.push(quiet);
   }
@@ -270,7 +271,7 @@ export function buildHealthDigest(input: HealthInput): { subject: string; body: 
   const gaps = coverageSection(input);
   if (gaps) parts.push(gaps);
   parts.push(
-    `Checked: ${okRuns} of ${runs} sweeps, email delivery${input.emails.checked ? "" : " (not checked)"}, site inquiries, robot posts, sign-ins${input.homeRunner?.checked ? ", the home computer" : ""}${input.formChecks?.checked ? ", the post forms" : ""}${input.appErrors ? ", page crashes" : ""}${proxyCheckedText(input.proxy)}. Not checked: ${input.appErrors ? "errors no page showed" : "app errors in Vercel's logs"}${input.proxy?.checked ? "" : `, the proxy's GB use${input.proxy?.note ? ` (${input.proxy.note})` : ""}`}. The Decodo Wallet itself can only be read on its dashboard.`,
+    `Checked: ${okRuns} of ${runs} sweeps, email delivery${input.emails.checked ? "" : " (not checked)"}, site inquiries, robot posts, sign-ins${input.homeRunner?.checked && !HOME_RUNNER_RETIRED ? ", the home computer" : ""}${input.formChecks?.checked ? ", the post forms" : ""}${input.appErrors ? ", page crashes" : ""}${proxyCheckedText(input.proxy)}. Not checked: ${input.appErrors ? "errors no page showed" : "app errors in Vercel's logs"}${input.proxy?.checked ? "" : `, the proxy's GB use${input.proxy?.note ? ` (${input.proxy.note})` : ""}`}. The Decodo Wallet itself can only be read on its dashboard.`,
   );
   // S736: the Node2Shell watch (lib/image-url-import nodeHasBrotliFix). S769:
   // the fix landed and the Stripe key was rotated 2026-11-06, so the email

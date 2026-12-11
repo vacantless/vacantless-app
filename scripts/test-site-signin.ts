@@ -28,12 +28,13 @@ function ok(name: string, cond: boolean, extra?: unknown) {
 
 async function main() {
   // S717: Rentals.ca signs in too, on the home runner.
-  ok("kijiji, zumper and rentals.ca", isSiteSigninChannel("kijiji") && isSiteSigninChannel("zumper") && isSiteSigninChannel("rentals_ca") && !isSiteSigninChannel("facebook"));
-  ok("rentals.ca window opens at home", signinWindowEvent("rentals_ca") === "signin-window-home");
+  // S875: the robot no longer runs Rentals.ca, so it has no robot sign-in.
+  ok("kijiji and zumper, not rentals.ca", isSiteSigninChannel("kijiji") && isSiteSigninChannel("zumper") && !isSiteSigninChannel("rentals_ca") && !isSiteSigninChannel("facebook"));
+  ok("S875: no window opens at home any more", signinWindowEvent("rentals_ca") === "signin-window");
   ok("kijiji and zumper windows open on GitHub", signinWindowEvent("kijiji") === "signin-window" && signinWindowEvent("zumper") === "signin-window");
   ok(
-    "rentals.ca dispatch names the home event",
-    JSON.parse(String(signinWindowRequest("t", "w", "vacantless/vacantless-worker", "rentals_ca").init.body)).event_type === "signin-window-home",
+    "S875: no dispatch names the home event",
+    JSON.parse(String(signinWindowRequest("t", "w", "vacantless/vacantless-worker", "rentals_ca").init.body)).event_type !== "signin-window-home",
   );
   ok("dark by default", !siteSigninEnabled({}, {}) && !siteSigninLinksOn({}));
   ok("our team can always open it", siteSigninEnabled({ isPlatformAdmin: true }, {}));

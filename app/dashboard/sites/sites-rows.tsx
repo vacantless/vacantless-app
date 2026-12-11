@@ -79,7 +79,7 @@ export function SitesRows({
           href={signinAllHref}
           className="mt-4 inline-flex items-center justify-center rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white shadow-sm"
         >
-          Sign in to Kijiji, Rentals.ca and Zumper, one after the other
+          Sign in to Kijiji and Zumper, one after the other
         </a>
       ) : null}
 

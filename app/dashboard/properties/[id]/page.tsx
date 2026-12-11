@@ -17,7 +17,7 @@ import { distributionWizardEnabled } from "@/lib/stage-wizard-nav";
 import { showOnlyProvenChannelsEnabled } from "@/lib/channel-provenness";
 import { loadShownChannelKeys } from "./provenness-load";
 import { adUpdateNotice, adUpdatePlanFromParam } from "@/lib/ad-edits-follow";
-import { isHiddenForOrg, isRobotPostedChannel, withoutHiddenChannels } from "@/lib/posting-lanes";
+import { isHiddenForOrg, isRobotPostedChannel, ROBOT_RETIRED_CHANNELS, robotRunsChannel, withoutHiddenChannels } from "@/lib/posting-lanes";
 import { loadQuestionSheet } from "@/lib/question-sheet-load";
 import { questionSheetFieldFacts } from "@/lib/question-sheet";
 import { headers } from "next/headers";
@@ -2172,8 +2172,10 @@ export default async function PropertyDetailPage(
   }
   // --- S869f: copy kits for the sites a landlord posts on themselves -------
   // Only for an account without robot posting; with it nothing changes.
-  const siteKits: SiteCopyKit[] =
-    linkIsLive && !robotPostingAccess.allowed
+  // S875: an account with robot posting also gets the kit for a site the robot
+  // no longer runs (Rentals.ca), and only that one, so it can post it itself.
+  const siteKits: SiteCopyKit[] = (
+    linkIsLive
       ? buildSiteCopyKits({
           propertyId: p.id,
           businessName: org?.name ?? null,
@@ -2188,7 +2190,8 @@ export default async function PropertyDetailPage(
           trackedLinks: leadAttributionTrackedCopyEnabled(),
           photoCount: photoRows.length,
         })
-      : [];
+      : []
+  ).filter((k) => !robotPostingAccess.allowed || ROBOT_RETIRED_CHANNELS.includes(k.key));
   // --- S872: "Fill Rentals.ca for me" / "Fill Zumper for me" (helper 1.4.0+) --
   // Same accounts as the copy kits. The helper fills the site's own form on the
   // landlord's account; the landlord picks the plan and presses Publish.
@@ -2620,7 +2623,7 @@ export default async function PropertyDetailPage(
         // S702w: our worker posts these on the landlord's own account once
         // the org has authorized it, whatever account_status reads.
         robotReady:
-          isRobotPostedChannel(channel.key) &&
+          robotRunsChannel(channel.key) && // S875: not Rentals.ca
           channelAccountByKey.get(channel.key)?.automationAuthorized === true,
         posts,
       };
@@ -2903,7 +2906,7 @@ export default async function PropertyDetailPage(
       // S754: a robot site is sold by the Posting add-on on any plan (S734),
       // so a Free account with Posting sees "Post it for me" too.
       canConcierge:
-        (conciergeEnabled || (isRobotPostedChannel(r.channel) && robotPostingAccess.allowed)) &&
+        (conciergeEnabled || (robotRunsChannel(r.channel) && robotPostingAccess.allowed)) &&
         canRequestConcierge(publishStatus, mode),
       canAutopilot:
         r.transport !== "takedown" &&
@@ -2953,9 +2956,8 @@ export default async function PropertyDetailPage(
     })),
     {
       today: distributeToday,
-      rentalsRobotRenews:
-        robotPostingAccess.allowed &&
-        channelAccountByKey.get("rentals_ca")?.status === "connected",
+      // S875: Rentals.ca left the robot; the landlord renews (Renew on Rentals.ca).
+      rentalsRobotRenews: false,
     },
   );
   const renewDueKeys = keepFreshRowList.filter((r) => r.renew).map((r) => r.key);
@@ -3267,7 +3269,7 @@ export default async function PropertyDetailPage(
   // the landlord signs in and adds it, not after.
   const robotPortalChannels = robotPostingAccess.allowed
     ? (shownChannelKeys ?? distributeChannelCards.map((card) => card.channel.key as string))
-        .filter((key) => isRobotPostedChannel(key))
+        .filter((key) => robotRunsChannel(key))
         .filter(isPortalRequirementChannelKey)
     : [];
   // S733: without the Posting add-on the robot sites are not something this
@@ -3275,7 +3277,7 @@ export default async function PropertyDetailPage(
   // details the listing "needs" (a Free org read "1/2 sites ready" because
   // Kijiji was in the default set).
   const postableByThisOrg = (key: string) =>
-    robotPostingAccess.allowed || !isRobotPostedChannel(key);
+    !isRobotPostedChannel(key) || (robotPostingAccess.allowed && robotRunsChannel(key));
   const packetChannelsAll = Array.from(
     new Set([
       ...(activeLaunchPortalChannels.length > 0

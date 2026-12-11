@@ -5,7 +5,7 @@ import { queueOnFirstClick, standingApprovalApplies, standingApprovalAudit } fro
 
 const base = { gate: "needs_operator", channel: "kijiji", autopilot: true, addonAllowed: true };
 assert.equal(standingApprovalApplies(base), true, "free Kijiji ad, setting on");
-assert.equal(standingApprovalApplies({ ...base, channel: "rentals_ca" }), true);
+assert.equal(standingApprovalApplies({ ...base, channel: "rentals_ca" }), false); // S875: not a robot site
 assert.equal(standingApprovalApplies({ ...base, channel: "zumper" }), true);
 assert.equal(standingApprovalApplies({ ...base, gate: "needs_payment" }), false, "money never passes");
 assert.equal(standingApprovalApplies({ ...base, gate: "needs_login" }), false);
@@ -20,7 +20,7 @@ assert.doesNotMatch(standingApprovalAudit("Kijiji"), /—/, "no em dash");
 const first = { channel: "zumper", autopilot: true, addonAllowed: true };
 assert.equal(queueOnFirstClick(first), true, "Zumper, setting on");
 assert.equal(queueOnFirstClick({ ...first, channel: "kijiji" }), true, "Kijiji queues; payment still waits in the worker");
-assert.equal(queueOnFirstClick({ ...first, channel: "rentals_ca" }), true);
+assert.equal(queueOnFirstClick({ ...first, channel: "rentals_ca" }), false); // S875: not a robot site
 assert.equal(queueOnFirstClick({ ...first, autopilot: false }), false, "setting off: second press stays");
 assert.equal(queueOnFirstClick({ ...first, autopilot: null }), false);
 assert.equal(queueOnFirstClick({ ...first, addonAllowed: false }), false, "no Posting add-on");

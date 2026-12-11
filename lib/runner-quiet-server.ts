@@ -8,6 +8,7 @@ import { adminEmails } from "@/lib/provisioning-server";
 import {
   FORM_CHECK_EVENT,
   HOME_HEARTBEAT_EVENT,
+  HOME_RUNNER_RETIRED,
   formCheckCatchUpDue,
   homeHeartbeatWakeDue,
   runnerQuietAlertDue,
@@ -17,6 +18,8 @@ import { POST_NOW_REPO } from "@/lib/post-now";
 import { githubDispatchRequest } from "@/lib/site-signin-dispatch";
 
 export async function runRunnerQuietAlert(admin: SupabaseClient, now = new Date()): Promise<string> {
+  // S875: the home runner is retired; no "home computer is quiet" email.
+  if (HOME_RUNNER_RETIRED) return "retired";
   const { data, error } = await admin
     .from("worker_heartbeats")
     .select("last_seen_at, quiet_alert_sent_at")
@@ -81,7 +84,8 @@ export async function runWorkerWakeups(
 ): Promise<string> {
   if (!token) return "no_token";
   const out: string[] = [];
-  try {
+  // S875: the home runner is retired; only the form-check catch-up remains.
+  if (!HOME_RUNNER_RETIRED) try {
     const { data } = await admin
       .from("worker_heartbeats")
       .select("last_seen_at")

@@ -10,6 +10,11 @@
 //    NUDGE_AFTER_MINUTES, but only inside a short window, so an item that is
 //    stuck for another reason (signed out) does not start a run every 15 minutes.
 
+// S875 (AUDIT-S875-REMOVE-HOME-MAC): the home runner (Noam's Mac) is retired.
+// The rules below stay as they were; the callers (runner-quiet-server, the
+// health email) check HOME_RUNNER_RETIRED and skip them: no wake, no quiet
+// email, no home-computer lines.
+export const HOME_RUNNER_RETIRED = true;
 export const HOME_LANE_CHANNELS: readonly string[] = ["rentals_ca"];
 export const HOME_SILENT_HOURS = 6;
 export const NUDGE_AFTER_MINUTES = 20;

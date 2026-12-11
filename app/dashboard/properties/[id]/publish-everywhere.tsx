@@ -46,7 +46,7 @@ import { Icons } from "@/components/icons";
 import { CopyLink } from "./copy-link";
 import { allowChannelAndPostNow, markAdsRenewed, publishProperty, readSetLiveSiteNotes, requestConciergePublish, startSitePost } from "../actions";
 import type { SetLiveSiteNote } from "@/lib/set-live-cost-line";
-import { isRobotPostedChannel } from "@/lib/posting-lanes";
+import { isRobotPostedChannel, robotRunsChannel } from "@/lib/posting-lanes";
 import { rentersWord, shortAddress, type RentalsSlotChoice } from "@/lib/rentals-slots";
 import { notePaidOnSite, retryRentalsSlot, slotDoneByHand, switchRentalsSlot } from "../distribution-actions";
 import { offersIPaid } from "@/lib/paid-capture-note";
@@ -620,7 +620,8 @@ export function PublishEverywhere({
         liveProofUrl: row.liveProofUrl ?? null,
         retiredUrls: row.retiredProofUrls ?? [],
         alreadySignedIn: row.alreadySignedIn,
-        addonLocked: !robotPostingAllowed && isRobotPostedChannel(row.key),
+        // S875: Rentals.ca is a helper site for every account now (robot retired there).
+        addonLocked: isRobotPostedChannel(row.key) && (!robotPostingAllowed || !robotRunsChannel(row.key)),
         postingBlocked: Boolean(postingBlocker),
         hasMarketplaceKit: row.key === "facebook" && Boolean(marketplaceKit),
         madeRoom: Boolean(roomNotes[row.key]),
@@ -747,7 +748,7 @@ export function PublishEverywhere({
               <details className="mt-4 text-sm text-green-900">
                 <summary className="cursor-pointer font-semibold">More</summary>
                 <p className="mt-2 max-w-2xl leading-relaxed">
-                  Edit the rental and Rentals.ca and Zumper update on their own. Kijiji you edit on Kijiji.
+                  Edit the rental and Zumper updates on its own. Kijiji and Rentals.ca you edit on the site.
                 </p>
                 <button
                   type="button"
@@ -847,7 +848,7 @@ export function PublishEverywhere({
             listedByProfessional={String(basics.forRentBy ?? "").toLowerCase() === "professional"}
             marketplaceKit={marketplaceKit}
             kijijiKit={robotPostingAllowed ? null : kijijiKit}
-            siteKits={robotPostingAllowed ? [] : siteKits}
+            siteKits={robotPostingAllowed ? siteKits.filter((k) => !robotRunsChannel(k.key)) : siteKits}
             brokerage={brokerage}
             robotPostingAllowed={robotPostingAllowed}
             capNotes={capNotes}
@@ -873,10 +874,7 @@ export function PublishEverywhere({
               // S732 walk-through: Facebook Marketplace is posted by the
               // landlord from the kit, never after a sign-in, so it must not
               // count as "1 site needs sign-in" in the confirm dialog.
-              (robotPostingAllowed
-                ? forYou
-                : forYou.filter((r) => !isRobotPostedChannel(r.key))
-              ).filter((r) => !(r.key === "facebook" && marketplaceKit))
+              forYou.filter((r) => !isRobotPostedChannel(r.key) || (robotPostingAllowed && robotRunsChannel(r.key))).filter((r) => !(r.key === "facebook" && marketplaceKit))
             }
             conciergeDeskEnabled={conciergeDeskEnabled}
           conciergeUsage={conciergeUsage}
@@ -984,7 +982,8 @@ function ForYouHandoff({
           rows), then one Posting offer, then the three locked sites. With
           Posting the order is unchanged: the sites we post for you first. */}
       {(() => {
-        const locked = (row: ResolvedRow) => !robotPostingAllowed && isRobotPostedChannel(row.key);
+        const locked = (row: ResolvedRow) =>
+          isRobotPostedChannel(row.key) && (!robotPostingAllowed || !robotRunsChannel(row.key));
         const kitsOpen = linkIsLive && !postingBlocker;
         const rowKit = (row: ResolvedRow) =>
           kitsOpen && locked(row) ? (siteKits.find((k) => k.inSiteList && k.key === row.key) ?? null) : null;
@@ -1500,8 +1499,8 @@ function ForYouRow({
       ) : preparing ? (
         <p className="mt-2 text-base text-amber-800">
           We&apos;re filling in the ad. Free sites post when it is ready. A
-          paid site waits for you here. Most sites take up to 15 minutes;
-          Rentals.ca can take up to 3 hours. This page updates by itself.
+          paid site waits for you here. Most sites take up to 15 minutes.
+          This page updates by itself.
         </p>
       ) : working ? (
         <div className="mt-2">
