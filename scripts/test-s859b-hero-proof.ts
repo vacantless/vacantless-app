@@ -32,7 +32,7 @@ ok("live account is still a plain link", /<a\s+href="https:\/\/app\.vacantless\.
 ok("bar reads its one figure from PROOF", bar.includes("PROOF.withinHour") && bar.includes("PROOF.countedOn"));
 ok("booked viewings and inquiry counts are not headline numbers", !home.includes("PROOF.inquiries") && !home.includes("PROOF.viewings") && !home.includes("LEASING_PROOF_STATS") && !/viewings booked|renter inquiries/.test(home));
 ok("the figure is not typed in", !home.includes(PROOF.withinHour));
-ok("no hard-coded counts anywhere on the page", !new RegExp(`\\b(${PROOF.inquiries}|${PROOF.viewings})\\b`).test(home));
+ok("no hard-coded counts anywhere on the page", !/\b(348|131)\b/.test(home));
 ok("bar keeps the honest label", bar.includes("Your results will vary") && bar.includes("Windsor") && bar.includes("a company our founder is a partner in"));
 ok("the launch partner is never named", !/Agile/.test(home));
 ok("9 in 10 is of renters who booked", bar.includes("of renters who booked"));

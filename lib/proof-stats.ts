@@ -12,21 +12,23 @@
 // 107 of the 122 within an hour (88%, still "nearly 9 in 10").
 // S870c recount (2026-12-06, same rule): 348 leads, 131 with a viewing, 111
 // of the 131 within an hour (85%, so "More than 8 in 10", no longer "nearly 9").
+// S875g (REVIEW-S875-FABLE): the inquiry and viewing counts are off every
+// page; a typed count goes stale the day after it is counted. Only the share
+// booked within an hour stays, with its count date.
 export const PROOF = {
-  inquiries: 348,
-  viewings: 131,
   withinHour: "More than 8 in 10",
   countedOn: "2026-12-06",
 } as const;
 
 export const LEASING_PROOF_STATS: readonly { value: string; label: string }[] = [
-  { value: String(PROOF.inquiries), label: "renter inquiries, all in one list." },
-  { value: String(PROOF.viewings), label: "renters booked a viewing." },
-  { value: PROOF.withinHour, label: "of renters who booked did it within an hour of asking." },
+  {
+    value: PROOF.withinHour,
+    label: `of renters who booked a viewing did it within an hour of asking. Counted ${PROOF.countedOn}.`,
+  },
 ];
 
 // The one proof line under the Posting offer (rental page), shown only while
 // Posting is on sale. S868f: no rental count; the launch partner's first lead
 // was 2026-05-08 (leads table), so "since May 2026" elsewhere holds.
 // S868f: POSTING_PROOF (the old pricing-section block) is gone; nothing read it.
-export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, runs rentals in Windsor. ${PROOF.inquiries} renter inquiries and ${PROOF.viewings} renters booked a viewing, all in one list. Counted ${PROOF.countedOn}.`;
+export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, runs rentals in Windsor. ${PROOF.withinHour} renters who booked a viewing did it within an hour of asking. Counted ${PROOF.countedOn}.`;

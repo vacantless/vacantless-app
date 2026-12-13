@@ -88,7 +88,7 @@ ok("every Fill pack line shown is in the Fill pack copy", packShown.length === 3
 // 4. Proof: the within-an-hour figure, from lib/proof-stats, with the honest label.
 ok("proof reads PROOF.withinHour", home.includes("value: PROOF.withinHour") && !home.includes(`"${PROOF.withinHour}"`));
 ok("booked viewings and inquiries are not headline numbers", !home.includes("PROOF.viewings") && !home.includes("PROOF.inquiries") && !home.includes("LEASING_PROOF_STATS") && !/viewings booked|renters booked a viewing\.|renter inquiries/.test(home));
-ok("no typed count", !new RegExp(`\\b(${PROOF.inquiries}|${PROOF.viewings})\\b`).test(home));
+ok("no typed count", !/\b(348|131)\b/.test(home));
 ok("the figure is of renters who booked", home.includes("of renters who booked a viewing did it within an hour of asking."));
 ok("related-party line stays", home.includes("a company our founder is a partner in") && home.includes("Your results will vary.") && home.includes("Counted {PROOF.countedOn}"));
 ok("the launch partner is never named", ![raw, plansPage, plans, read("components/marketing-ui.tsx")].some((s) => /Agile/.test(s)));

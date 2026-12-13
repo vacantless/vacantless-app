@@ -78,11 +78,11 @@ function Body() {
         rental page, share it only when it is ready, let renters book their own
         viewings into windows that suit me, and keep every inquiry in one list
         with its viewings, notes and outcome. It has run day to
-        day on a real rental portfolio, and the numbers are the reason I decided
+        day on a real rental portfolio, and the results are the reason I decided
         to open it up.
       </p>
 
-      <div className="my-6 grid gap-4 sm:grid-cols-3">
+      <div className={`my-6 grid gap-4 ${STATS.length > 1 ? "sm:grid-cols-3" : "max-w-md"}`}>
         {STATS.map((s) => (
           <div
             key={s.label}

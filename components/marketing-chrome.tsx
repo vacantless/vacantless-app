@@ -191,7 +191,7 @@ export function MarketingFooter() {
 
 export function ProofStats({ stats }: { stats: readonly { value: string; label: string }[] }) {
   return (
-    <div className="my-6 grid gap-4 sm:grid-cols-3">
+    <div className={`my-6 grid gap-4 ${stats.length > 1 ? "sm:grid-cols-3" : "max-w-md"}`}>
       {stats.map((s) => (
         <div key={s.label} className="rounded-lg border border-[#d9e1dc] bg-[#f4f7f5] p-5">
           <b className="block text-[1.9rem] font-extrabold leading-none text-[#15211d]">{s.value}</b>
