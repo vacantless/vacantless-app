@@ -51,7 +51,7 @@ export const HOW_TO_FILE_VERSION: Record<number, string> = {
   7: "585f4ef1",
   8: "46b772aa",
   9: "760d88fd",
-  10: "a913851f",
+  10: "051e84d4",
   11: "8e6f3d08",
   12: "4bfe6faa",
   13: "b8b94fac",
