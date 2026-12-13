@@ -50,14 +50,14 @@ export const HOW_TO_FILE_VERSION: Record<number, string> = {
   6: "27db4a2d",
   7: "585f4ef1",
   8: "46b772aa",
-  9: "6b03bf49",
-  10: "510a3531",
-  11: "e43c0b0d",
+  9: "760d88fd",
+  10: "a913851f",
+  11: "8e6f3d08",
   12: "4bfe6faa",
-  13: "d09c0b58",
-  14: "05be819b",
-  15: "7887b864",
-  16: "d776ec2c",
+  13: "b8b94fac",
+  14: "61aa02bb",
+  15: "6c1ce804",
+  16: "c4190c1c",
 };
 
 export function howToVideoSrc(n: number): string {
