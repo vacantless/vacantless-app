@@ -5,13 +5,13 @@ import { HOW_TO_COUNT_WORD, HOW_TO_SHOWN, howToVideoSrc, howToPosterSrc } from "
 
 // S726: the how-to videos (recorded on the S712 test account, captions
 // only). Public, so the welcome email and the getting-started page can link
-// here. Files live in public/videos (720p, about 1 to 2 MB each).
+// here. Files live in public/videos (720p, about 4 to 7 MB each).
 export const metadata = {
   // S821: one address for Google (this page also answers on app.vacantless.com).
   alternates: { canonical: "https://www.vacantless.com/how-to" },
   title: "How-to videos - Vacantless",
   description:
-    `${HOW_TO_COUNT_WORD} short videos: add a rental, set viewing times, answer an inquiry, post to rental sites, showing agents, after the viewing, the little things that save you time, and your agent's phone.`,
+    `${HOW_TO_COUNT_WORD} short videos: your first rental, post your ad, answer a renter, run the viewing, application to offer, free Ontario forms, and after you lease.`,
 };
 
 
@@ -23,7 +23,7 @@ export default function HowToPage() {
       <main className="mx-auto w-[min(1120px,calc(100%-32px))] py-12 sm:py-16">
         <p className="text-[0.8rem] font-extrabold uppercase tracking-[0.12em] text-[var(--color-accent-strong)]">How-to videos</p>
         <h1 className="mt-2 text-[clamp(1.9rem,4vw,2.6rem)] font-extrabold leading-tight tracking-tight">
-          {HOW_TO_COUNT_WORD} short videos. About a minute each.
+          {HOW_TO_COUNT_WORD} short videos. One to three minutes each.
         </h1>
         <p className="mt-3 max-w-[40rem] text-[1.05rem] leading-relaxed text-[#384a42]">
           Each one walks a real screen in Vacantless with captions, so you can watch with the sound off.

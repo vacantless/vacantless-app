@@ -2,9 +2,11 @@
 export const HOW_TO_PATH = "/how-to";
 
 export const HOW_TO_VIDEOS: { n: number; title: string; line: string; seconds: number }[] = [
-  // S873 (REVIEW-S870): the 6 shown, in the order a new landlord needs them. 13, 14 and 15
+  // S873 (REVIEW-S870): the ones shown, in the order a new landlord needs them. 13, 14 and 15
   // join 1+2, 3+12 and 5+8+6; the old numbers stay below, hidden, so old links still play.
+  // S875i: 16 "Post your ad" (the helper on four sites) replaces retired 4, second in line.
   { n: 13, title: "Your first rental", line: "Add a rental: copy an old ad or start fresh, rent, photos and an AI draft. Then set weekly viewing times for all your rentals.", seconds: 92 },
+  { n: 16, title: "Post your ad", line: "Get the free Chrome helper once, then it fills Marketplace, Kijiji, Rentals.ca and Zumper for you, photos included. You check each ad and press Post yourself.", seconds: 146 },
   { n: 14, title: "Answer a renter", line: "Draft a reply with your booking link, answer Marketplace chats from Quick replies, or screenshot a chat on your phone and tap Send to Vacantless.", seconds: 109 },
   { n: 15, title: "Run the viewing", line: "Showing agents and their one link, reminders, the unconfirmed-viewings box, one-tap nudges, new times, follow-ups, feedback and the application link.", seconds: 143 },
   { n: 11, title: "Application to offer", line: "Send the application, they sign it, add a co-applicant, check Landlord and Tenant Board orders for free, ask for a credit check, then send an offer each of them signs.", seconds: 130 },
@@ -23,7 +25,7 @@ export const HOW_TO_VIDEOS: { n: number; title: string; line: string; seconds: n
 
 // S870c (REVIEW-S870): video 4 shows robot posting ("every rental posts
 // itself"), which no new account can get since 2026-12-07. Hidden from every
-// list until it is re-shot as "Post your ad" once helper 1.5.0 is on the Store.
+// list. S875i: re-shot as 16 "Post your ad" (helper on the Store), which takes its place.
 // The mp4 stays in public/videos; nothing links to it.
 // S873: 1, 2, 3, 5, 6, 7, 8 and 12 live on inside 13, 14 and 15 (7 was a settings
 // tour, folded into 15).
@@ -55,6 +57,7 @@ export const HOW_TO_FILE_VERSION: Record<number, string> = {
   13: "d09c0b58",
   14: "05be819b",
   15: "7887b864",
+  16: "d776ec2c",
 };
 
 export function howToVideoSrc(n: number): string {

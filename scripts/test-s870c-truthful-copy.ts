@@ -69,10 +69,11 @@ ok(!/Starter CA\$29|Growth CA\$79|Portfolio CA\$149/.test(read("lib/partner-cour
 
 // Video 4 (robot posting) and the posting film are hidden everywhere.
 ok(!HOW_TO_SHOWN.some((v) => v.n === 4), "how-to list hides video 4");
-ok(HOW_TO_COUNT_WORD === "Six", "count follows the shown list");
+ok(HOW_TO_COUNT_WORD === "Seven", "count follows the shown list");
+ok(HOW_TO_SHOWN[1]?.n === 16 && HOW_TO_SHOWN[1].title === "Post your ad", "S875i: Post your ad is second");
 ok(!helpVideosFor("/dashboard/sites").some((v) => v.n === 4), "help window never opens video 4");
 const posting = FRICTION_PAGES.find((f) => f.slug === "posting-everywhere")!;
-ok(!!posting && posting.video === null && !posting.film, "posting fix page has no video or film");
+ok(!!posting && posting.video === 16 && !posting.film, "posting fix page shows Post your ad, no robot film");
 
 // Hero video and proof.
 const home = read("app/page.tsx");

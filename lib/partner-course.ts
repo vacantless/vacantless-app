@@ -123,7 +123,7 @@ export const LESSONS: Lesson[] = [
     key: "renters-and-sites",
     title: "Answering renters and posting to the sites",
     readingSeconds: 90,
-    videos: [14],
+    videos: [14, 16],
     checks: [],
     reading: [
       "Most landlords spend their evenings answering the same Marketplace questions. Vacantless drafts the reply with the booking link, and Quick replies answer a chat in one tap.",

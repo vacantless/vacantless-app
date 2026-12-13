@@ -142,7 +142,8 @@ export const FRICTION_PAGES: FrictionPage[] = [
     ],
     plan: "Free for one rental. Kijiji charges its own ad fee.",
     // S870c: the video and film showed robot posting; hidden until re-shot.
-    video: null,
+    // S875i: re-shot as 16 "Post your ad" (the helper, you press Post).
+    video: 16,
   },
   {
     slug: "late-rent",

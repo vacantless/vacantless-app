@@ -313,7 +313,7 @@ export default async function GettingStartedPage(props: GettingStartedPageProps)
 
       {/* S726: the how-to videos, for landlords who would rather watch. */}
       <div className="mb-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
-        <p className="font-medium text-gray-900">Prefer to watch? {HOW_TO_COUNT_WORD} short videos, about a minute each.</p>
+        <p className="font-medium text-gray-900">Prefer to watch? {HOW_TO_COUNT_WORD} short videos, one to three minutes each.</p>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
           {HOW_TO_SHOWN.map((v) => (
             <a

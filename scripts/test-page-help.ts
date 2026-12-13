@@ -29,8 +29,9 @@ ok("pages get the right video first", () => {
   assert.deepEqual(nums("/dashboard/properties"), [13]);
   assert.deepEqual(nums("/dashboard/properties/new"), [13]);
   // S870c: video 4 (robot posting) is retired, so it never opens from the "?".
-  assert.deepEqual(nums("/dashboard/properties/abc-123"), [13]);
-  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [13]);
+  // S875i: its re-shoot, 16 "Post your ad", opens there instead.
+  assert.deepEqual(nums("/dashboard/properties/abc-123"), [13, 16]);
+  assert.deepEqual(nums("/dashboard/properties/abc-123?tab=posting"), [13, 16]);
   assert.deepEqual(nums("/dashboard/availability"), [13]);
   assert.deepEqual(nums("/dashboard/leads/xyz"), [14, 11, 15]);
   assert.deepEqual(nums("/dashboard/leads"), [14]);
@@ -39,7 +40,8 @@ ok("pages get the right video first", () => {
   assert.deepEqual(nums("/dashboard/"), [14, 15]);
   assert.deepEqual(nums("/dashboard/leasing"), [14, 15]);
   assert.deepEqual(nums("/dashboard/reports"), [15, 14]);
-  assert.deepEqual(nums("/dashboard/sites"), []);
+  assert.deepEqual(nums("/dashboard/sites"), [16]);
+  assert.deepEqual(nums("/dashboard/send-live"), [16]);
   assert.deepEqual(nums("/dashboard/showing-agents"), [15]);
   assert.deepEqual(nums("/dashboard/showings"), [15]);
   assert.deepEqual(nums("/dashboard/settings/notifications"), [15]);
@@ -78,11 +80,11 @@ ok("home screen: manifest names real icons and starts in the dashboard", () => {
   }
   assert.match(readFileSync("app/layout.tsx", "utf8"), /appleWebApp/);
 });
-// S873 (REVIEW-S870): six videos shown, in the order a new landlord needs them;
-// the merged ones replace the old numbers in every route.
-ok("six videos, merged ones first, old numbers hidden", () => {
-  assert.deepEqual(HOW_TO_SHOWN.map((v) => v.n), [13, 14, 15, 11, 9, 10]);
-  for (const [, vids] of PAGE_HELP_ROUTES) for (const v of vids) assert.ok(v === 4 || !HOW_TO_RETIRED.has(v), `route still names retired ${v}`);
+// S873 (REVIEW-S870): the videos shown, in the order a new landlord needs them;
+// the merged ones replace the old numbers in every route. S875i: 16 second.
+ok("seven videos, merged ones first, old numbers hidden", () => {
+  assert.deepEqual(HOW_TO_SHOWN.map((v) => v.n), [13, 16, 14, 15, 11, 9, 10]);
+  for (const [, vids] of PAGE_HELP_ROUTES) for (const v of vids) assert.ok(!HOW_TO_RETIRED.has(v), `route still names retired ${v}`);
 });
 // S816: each video's stamp matches its files, so a re-shot video or a new
 // poster can't be served from an old copy, and every page uses the stamp.
