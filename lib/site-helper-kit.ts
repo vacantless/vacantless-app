@@ -325,16 +325,25 @@ export function zumperPropertyType(unitType: string | null | undefined): string 
 
 const ZUMPER_TYPE_WORD: Record<string, string> = { "1": "Condo", "2": "Townhouse", "4": "Apartment", "13": "Single Family Home", "16": "Room" };
 
-/** "Unit 3" -> "3": the unit goes in Zumper's own Apt/Unit box. */
+// A numbered unit ("Unit 3", "Apt 12B", "#4"), or (S875h) a lettered one that
+// ends its part of the address ("Unit B," or "Suite D" at the end). The
+// lettered form needs a space and a comma or the end after it, so a street
+// name ("Suites Rd", "Unit Ave") never reads as a unit.
+const ZUMPER_UNIT_NUM = /\b(?:unit|apt|apartment|suite|ste|#)\s*\.?\s*([0-9]+[a-z]?)\b/i;
+const ZUMPER_UNIT_LETTER = /(?:\b(?:unit|apt|apartment|suite|ste)\.?\s+|#\s*)([a-z][0-9]{0,3})(?=\s*(?:,|$))/i;
+
+/** "Unit 3" -> "3", "Unit B" -> "B": the unit goes in Zumper's own Apt/Unit box. */
 export function zumperUnit(address: string): string | null {
-  const m = /\b(?:unit|apt|apartment|suite|ste|#)\s*\.?\s*([0-9]+[a-z]?)\b/i.exec(address);
+  const m = ZUMPER_UNIT_NUM.exec(address) ?? ZUMPER_UNIT_LETTER.exec(address);
   return m ? m[1].toUpperCase() : null;
 }
 
 /** The street search without the unit (a unit in the search jams Zumper's Address step). */
 export function zumperStreetSearch(address: string): string {
+  const numbered = /,?\s*(?:unit|apt|apartment|suite|ste|#)\s*\.?\s*[0-9]+[a-z]?\b/i;
+  const lettered = /,?\s*(?:\b(?:unit|apt|apartment|suite|ste)\.?\s+|#\s*)[a-z][0-9]{0,3}(?=\s*(?:,|$))/i;
   return address
-    .replace(/,?\s*(?:unit|apt|apartment|suite|ste|#)\s*\.?\s*[0-9]+[a-z]?\b/i, "")
+    .replace(numbered.test(address) ? numbered : lettered, "")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+,/g, ",")
     .replace(/,\s*,/g, ",")

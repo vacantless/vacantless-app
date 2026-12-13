@@ -95,6 +95,15 @@ ok("rentals parking fee means not included", val(rFee, "rentalsca-parking-includ
 ok("zumper type values", zumperPropertyType("condo") === "1" && zumperPropertyType("house") === "13" && zumperPropertyType("basement-apartment") === "4");
 ok("zumper unit token", zumperUnit("833 Pillette Rd, Unit 3, Windsor") === "3");
 ok("zumper street search drops the unit", zumperStreetSearch("833 Pillette Rd, Unit 3, Windsor, ON N8Y 3B4") === "833 Pillette Rd, Windsor, ON N8Y 3B4");
+// S875h: lettered units (50 Glenrose Ave, Unit B; 1551 Assumption St, Unit D).
+ok("zumper lettered unit", zumperUnit("50 Glenrose Ave, Unit B, Toronto, ON") === "B");
+ok("zumper lettered unit at the end", zumperUnit("1551 Assumption St Suite D") === "D");
+ok("zumper street search drops a lettered unit", zumperStreetSearch("50 Glenrose Ave, Unit B, Toronto, ON") === "50 Glenrose Ave, Toronto, ON");
+ok("zumper street search drops a lettered unit at the end", zumperStreetSearch("1551 Assumption St, Unit D") === "1551 Assumption St");
+ok("zumper: a numbered unit still wins", zumperUnit("833 Pillette Rd, Unit 36, Windsor, ON N8Y 3B4") === "36" && zumperUnit("12 King St, Apt 4B, Toronto") === "4B");
+ok("zumper: a street name is not a unit", zumperUnit("12 Suites Rd, Windsor, ON") === null && zumperUnit("40 Unit Ave, Toronto, ON") === null && zumperUnit("9 Apartment Row, Windsor, ON N8Y 3B4") === null);
+ok("zumper: a street name stays in the search", zumperStreetSearch("12 Suites Rd, Windsor, ON") === "12 Suites Rd, Windsor, ON" && zumperStreetSearch("40 Unit Ave, Toronto, ON") === "40 Unit Ave, Toronto, ON");
+ok("zumper: no unit, no change", zumperUnit("401 Sunset Ave, Windsor, ON N9B 3P4") === null && zumperStreetSearch("401 Sunset Ave, Windsor, ON N9B 3P4") === "401 Sunset Ave, Windsor, ON N9B 3P4");
 const z = buildZumperHelperKit(base);
 ok("zumper site", z.site === "zumper");
 ok("zumper baths split", val(z, "zumper-bathrooms") === "1" && val(z, "zumper-half-baths") === "1");
