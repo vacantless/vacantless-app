@@ -1,0 +1,86 @@
+// ============================================================================
+// S878c (REVIEW-S878-FABLE-READY-TO-SELL item 8): a cleared Stripe rent debit
+// becomes a row in the rent ledger (rent_payments). Before this, invoice.paid
+// only set the tenancy's status, so collected rent showed as unpaid on the
+// receipt, statement, tax package and N4 arrears table. Pure; the webhook
+// writes the row (app/api/stripe/webhook/route.ts, reconcileRent).
+// Tested in scripts/test-s878c-stripe-rent-ledger.ts.
+// ============================================================================
+
+export type PaidRentInvoice = {
+  id?: string | null;
+  amount_paid?: number | null;
+  currency?: string | null;
+  created?: number | null;
+  status_transitions?: { paid_at?: number | null } | null;
+  lines?: { data?: { period?: { start?: number | null } | null }[] | null } | null;
+};
+
+export type StripeRentRow = {
+  organization_id: string;
+  tenancy_id: string;
+  amount_cents: number;
+  method: "pad";
+  source: "stripe";
+  paid_on: string;
+  period_month: string;
+  reference: string;
+  note: string;
+};
+
+/** The Toronto calendar date (YYYY-MM-DD) of a unix time in seconds. */
+export function torontoDate(unixSeconds: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(unixSeconds * 1000));
+}
+
+/**
+ * The ledger row for a paid rent invoice, or null when there is nothing to
+ * record (no invoice id, nothing paid, or not Canadian dollars).
+ * paid_on: when Stripe marked it paid (else when the event was made).
+ * period_month: the month the invoice line covers, else the month it was paid.
+ */
+export function rentRowFromPaidInvoice(
+  invoice: PaidRentInvoice | null | undefined,
+  ids: { organizationId: string; tenancyId: string },
+  eventCreated?: number | null,
+): StripeRentRow | null {
+  const i = invoice ?? {};
+  const id = typeof i.id === "string" ? i.id.trim() : "";
+  if (!id) return null;
+  const amount = typeof i.amount_paid === "number" ? Math.round(i.amount_paid) : 0;
+  if (!(amount > 0)) return null;
+  if (typeof i.currency === "string" && i.currency.toLowerCase() !== "cad") return null;
+  const paidAt =
+    typeof i.status_transitions?.paid_at === "number"
+      ? i.status_transitions.paid_at
+      : typeof eventCreated === "number"
+        ? eventCreated
+        : typeof i.created === "number"
+          ? i.created
+          : null;
+  if (paidAt == null) return null;
+  const paidOn = torontoDate(paidAt);
+  const start = i.lines?.data?.[0]?.period?.start;
+  const periodDay = typeof start === "number" ? torontoDate(start) : paidOn;
+  return {
+    organization_id: ids.organizationId,
+    tenancy_id: ids.tenancyId,
+    amount_cents: amount,
+    method: "pad",
+    source: "stripe",
+    paid_on: paidOn,
+    period_month: `${periodDay.slice(0, 7)}-01`,
+    reference: id,
+    note: "Bank debit through Stripe",
+  };
+}
+
+/** A Postgres unique-violation answer: the row is already there. */
+export function isDuplicateRow(error: { code?: string | null } | null | undefined): boolean {
+  return error?.code === "23505";
+}

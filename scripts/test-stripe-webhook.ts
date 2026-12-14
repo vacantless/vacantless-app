@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as billing from "../lib/billing";
 import { fillPackEndsAt } from "../lib/fill-pack";
 import * as subscriptionPayments from "../lib/subscription-payments";
+import * as stripeRentLedger from "../lib/stripe-rent-ledger";
 import {
   isRentReconcileEvent,
   rentStatusFromEvent,
@@ -294,6 +295,10 @@ function loadRoute(event: FakeEvent, admin: unknown, subscriptions: Record<strin
             return { matched: true };
           },
         };
+      }
+      if (id === "@/lib/stripe-rent-ledger") {
+        // S878c: pure; the ledger row itself has its own suite (test-s878c-stripe-rent-ledger).
+        return stripeRentLedger;
       }
       if (id === "@/lib/fill-pack") {
         return { fillPackEndsAt };

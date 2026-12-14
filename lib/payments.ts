@@ -13,11 +13,14 @@
 export const PAYMENT_METHODS = ["e_transfer", "cheque", "cash", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-const METHOD_LABELS: Record<PaymentMethod, string> = {
+// S878c: 'pad' (bank debit through Stripe) is written only by the webhook, so
+// it has a label but is not in PAYMENT_METHODS (the hand-entry choices).
+const METHOD_LABELS: Record<PaymentMethod | "pad", string> = {
   e_transfer: "E-transfer",
   cheque: "Cheque",
   cash: "Cash",
   other: "Other",
+  pad: "Bank debit",
 };
 
 export function paymentMethodLabel(method: string): string {

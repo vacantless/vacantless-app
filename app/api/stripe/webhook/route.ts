@@ -18,6 +18,7 @@ import {
 } from "@/lib/subscription-payments";
 import { recordSubscriptionPayment, recordSubscriptionRefund } from "@/lib/subscription-payments-server";
 import { claimStripeEvent, releaseStripeEvent } from "@/lib/stripe-event-claim";
+import { isDuplicateRow, rentRowFromPaidInvoice, type PaidRentInvoice } from "@/lib/stripe-rent-ledger";
 import { notifyRentPaymentFailed } from "@/lib/rent-failed-notify";
 import { recordStripeNsf } from "@/lib/nsf-charge-server";
 import { fillPackEndsAt } from "@/lib/fill-pack";
@@ -525,11 +526,11 @@ async function reconcileRent(
 
   const { data: rows } = await admin
     .from("tenancies")
-    .select("id, stripe_subscription_status")
+    .select("id, organization_id, stripe_subscription_status")
     .eq("stripe_subscription_id", subscriptionId)
     .limit(1);
   const tenancy = rows?.[0] as
-    | { id?: string; stripe_subscription_status?: string | null }
+    | { id?: string; organization_id?: string; stripe_subscription_status?: string | null }
     | undefined;
   if (!tenancy?.id) return { matched: false as const, reason: "no_tenancy" };
 
@@ -548,6 +549,19 @@ async function reconcileRent(
       .eq("id", tenancy.id),
     "rent_status",
   );
+  // S878c: a cleared debit is rent received. One ledger row per invoice; a
+  // resent event hits the unique index and is taken as already recorded.
+  if (event.type === "invoice.paid" && tenancy.organization_id) {
+    const row = rentRowFromPaidInvoice(
+      event.data.object as unknown as PaidRentInvoice,
+      { organizationId: tenancy.organization_id, tenancyId: tenancy.id },
+      typeof event.created === "number" ? event.created : null,
+    );
+    if (row) {
+      const res = await admin.from("rent_payments").insert(row);
+      if (!isDuplicateRow(res.error)) mustSave(res, "rent_payment");
+    }
+  }
   // S835b (REVIEW-S835 finding 5): tell the owners a rent payment failed.
   // Each Stripe event is taken once (claimStripeEvent), so this sends once.
   // Never throws: a failed email must not make Stripe resend the event.
