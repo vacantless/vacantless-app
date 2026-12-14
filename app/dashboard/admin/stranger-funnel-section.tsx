@@ -35,6 +35,7 @@ export async function StrangerFunnelSection({ admin }: { admin: SupabaseClient |
   const steps = buildFunnel({
     homeVisitors: distinctVisitors(rows, "home"),
     signupVisitors: distinctVisitors(rows, "signup"),
+    signupSubmits: distinctVisitors(rows, "signup_submit"),
     accounts,
   });
   const drop = biggestDrop(steps);

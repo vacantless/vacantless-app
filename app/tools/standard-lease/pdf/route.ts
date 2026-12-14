@@ -1,6 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fillStandardLease } from "@/lib/standard-lease-pdf";
 import { leaseToolFromForm, problemsPage } from "@/lib/standard-lease-tool";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { cleanVisitor, isBot } from "@/lib/stranger-funnel";
+import { toolDownloadPage } from "@/lib/tool-next-step";
+
+// S878b: the lease is a plain form POST, so its download is counted here
+// (the other tools count from the browser). Same rules as /api/funnel/visit:
+// no bots, the browser id cookie that route set, never fails the download.
+async function countLeaseDownload(req: NextRequest): Promise<void> {
+  try {
+    if (isBot(req.headers.get("user-agent"))) return;
+    const visitor = cleanVisitor(req.cookies.get("vl_vid")?.value);
+    if (!visitor) return;
+    const admin = createAdminClient();
+    if (!admin) return;
+    await admin
+      .from("funnel_visits")
+      .upsert({ visitor, page: toolDownloadPage("lease") }, { onConflict: "visited_on,visitor,page", ignoreDuplicates: true });
+  } catch {
+    // Counting must never break the download.
+  }
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,6 +55,7 @@ export async function POST(req: NextRequest) {
     const msg = e instanceof Error ? e.message : "The form could not be filled.";
     return new NextResponse(msg, { status: 400 });
   }
+  await countLeaseDownload(req);
   return new NextResponse(Buffer.from(bytes), {
     status: 200,
     headers: {

@@ -84,7 +84,7 @@ export default function ForgotPasswordPage() {
               id="forgot-password-email"
               type="email"
               required
-              placeholder="you@company.com"
+              placeholder="you@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className={AUTH_INPUT_CLASS}

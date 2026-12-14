@@ -129,6 +129,14 @@ function Hero() {
             <span className="text-[var(--color-accent-strong)]">Free for one rental.</span>{" "}
             Paid plans from CA${LANDLORD_MONTHLY} a month. No card to start. Cancel any time.
           </p>
+          {/* S878b (PLAN-S878-FABLE-STRANGER-SYSTEM): a door for the landlord who already has a tenant. */}
+          <p className="mt-2 max-w-[34rem] text-[0.86rem] leading-snug text-[#59655f]">
+            Already have a tenant?{" "}
+            <Link href="/tools" className="font-semibold text-[#15211d] underline underline-offset-2">
+              Free Ontario forms
+            </Link>
+            {" "}for notices and leases, no sign-up.
+          </p>
           {/* S870c (REVIEW-S870): one door for the buyer who fills a unit every month. */}
           <p className="mt-2 max-w-[34rem] text-[0.86rem] leading-snug text-[#59655f]">
             Run 10 or more rentals?{" "}

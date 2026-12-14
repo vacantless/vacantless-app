@@ -20,6 +20,7 @@ import {
 import { VisitBeacon } from "@/components/visit-beacon";
 import { GoogleSignIn } from "@/components/google-sign-in";
 import { signupNext } from "@/lib/google-sign-in";
+import { countSignupSubmit } from "@/lib/tool-next-step";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -64,6 +65,7 @@ export default function SignupPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    countSignupSubmit();
     const supabase = createClient();
     const { data, error } = await supabase.auth.signUp({ email, password });
     setExistingAccount(false);
@@ -225,7 +227,10 @@ export default function SignupPage() {
         </>
       }
     >
-      <GoogleSignIn next={googleNext} label="Sign up with Google" />
+      {/* S878b: a press of the Google button counts as pressing Create login. */}
+      <div onClickCapture={countSignupSubmit}>
+        <GoogleSignIn next={googleNext} label="Sign up with Google" />
+      </div>
       <form onSubmit={handleSubmit} className="mt-4 space-y-4">
         <div>
           <label
@@ -238,7 +243,7 @@ export default function SignupPage() {
             id="signup-email"
             type="email"
             required
-            placeholder="you@company.com"
+            placeholder="you@email.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className={AUTH_INPUT_CLASS}

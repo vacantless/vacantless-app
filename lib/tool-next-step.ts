@@ -52,6 +52,15 @@ export function toolReach(rows: readonly { visitor: string; page: string }[]): T
   });
 }
 
+/** S878b: tell the server the visitor pressed Create login. Never throws, never waits. */
+export function countSignupSubmit(): void {
+  try {
+    void fetch("/api/funnel/visit?page=signup_submit", { method: "POST", keepalive: true }).catch(() => {});
+  } catch {
+    /* counting never gets in the way */
+  }
+}
+
 /** Tell the server a download happened. Never throws, never waits. */
 export function countToolDownload(k: ToolKey): void {
   try {

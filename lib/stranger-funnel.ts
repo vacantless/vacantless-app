@@ -20,7 +20,7 @@ export type FunnelStep = {
 /** Distinct browsers per page over the window (one browser counts once however many days it came). */
 export function distinctVisitors(
   rows: readonly { visitor: string; page: string }[],
-  page: "home" | "signup",
+  page: "home" | "signup" | "signup_submit",
 ): number {
   return new Set(rows.filter((r) => r.page === page).map((r) => r.visitor)).size;
 }
@@ -33,6 +33,8 @@ export function distinctVisitors(
 export function buildFunnel(input: {
   homeVisitors: number;
   signupVisitors: number;
+  /** S878b: browsers that pressed Create login (email or Google). Optional so older callers keep the old table. */
+  signupSubmits?: number;
   accounts: readonly AccountCounts[];
 }): FunnelStep[] {
   const a = input.accounts.filter((x) => !x.closedAt);
@@ -45,6 +47,7 @@ export function buildFunnel(input: {
   const raw: [string, number][] = [
     ["Visited the homepage", input.homeVisitors],
     ["Opened the sign-up page", input.signupVisitors],
+    ...(input.signupSubmits == null ? [] : ([["Pressed Create login", input.signupSubmits]] as [string, number][])),
     ["Made an account", made],
     ["Added a rental", rental],
     ["Set a rental live", live],
@@ -77,11 +80,11 @@ export function cleanVisitor(v: string | null | undefined): string | null {
   return UUID_RE.test(s) ? s : null;
 }
 
-export type FunnelPage = "home" | "signup" | ToolFunnelPage;
+export type FunnelPage = "home" | "signup" | "signup_submit" | ToolFunnelPage;
 
 /** S858b: the free form pages and their downloads count too (lib/tool-next-step). */
 export function cleanPage(v: unknown): FunnelPage | null {
-  if (v === "home" || v === "signup") return v;
+  if (v === "home" || v === "signup" || v === "signup_submit") return v;
   return typeof v === "string" && TOOL_FUNNEL_PAGES.includes(v) ? (v as ToolFunnelPage) : null;
 }
 

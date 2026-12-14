@@ -28,15 +28,15 @@ export function signupEyebrow(plan: string | null | undefined): string {
 
 export function signupSubtitle(plan: string | null | undefined): string {
   if (plan === "starter" || plan === "growth" || plan === "portfolio" || plan === "premium") {
-    return "First, set up your sign-in details. Next you'll name your business, then pick how to pay.";
+    return "First, set up your sign-in details. Next you'll name your account (your own name is fine), then pick how to pay.";
   }
   if (plan === "posting" && POSTING_ADDON_ON_SALE) {
-    return "First, set up your sign-in details. Next you'll name your business, then add Posting on your Billing page. No credit card to start.";
+    return "First, set up your sign-in details. Next you'll name your account (your own name is fine), then add Posting on your Billing page. No credit card to start.";
   }
   if (plan === "rent") {
-    return "First, set up your sign-in details. Next you'll name your business, then pick how to pay for Landlord, $290 a year.";
+    return "First, set up your sign-in details. Next you'll name your account (your own name is fine), then pick how to pay for Landlord, $290 a year.";
   }
-  return "First, set up your sign-in details. Next you'll name your business. No credit card to start.";
+  return "Free for one rental. First, set up your sign-in details. Next you'll name your account (your own name is fine). No credit card to start.";
 }
 
 export const EXISTING_ACCOUNT_MESSAGE =
