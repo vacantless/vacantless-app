@@ -64,6 +64,9 @@ export function formCheckLines(facts: FormCheckFacts | null | undefined, now: Da
       out.push(`The ${name} form check last ran ${hours} hours ago (it runs ${site.every}). Check the form-check workflow on GitHub.`);
       continue;
     }
+    // S878: no robot job to test with (no account robot-posts to this site
+    // now). Not a broken form: say nothing rather than raise a false alarm.
+    if (isNoTestJob(row)) continue;
     if (!row.ok) {
       const filled = typeof row.filled_count === "number" ? ` (${row.filled_count} fields filled)` : "";
       out.push(
@@ -72,4 +75,14 @@ export function formCheckLines(facts: FormCheckFacts | null | undefined, now: Da
     }
   }
   return out;
+}
+
+/** S878: the worker found no approved job to test this site with. */
+export function isNoTestJob(row: Pick<FormCheckRow, "outcome" | "detail">): boolean {
+  return row.outcome === "no_item" && row.detail === "no_approved_job";
+}
+
+/** S878: false only when an account's robot posting is switched off. */
+export function robotPostsForOrg(org: { posting_autopilot?: boolean | null } | null | undefined): boolean {
+  return org?.posting_autopilot !== false;
 }

@@ -4,6 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendNotificationEmail } from "@/lib/email";
 import { adminEmails } from "@/lib/provisioning-server";
 import { canSetUpRobotSites } from "@/lib/billing";
+// S878: an account whose robot posting is switched off (posting_autopilot false,
+// e.g. Agile since 2026-12-13) gets no robot sign-in or robot-post lines.
+import { robotPostsForOrg } from "@/lib/form-check-health";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
 import { loadSiteWork } from "@/lib/site-work-waiting-server";
 import { isSiteSigninChannel } from "@/lib/site-signin";
@@ -131,15 +134,16 @@ export async function GET(req: NextRequest) {
   const since = new Date(now.getTime() - DAY_MS).toISOString();
   const { data: orgRows } = await admin
     .from("organizations")
-    .select("id, name, plan, posting_addon_active");
+    .select("id, name, plan, posting_addon_active, posting_autopilot");
   const orgs = new Map<string, { id: string; name: string; robot: boolean }>();
   for (const o of (orgRows ?? []) as {
     id: string;
     name: string | null;
     plan: string | null;
     posting_addon_active: boolean | null;
+    posting_autopilot: boolean | null;
   }[]) {
-    orgs.set(o.id, { id: o.id, name: o.name ?? "Unnamed account", robot: canSetUpRobotSites(o) });
+    orgs.set(o.id, { id: o.id, name: o.name ?? "Unnamed account", robot: canSetUpRobotSites(o) && robotPostsForOrg(o) });
   }
   const orgName = (id: string | null) => (id && orgs.get(id)?.name) || "Unknown account";
 

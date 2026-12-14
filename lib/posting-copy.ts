@@ -1,6 +1,6 @@
 // S870c: one source for how we describe posting to buyers, so the copy never
 // runs ahead of what a landlord can install. S873: the Chrome Web Store has
-// helper 1.5.2 (approved 2026-12-08), which fills Marketplace, Kijiji,
+// helper 1.5.4 (published 2026-12-13), which fills Marketplace, Kijiji,
 // Rentals.ca and Zumper; the landlord presses Post (or picks the site's plan).
 // KIJIJI_FILL_ON_STORE keeps its name for the callers; true now means the
 // Store helper fills all four sites. messages/en.json and fr.json
