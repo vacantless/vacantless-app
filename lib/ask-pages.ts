@@ -24,7 +24,7 @@ export type AskPage = {
 };
 
 export const ASK_PATH = "/ask";
-export const ASK_CHECKED = "2026-12-08";
+export const ASK_CHECKED = "2026-12-15";
 
 const LTB_SERVE: AskSource = {
   label: "Landlord and Tenant Board: How to serve documents",
@@ -497,6 +497,90 @@ export const ASK_PAGES: AskPage[] = [
       },
     ],
     related: { href: "/fix/repairs-and-emergencies", label: "Repairs without phone tag" },
+  },
+  {
+    slug: "how-long-is-the-wait-for-an-ltb-hearing",
+    question: "How long is the wait for an LTB hearing?",
+    answer:
+      "For unpaid rent, about 2.8 months on average from filing to the first hearing. Other landlord cases took about 5.6 months. Those are the Auditor General's 2025/26 averages.",
+    details: [
+      "They're averages from before the September 2026 rule changes. Yours may differ.",
+      "From filing to a final decision: 3.6 months for unpaid rent, 7.9 for others.",
+      "After an adjournment, the next hearing took about 4 months for unpaid rent.",
+      "For other landlord cases, that was about 5 months.",
+      "The Board's target for the order is 20 days after the last hearing.",
+      "That's for unpaid rent evictions. For other cases, it's 35 days.",
+      "Urgent? File a Request to Shorten Time, with your reasons and proof.",
+    ],
+    sources: [
+      {
+        label: "Auditor General of Ontario: Landlord and Tenant Board, Caseload Management (2026)",
+        url: "https://www.auditor.on.ca/en/content/annualreports/arreports/en26/pa_LTB_en26.pdf",
+      },
+      {
+        label: "Landlord and Tenant Board: Request to Shorten Time instructions",
+        url: "https://tribunalsontario.ca/documents/ltb/Other%20Forms/Request_to_Shorten_Time_Instructions.pdf",
+      },
+    ],
+    related: { href: "/fix/ltb-forms", label: "Board forms without the mistakes" },
+  },
+  {
+    slug: "one-joint-tenant-is-moving-out-who-owes-the-rent",
+    question: "One joint tenant is moving out and the other is staying. Who owes the rent?",
+    answer:
+      "Both do, while the tenancy runs. Each joint tenant can be held to the whole rent, not just half. One person leaving usually doesn't end the tenancy for the other.",
+    details: [
+      "If each has a separate agreement with you, each owes only their share.",
+      "One tenant's N9 generally doesn't end the rights of the one who stays.",
+      "For monthly tenancies, that point isn't settled. Get legal advice first.",
+      "To end it for everyone, have all the tenants sign an N11.",
+      "You can agree to take one name off. Put it in writing.",
+      "You can't force a new lease just because one person left.",
+    ],
+    sources: [
+      {
+        label: "Landlord and Tenant Board: Interpretation Guideline 21, landlords, tenants and occupants",
+        url: "https://tribunalsontario.ca/documents/ltb/Interpretation%20Guidelines/21%20-%20Landlords%20Tenants%20Occupants%20and%20Residential%20Tenancies.html",
+      },
+      { label: "Ontario.ca: Guide to Ontario's standard lease", url: "https://www.ontario.ca/page/guide-ontarios-standard-lease" },
+      {
+        label: "Treadstone Law: Both names on a rental lease after separation (2026)",
+        url: "https://treadstonelaw.ca/articles/both-names-on-rental-lease-after-separation-ontario",
+      },
+      { label: "Nihang Law: Co-tenant leaves the lease in Ontario (2026)", url: "https://www.nihanglaw.ca/blog-co-tenant-leaves-lease-ontario/" },
+    ],
+    related: { href: "/fix/late-rent", label: "Late rent, fixed" },
+  },
+  {
+    slug: "does-the-rta-apply-if-i-share-my-kitchen-with-a-renter",
+    question: "Does the Residential Tenancies Act apply if I share my kitchen with a renter?",
+    answer:
+      "Usually not. The Act doesn't cover renters who must share the owner's kitchen or bathroom. Sharing with the owner's close family counts too.",
+    details: [
+      "Either room is enough: the kitchen or the bathroom.",
+      "Renters who share only with each other are usually still covered.",
+      "Outside the Act, an owner can usually end the stay without notice.",
+      "But break your own agreement, and they may sue in Small Claims Court.",
+      "So write down the rent, the notice each side gives, and house rules.",
+      "Not sure? You or the renter can file an A1 with the Board.",
+      "The Board then decides if the Act applies. Get legal advice first.",
+    ],
+    sources: [
+      LTB_GUIDE,
+      {
+        label: "Landlord and Tenant Board: A1 instructions, whether the Act applies",
+        url: "https://tribunalsontario.ca/documents/ltb/Landlord%20Applications%20&%20Instructions/A1_Instructions.html",
+      },
+      {
+        label: "Landlord and Tenant Board: Interpretation Guideline 21, landlords, tenants and occupants",
+        url: "https://tribunalsontario.ca/documents/ltb/Interpretation%20Guidelines/21%20-%20Landlords%20Tenants%20Occupants%20and%20Residential%20Tenancies.html",
+      },
+      {
+        label: "Legal Line: Do tenants have rights if they only rent a room?",
+        url: "https://www.legalline.ca/legal-answers/do-tenants-have-rights-if-they-only-rent-a-room/",
+      },
+    ],
+    related: { href: "/fix/unqualified-renters", label: "Show only to renters who fit" },
   },
 ];
 
