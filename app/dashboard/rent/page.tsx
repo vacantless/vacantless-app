@@ -88,6 +88,40 @@ export default function MoneyHubPage() {
         })}
       </div>
 
+      {/* S878g: the year-end pack. A plain GET form, not a Link: it is a zip. */}
+      <Card className="mt-4">
+        <div className="flex items-start gap-3.5">
+          <IconTile>
+            <Icons.page className="h-5 w-5" />
+          </IconTile>
+          <div className="min-w-0">
+            <h2 className="font-semibold text-gray-900">Year-end pack</h2>
+            <p className="mt-1 text-sm leading-relaxed text-gray-600">
+              One download for tax time: a rent receipt for each tenant, the interest owed on each last month&rsquo;s rent deposit, all rent received, and the T776 sheet on the Landlord plan and up.
+            </p>
+            <form action="/dashboard/money/year-end" method="get" className="mt-3 flex flex-wrap items-end gap-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-gray-600">Year</span>
+                <input
+                  type="number"
+                  name="year"
+                  min={2000}
+                  max={2200}
+                  placeholder="Latest"
+                  className="w-28 rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+                />
+              </label>
+              <button
+                type="submit"
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100"
+              >
+                Download year-end pack
+              </button>
+            </form>
+          </div>
+        </div>
+      </Card>
+
       {/* Exports — the two existing CSV download routes, given a home. Each
           self-handles the not-connected case (bounces to Banking settings). */}
       <Card className="mt-4 bg-gray-50">
