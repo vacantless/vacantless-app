@@ -5,9 +5,9 @@ import { parseBulkRentals, summarizeBulkRentals } from "@/lib/bulk-rentals";
 import { importRentals } from "./actions";
 
 const SAMPLE = [
-  "Address\tUnit\tRent\tBeds\tBaths\tTenant\tEmail\tLease from\tLease to",
-  "12 King St\t1\t1450\t2\t1\tAva Lee\tava@example.com\t2026-02-01\t2027-01-31",
-  "12 King St\t2\t1200\t1\t1\t\t\t\t",
+  "Address\tUnit\tRent\tBeds\tBaths\tTenant\tEmail\tLease from\tLease to\tLast increase\tDeposit",
+  "12 King St\t1\t1450\t2\t1\tAva Lee\tava@example.com\t2025-02-01\t2026-01-31\t2026-02-01\t1450",
+  "12 King St\t2\t1200\t1\t1\t\t\t\t\t\t",
 ].join("\n");
 
 function money(cents: number | null): string {
@@ -18,7 +18,10 @@ function money(cents: number | null): string {
 export function BulkImportForm({ existingAddresses }: { existingAddresses: string[] }) {
   const [text, setText] = useState("");
   const [fileNote, setFileNote] = useState("");
-  const result = useMemo(() => parseBulkRentals(text, { existingAddresses }), [text, existingAddresses]);
+  const result = useMemo(
+    () => parseBulkRentals(text, { existingAddresses, today: new Date().toISOString().slice(0, 10) }),
+    [text, existingAddresses],
+  );
   const sum = useMemo(() => summarizeBulkRentals(result.rows), [result]);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -64,7 +67,8 @@ export function BulkImportForm({ existingAddresses }: { existingAddresses: strin
         </div>
         {fileNote && <p className="mt-2 text-sm text-amber-800">{fileNote}</p>}
         <p className="mt-3 text-xs text-gray-500">
-          We read these columns: Address, Unit, City, Rent, Beds, Baths. Also Tenant, Email, Phone, Lease from, Lease to.
+          We read these columns: Address, Unit, City, Rent, Beds, Baths. Also Tenant, Email, Phone, Lease from, Lease to,
+          Last increase and Deposit. A rental you already have keeps what you entered; only its blanks are filled.
         </p>
       </div>
 
@@ -73,6 +77,7 @@ export function BulkImportForm({ existingAddresses }: { existingAddresses: strin
           <h2 className="text-sm font-semibold text-gray-900">2. Check what we read</h2>
           <p className="mt-1 text-sm text-gray-600">
             {sum.ready} to save{sum.skipped > 0 ? `, ${sum.skipped} left out` : ""}.{" "}
+            {sum.updates > 0 ? `${sum.updates} already in your account: blanks filled only. ` : ""}
             {sum.withTenancy > 0 ? `${sum.withTenancy} with a tenant. ` : ""}
             {sum.leasedNoTenancy > 0 ? `${sum.leasedNoTenancy} rented, tenant to add later. ` : ""}
             {sum.drafts > 0 ? `${sum.drafts} as a private ${sum.drafts === 1 ? "draft" : "drafts"}. `.replace(/ as a private drafts/, " as private drafts") : ""}
@@ -126,6 +131,8 @@ export function BulkImportForm({ existingAddresses }: { existingAddresses: strin
                       <td className="py-2">
                         {bad ? (
                           <span className="font-medium text-red-700">Left out: {r.problems.join(". ")}</span>
+                        ) : r.existing ? (
+                          "Fill blanks"
                         ) : r.tenantName ? (
                           r.leaseStart ? "Rented, with tenant" : "Rented"
                         ) : (
@@ -145,7 +152,7 @@ export function BulkImportForm({ existingAddresses }: { existingAddresses: strin
               className="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               style={{ background: "var(--brand-gradient, var(--brand-color))" }}
             >
-              {sum.ready === 1 ? "Save 1 rental" : `Save ${sum.ready} rentals`}
+              {sum.ready === 1 ? "Save 1 row" : `Save ${sum.ready} rows`}
             </button>
             <span className="text-xs text-gray-500">Rent collection stays off. You turn it on for each tenant.</span>
           </div>

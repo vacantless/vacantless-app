@@ -80,7 +80,20 @@ const r2 = parseBulkRentals(csv, { existingAddresses: ["9 oak road"] });
 ok("csv rows, repeated header dropped", r2.rows.length === 3);
 ok("quoted comma kept", r2.rows[0].address === "45 Elm Ave, Unit 2, Toronto");
 ok("repeat in paste flagged", r2.rows[1].problems.includes("Same address as a row above"));
-ok("existing rental flagged", r2.rows[2].problems.includes("You already have this rental"));
+// S878e: a rental already in the account is kept, to fill its blank details.
+ok("existing rental kept to fill blanks", r2.rows[2].existing && r2.rows[2].problems.length === 0);
+ok("existing rental noted", r2.rows[2].notes.some((n) => n.startsWith("Already in your account")));
+ok("summary counts it as an update", summarizeBulkRentals(r2.rows).updates === 1);
+
+// S878e: last increase and deposit columns.
+const r6 = parseBulkRentals(
+  "Address\tTenant\tLease start\tLast increase\tDeposit\n1 A St\tKim\t2023-05-01\t2025-05-01\t$1,450\n2 B St\tLee\t2024-01-01\t2027-01-01\t\n3 C St\tMo\t2024-01-01\t2023-01-01\tabc",
+  { today: "2026-12-19" },
+);
+ok("last increase read", r6.rows[0].lastIncrease === "2025-05-01" && r6.rows[0].depositCents === 145000);
+ok("future increase blanked", r6.rows[1].lastIncrease === null && r6.rows[1].notes.some((n) => n.includes("future")));
+ok("increase before start blanked", r6.rows[2].lastIncrease === null && r6.rows[2].notes.some((n) => n.includes("before the lease start")));
+ok("unreadable deposit noted", r6.rows[2].depositCents === null && r6.rows[2].notes.includes("Could not read the deposit"));
 
 // no header: columns are read in the usual order
 const r3 = parseBulkRentals("77 Pine St\t1500\t2\t1\n78 Pine St\t1600\t3\t1.5");

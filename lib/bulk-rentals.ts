@@ -18,6 +18,12 @@ export type BulkRentalRow = {
   tenantPhone: string | null;
   leaseStart: string | null; // YYYY-MM-DD
   leaseEnd: string | null; // YYYY-MM-DD
+  /** S878e: the date the rent last went up (Ontario's 12-month clock). */
+  lastIncrease: string | null; // YYYY-MM-DD
+  /** S878e: the rent deposit held (usually last month's rent). */
+  depositCents: number | null;
+  /** S878e: already in the account; saving fills its blank details only. */
+  existing: boolean;
   problems: string[]; // the row is not saved while this has any entry
   notes: string[]; // saved, with something the landlord should know
 };
@@ -42,7 +48,9 @@ type Field =
   | "tenantEmail"
   | "tenantPhone"
   | "leaseStart"
-  | "leaseEnd";
+  | "leaseEnd"
+  | "lastIncrease"
+  | "deposit";
 
 // Header words a landlord's own sheet is likely to use. Compared after
 // lower-casing and stripping everything but letters and digits.
@@ -60,6 +68,11 @@ const HEADER_WORDS: Record<Field, string[]> = {
   tenantPhone: ["phone", "tenantphone", "phonenumber", "cell", "mobile", "residentphone"],
   leaseStart: ["leasestart", "start", "startdate", "leasestartdate", "movein", "moveindate", "leasefrom", "from"],
   leaseEnd: ["leaseend", "end", "enddate", "leaseenddate", "leaseto", "to", "expiry", "leaseexpiry", "expires"],
+  lastIncrease: [
+    "lastincrease", "lastrentincrease", "lastincreasedate", "lastraise", "lastrentraise", "increasedate",
+    "rentincreased", "lastincreased", "lastrentincreasedate", "increased",
+  ],
+  deposit: ["deposit", "rentdeposit", "lastmonthdeposit", "lastmonthsrent", "lmr", "depositheld", "lastmonth"],
 };
 
 function key(raw: string): string {
@@ -201,7 +214,7 @@ const POSITIONAL: Field[] = ["address", "rent", "beds", "baths", "tenantName", "
 
 export function parseBulkRentals(
   text: string,
-  opts: { existingAddresses?: readonly string[] } = {},
+  opts: { existingAddresses?: readonly string[]; today?: string } = {},
 ): BulkRentalsResult {
   const lines = text
     .replace(/\r\n?/g, "\n")
@@ -244,8 +257,8 @@ export function parseBulkRentals(
 
     if (address) {
       const k = addressKey(address);
-      if (seen.has(k)) problems.push("You already have this rental");
-      else if (inThisPaste.has(k)) problems.push("Same address as a row above");
+      if (inThisPaste.has(k)) problems.push("Same address as a row above");
+      else if (seen.has(k)) notes.push("Already in your account. Saving fills its blank details only.");
       inThisPaste.add(k);
     }
 
@@ -266,6 +279,19 @@ export function parseBulkRentals(
       notes.push("Lease end is before the start, left blank");
     }
     if (tenantName && !leaseStart) notes.push("No lease start date. Saved as rented. Add the tenant later.");
+    let lastIncrease = parseSheetDate(raw.lastIncrease);
+    if (raw.lastIncrease && !lastIncrease) notes.push("Could not read the last increase date");
+    if (lastIncrease && opts.today && lastIncrease > opts.today) {
+      lastIncrease = null;
+      notes.push("Last increase is in the future, left blank");
+    }
+    if (lastIncrease && leaseStart && lastIncrease < leaseStart) {
+      lastIncrease = null;
+      notes.push("Last increase is before the lease start, left blank");
+    }
+    const depositCents = parseMoneyCents(raw.deposit);
+    if (raw.deposit && depositCents == null) notes.push("Could not read the deposit");
+    const existing = !!address && seen.has(addressKey(address));
 
     rows.push({
       line,
@@ -278,6 +304,9 @@ export function parseBulkRentals(
       tenantPhone,
       leaseStart,
       leaseEnd,
+      lastIncrease,
+      depositCents,
+      existing,
       problems,
       notes,
     });
@@ -286,17 +315,27 @@ export function parseBulkRentals(
   return { rows, hadHeader, unreadColumns, tooMany };
 }
 
-export type BulkRentalsSummary = { ready: number; skipped: number; withTenancy: number; leasedNoTenancy: number; drafts: number };
+export type BulkRentalsSummary = {
+  ready: number;
+  skipped: number;
+  withTenancy: number;
+  leasedNoTenancy: number;
+  drafts: number;
+  /** S878e: rows already in the account (blank details filled). */
+  updates: number;
+};
 
 export function summarizeBulkRentals(rows: readonly BulkRentalRow[]): BulkRentalsSummary {
-  const good = rows.filter((r) => r.problems.length === 0);
+  const ok = rows.filter((r) => r.problems.length === 0);
+  const good = ok.filter((r) => !r.existing);
   const withTenancy = good.filter((r) => r.tenantName && r.leaseStart).length;
   const leasedNoTenancy = good.filter((r) => r.tenantName && !r.leaseStart).length;
   return {
-    ready: good.length,
-    skipped: rows.length - good.length,
+    ready: ok.length,
+    skipped: rows.length - ok.length,
     withTenancy,
     leasedNoTenancy,
     drafts: good.length - withTenancy - leasedNoTenancy,
+    updates: ok.length - good.length,
   };
 }

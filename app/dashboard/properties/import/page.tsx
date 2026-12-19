@@ -35,6 +35,7 @@ export default async function ImportRentalsPage(
     .filter(Boolean);
 
   const saved = n(searchParams.saved);
+  const filled = n(searchParams.filled);
   const tenancies = n(searchParams.tenancies);
   const skipped = n(searchParams.skipped);
   const over = n(searchParams.over);
@@ -56,7 +57,7 @@ export default async function ImportRentalsPage(
       <PageHeader
         eyebrow="Rentals"
         title="Add several rentals"
-        subtitle="Paste them from your spreadsheet. Check the list, then save once."
+        subtitle="Paste them from your spreadsheet. Rentals you already have get their blank details filled. Check the list, then save once."
         icon={<Icons.building />}
         action={
           <Link href="/dashboard/properties" className={SECONDARY_ACTION_CLASS}>
@@ -65,10 +66,11 @@ export default async function ImportRentalsPage(
         }
       />
 
-      {saved > 0 && (
+      {(saved > 0 || filled > 0) && (
         <div className="mb-5 rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           <p className="font-semibold">
-            {saved === 1 ? "1 rental saved." : `${saved} rentals saved.`}
+            {saved > 0 ? (saved === 1 ? "1 rental saved." : `${saved} rentals saved.`) : ""}
+            {filled > 0 ? ` ${filled === 1 ? "1 rental you had" : `${filled} rentals you had`} got their blank details filled.` : ""}
             {tenancies > 0 ? ` ${tenancies === 1 ? "1 tenant" : `${tenancies} tenants`} added.` : ""}
           </p>
           {skipped > 0 && <p className="mt-1">{skipped} left out. Paste those rows again to see why.</p>}
@@ -93,6 +95,16 @@ export default async function ImportRentalsPage(
       )}
 
       <BulkImportForm existingAddresses={existingAddresses} />
+
+      {/* S878e: the exit door. Same columns as the paste, so it comes straight back in. */}
+      <p className="mt-6 text-sm text-gray-600">
+        Your records are yours.{" "}
+        {/* A plain link: a Next Link would prefetch the download. */}
+        <a href="/dashboard/export-everything" className="font-semibold text-gray-900 underline">
+          Download everything
+        </a>{" "}
+        as spreadsheet files: your rentals, leases, tenants and rent received.
+      </p>
     </div>
   );
 }
