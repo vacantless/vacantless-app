@@ -24,6 +24,7 @@ import {
   proposeEtransferSuggestion,
   type ParsedEtransferNotification,
 } from "@/lib/etransfer-ingest";
+import { decideAutopost } from "@/lib/etransfer-autopost";
 import type { CategorizationRule } from "@/lib/categorization-rules";
 import type { RentMatchTenancy } from "@/lib/reconciliation";
 import { parseAssetImage } from "@/lib/asset-capture-vision";
@@ -403,6 +404,64 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, handled: "captured", parseable: decision.attachment.parseable });
 }
 
+/**
+ * S878f: record a sure e-transfer as rent and mark its capture confirmed.
+ * Claims the capture first so a replayed email never records twice; if the
+ * rent row fails, the capture goes back to waiting. Never throws.
+ */
+async function autopostEtransferRent(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  orgId: string,
+  captureId: string,
+  parsed: ParsedEtransferNotification,
+  tenancyId: string,
+  periodMonth: string,
+): Promise<void> {
+  try {
+    const now = new Date().toISOString();
+    const { data: claimed } = await admin
+      .from("etransfer_captures")
+      .update({ status: "confirmed", updated_at: now })
+      .eq("organization_id", orgId)
+      .eq("id", captureId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (!claimed) return;
+    const { data: payment, error } = await admin
+      .from("rent_payments")
+      .insert({
+        organization_id: orgId,
+        tenancy_id: tenancyId,
+        amount_cents: parsed.amountCents,
+        method: "e_transfer",
+        source: "etransfer",
+        paid_on: parsed.txnDate,
+        period_month: periodMonth,
+        reference: null,
+        note: `Recorded automatically from a forwarded e-Transfer from ${parsed.counterpartyName} (name matched the tenant)`,
+      })
+      .select("id")
+      .single();
+    if (error || !payment) {
+      await admin
+        .from("etransfer_captures")
+        .update({ status: "pending", updated_at: now })
+        .eq("organization_id", orgId)
+        .eq("id", captureId)
+        .is("rent_payment_id", null);
+      return;
+    }
+    await admin
+      .from("etransfer_captures")
+      .update({ rent_payment_id: payment.id, confirmed_at: now, suggested_tenancy_id: tenancyId, updated_at: now })
+      .eq("organization_id", orgId)
+      .eq("id", captureId);
+  } catch {
+    // The capture stays waiting for a person; nothing is lost.
+  }
+}
+
 async function storeEtransferCapture(
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   orgId: string,
@@ -413,7 +472,7 @@ async function storeEtransferCapture(
     const [{ data: tenData }, { data: ruleData }] = await Promise.all([
       admin
         .from("tenancies")
-        .select("id, rent_cents, status")
+        .select("id, rent_cents, status, tenants(name)")
         .eq("organization_id", orgId)
         .eq("status", "active"),
       admin
@@ -452,6 +511,19 @@ async function storeEtransferCapture(
       .single();
     if (error) {
       return (error as { code?: string }).code === "23505" ? "duplicate" : null;
+    }
+    // S878f: sure whose rent it is (name on exactly one active tenancy):
+    // record it now. Otherwise it waits in Expenses for a person, as before.
+    if (data?.id) {
+      const decision = decideAutopost(
+        parsed,
+        ((tenData ?? []) as { id: string; rent_cents: number | null; tenants?: { name: string | null }[] | null }[]).map((t) => ({
+          tenancyId: t.id,
+          rentCents: t.rent_cents,
+          tenantNames: (t.tenants ?? []).map((x) => x.name ?? "").filter(Boolean),
+        })),
+      );
+      if (decision.post) await autopostEtransferRent(admin, orgId, data.id, parsed, decision.tenancyId, decision.periodMonth);
     }
     return data?.id ?? null;
   } catch {

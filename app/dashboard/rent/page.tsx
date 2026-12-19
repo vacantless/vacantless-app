@@ -34,6 +34,14 @@ const SECTIONS: Section[] = [
     icon: "building",
   },
   {
+    // S878f: forwarded Interac e-Transfers now mark the rent paid by themselves
+    // when the sender's name matches one tenant (lib/etransfer-autopost).
+    href: "/dashboard/captures",
+    title: "Rent paid by e-transfer",
+    desc: "Forward your bank's Interac e-Transfer emails to your private Vacantless address. When the sender is your tenant, the rent marks itself paid. Anything unclear waits for you in Expenses.",
+    icon: "mail",
+  },
+  {
     href: "/dashboard/rent/statement",
     title: "Owner statement",
     desc: "Rent collected minus maintenance spent, per property, for any period. The year-end picture for you and your accountant.",
