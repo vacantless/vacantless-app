@@ -1,4 +1,5 @@
 import { VisitBeacon } from "@/components/visit-beacon";
+import { ToolCapture } from "@/components/tool-capture";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LEASE_TOOL_PATH, LEASE_TOOL_SIGNUP_HREF } from "@/lib/standard-lease-tool";
@@ -220,6 +221,10 @@ export default function StandardLeaseToolPage() {
               </p>
             </div>
           </form>
+          {/* S878d: after the download, the dates by email. Reads the start date from the form above. */}
+          <div className="mx-auto w-[min(920px,calc(100%-32px))]">
+            <ToolCapture tool="lease" readStartFrom="start_date" />
+          </div>
         </section>
 
         <section className="py-8">

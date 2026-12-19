@@ -3751,3 +3751,44 @@ export async function sendRentalReportEmail(p: RentalReportEmailPayload): Promis
     return { sent: false, reason: `fetch_error:${(e as Error).message}` };
   }
 }
+
+// ---------------------------------------------------------------------------
+// S878d: dates, the one reminder and the tips emails for people who asked on
+// a free form page (lib/tool-capture.ts). Sent as Vacantless from
+// hello@vacantless.com with the mailing address and an unsubscribe link in
+// every one, plus a List-Unsubscribe header. Never throws.
+export async function sendToolFollowupEmail(p: {
+  to_email: string;
+  subject: string;
+  html: string;
+  unsubscribe_url: string;
+  step: string;
+}): Promise<SendResult> {
+  const apiKey = process.env.BREVO_API_KEY;
+  if (!apiKey) return { sent: false, reason: "no_api_key" };
+  if (!p.to_email) return { sent: false, reason: "no_recipient" };
+  const body: Record<string, unknown> = {
+    sender: { name: "Vacantless", email: "hello@vacantless.com" },
+    to: [{ email: p.to_email }],
+    replyTo: { email: "hello@vacantless.com", name: "Vacantless" },
+    subject: p.subject,
+    htmlContent: p.html,
+    tags: ["kind:tool_followup", `step:${p.step}`],
+  };
+  if (p.unsubscribe_url) body.headers = { "List-Unsubscribe": `<${p.unsubscribe_url}>` };
+  try {
+    const res = await brevoFetch({
+      method: "POST",
+      headers: { "api-key": apiKey, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      return { sent: false, reason: `brevo_${res.status}:${detail.slice(0, 200)}` };
+    }
+    return { sent: true, subject: p.subject };
+  } catch (e) {
+    return { sent: false, reason: `fetch_error:${(e as Error).message}` };
+  }
+}

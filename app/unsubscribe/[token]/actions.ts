@@ -14,6 +14,18 @@ export async function unsubscribeRenter(formData: FormData): Promise<void> {
   const admin = createAdminClient();
   if (!admin) redirect(`/unsubscribe/${encodeURIComponent(token)}?status=error`);
   const now = new Date().toISOString();
+  // S878d: someone who asked for their dates on a free form page. Blank the
+  // address and keep its hash, so nothing is ever sent to it again.
+  if (v.subject === "tool") {
+    const { data: c } = await admin.from("tool_contacts").select("id").eq("id", v.id).maybeSingle();
+    if (!c) redirect(`/unsubscribe/${encodeURIComponent(token)}?status=invalid`);
+    await admin
+      .from("tool_contacts")
+      .update({ email: null, unsubscribed_at: now })
+      .eq("id", v.id)
+      .is("unsubscribed_at", null);
+    redirect(`/unsubscribe/${encodeURIComponent(token)}?status=done`);
+  }
   if (v.subject === "waitlist") {
     const { data: entry } = await admin
       .from("waitlist_entries")

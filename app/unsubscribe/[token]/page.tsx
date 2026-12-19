@@ -34,7 +34,12 @@ export default async function UnsubscribePage(
   const admin = v ? createAdminClient() : null;
   let row: Row | null = null;
   if (admin && v) {
-    if (v.subject === "waitlist") {
+    if (v.subject === "tool") {
+      // S878d: a free form contact. No organization: the page shows Vacantless.
+      const { data } = await admin.from("tool_contacts").select("id, email, unsubscribed_at").eq("id", v.id).maybeSingle();
+      const c = data as { id: string; email: string | null; unsubscribed_at: string | null } | null;
+      row = c ? { id: c.id, email: c.email, email_opt_out_at: c.unsubscribed_at, organization: null } : null;
+    } else if (v.subject === "waitlist") {
       const { data } = await admin
         .from("waitlist_entries")
         .select("id, email, status, organization:organizations(name, brand_color, brand_color_secondary, logo_url)")
@@ -82,20 +87,32 @@ export default async function UnsubscribePage(
           ) : done ? (
             <>
               <h1 className="text-xl font-semibold text-gray-900">You are unsubscribed</h1>
-              <p className="mt-3 text-sm text-gray-600">
-                {orgName} will not send follow-ups, new viewing times, waiting-list notices or price
-                drops to {row?.email ?? "this address"} again. If you book a viewing, you will still get
-                that booking&apos;s confirmation and reminders.
-              </p>
+              {v?.subject === "tool" ? (
+                <p className="mt-3 text-sm text-gray-600">
+                  Vacantless will not email this address again: no reminders and no tips.
+                </p>
+              ) : (
+                <p className="mt-3 text-sm text-gray-600">
+                  {orgName} will not send follow-ups, new viewing times, waiting-list notices or price
+                  drops to {row?.email ?? "this address"} again. If you book a viewing, you will still get
+                  that booking&apos;s confirmation and reminders.
+                </p>
+              )}
             </>
           ) : (
             <>
               <h1 className="text-xl font-semibold text-gray-900">Unsubscribe from follow-up emails?</h1>
-              <p className="mt-3 text-sm text-gray-600">
-                {orgName} will stop sending follow-ups, new viewing times, waiting-list notices and price
-                drops to {row?.email ?? "this address"}. Booking confirmations and viewing reminders for
-                a viewing you book still arrive.
-              </p>
+              {v?.subject === "tool" ? (
+                <p className="mt-3 text-sm text-gray-600">
+                  Vacantless will stop sending the date reminder and tips to {row?.email ?? "this address"}.
+                </p>
+              ) : (
+                <p className="mt-3 text-sm text-gray-600">
+                  {orgName} will stop sending follow-ups, new viewing times, waiting-list notices and price
+                  drops to {row?.email ?? "this address"}. Booking confirmations and viewing reminders for
+                  a viewing you book still arrive.
+                </p>
+              )}
               <form action={unsubscribeRenter} className="mt-6">
                 <input type="hidden" name="token" value={params.token} />
                 <button

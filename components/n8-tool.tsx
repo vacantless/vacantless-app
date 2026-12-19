@@ -242,7 +242,7 @@ export function N8Tool({ today }: { today: string }) {
             Download the filled N8 (PDF)
           </a>
         </div>
-        {downloaded && <ToolDone tool="n8" signupHref={N8_TOOL_SIGNUP_HREF} />}
+        {downloaded && <ToolDone tool="n8" signupHref={N8_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate } : null} />}
         {!canFill && (
           <ul className="mt-2 grid gap-0.5 text-[0.82rem] text-[#59655f]">
             {result ? result.problems.map((p) => <li key={p.code}>{p.text}</li>) : <li>Finish step 1 to turn on the download.</li>}

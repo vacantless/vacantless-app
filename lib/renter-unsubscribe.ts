@@ -11,11 +11,11 @@ import { createHmac, timingSafeEqual } from "crypto";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIG_LEN = 32;
 
-export type UnsubscribeSubject = "lead" | "waitlist";
+export type UnsubscribeSubject = "lead" | "waitlist" | "tool";
 
-/** Token: "l-<id>.<sig>" for a lead, "w-<id>.<sig>" for a waiting-list entry. */
+/** Token: "l-<id>.<sig>" for a lead, "w-<id>.<sig>" for a waiting-list entry, "t-<id>.<sig>" (S878d) for a free-form contact. */
 export function signRenterUnsubscribeToken(id: string, secret: string, subject: UnsubscribeSubject = "lead"): string {
-  const prefix = subject === "waitlist" ? "w" : "l";
+  const prefix = subject === "waitlist" ? "w" : subject === "tool" ? "t" : "l";
   const sig = createHmac("sha256", `renter-unsubscribe:${secret}`)
     .update(`${prefix}:${id.toLowerCase()}`)
     .digest("hex")
@@ -29,9 +29,9 @@ export function verifyRenterUnsubscribeToken(
   secret: string,
 ): { subject: UnsubscribeSubject; id: string } | null {
   const t = (token ?? "").trim().toLowerCase();
-  const m = /^([lw])-([0-9a-f-]{36})\.([0-9a-f]+)$/.exec(t);
+  const m = /^([lwt])-([0-9a-f-]{36})\.([0-9a-f]+)$/.exec(t);
   if (!m || !secret) return null;
-  const subject: UnsubscribeSubject = m[1] === "w" ? "waitlist" : "lead";
+  const subject: UnsubscribeSubject = m[1] === "w" ? "waitlist" : m[1] === "t" ? "tool" : "lead";
   const id = m[2];
   if (!UUID_RE.test(id)) return null;
   const want = Buffer.from(signRenterUnsubscribeToken(id, secret, subject));

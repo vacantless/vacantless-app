@@ -102,6 +102,8 @@ async function main() {
     "detector-eol", "equipment-eol", "appliance-care", "smart-lock-battery", "tenancy-insurance",
     "inspection-reminder", "compliance-calendar", "rent-increase", "violation-followup", "founding-trial",
     "rental-report", "account-report", "document-retention", "landlord-campaign", "health-digest", "unit-progress",
+    // S878d: date reminders and tips for free form contacts send 9 to 5 only.
+    "tool-followups",
   ].map((s) => `/api/cron/${s}`).sort();
   ok("hourly group is exactly the calendar sweeps", JSON.stringify([...HOURLY_SWEEPS].sort()) === JSON.stringify(expectedHourly), [...HOURLY_SWEEPS]);
   const mustStay15 = [

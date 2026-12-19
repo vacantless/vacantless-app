@@ -278,7 +278,7 @@ export function RentIncreaseTool({ guideline, today }: Props) {
             Print a review copy
           </a>
         </div>
-        {downloaded && <ToolDone tool="n1" signupHref={TOOL_SIGNUP_HREF} />}
+        {downloaded && <ToolDone tool="n1" signupHref={TOOL_SIGNUP_HREF} capture={result ? { a: result.serveByDate, b: result.effectiveDate } : null} />}
         {!canFill && (
           <p className="mt-2 text-[0.82rem] text-[#59655f]">
             {result && result.exempt && result.newRentCents == null

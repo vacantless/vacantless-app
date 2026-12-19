@@ -282,7 +282,7 @@ export function N12Tool({ today }: { today: string }) {
             Download the filled N12 (PDF)
           </a>
         </div>
-        {downloaded && <ToolDone tool="n12" signupHref={N12_TOOL_SIGNUP_HREF} />}
+        {downloaded && <ToolDone tool="n12" signupHref={N12_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate, flag: result.compensationRequired } : null} />}
         {!canFill && (
           <ul className="mt-2 grid gap-0.5 text-[0.82rem] text-[#59655f]">
             {result ? (

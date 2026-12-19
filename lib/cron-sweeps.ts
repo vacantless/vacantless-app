@@ -69,6 +69,8 @@ export const SWEEP_PATHS = [
   "/api/cron/rent-stop",
   // S846e: one email when a robot takedown fails for good (lib/takedown-alerts).
   "/api/cron/takedown-alerts",
+  // S878d: date reminders and tips for free form contacts (lib/tool-capture).
+  "/api/cron/tool-followups",
 ] as const;
 
 /**
@@ -82,6 +84,7 @@ export const SWEEP_PATHS = [
  * takedown alerts, quiet replies) stays on every 15 minutes.
  */
 export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  "/api/cron/tool-followups",
   "/api/cron/detector-eol",
   "/api/cron/equipment-eol",
   "/api/cron/appliance-care",

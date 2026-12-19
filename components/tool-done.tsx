@@ -2,10 +2,21 @@
 
 import Link from "next/link";
 import { TOOL_LABEL, TOOL_NEXT_LINE, type ToolKey } from "@/lib/tool-next-step";
+import { ToolCapture } from "@/components/tool-capture";
+import type { CaptureDates } from "@/lib/tool-capture-copy";
 
 // S858b: shown under the download button once the filled form has opened
 // (lib/tool-next-step.ts). Same colours as the tool's own boxes.
-export function ToolDone({ tool, signupHref }: { tool: ToolKey; signupHref: string }) {
+export function ToolDone({
+  tool,
+  signupHref,
+  capture,
+}: {
+  tool: ToolKey;
+  signupHref: string;
+  /** S878d: the dates to offer by email; no box when absent. */
+  capture?: CaptureDates | null;
+}) {
   return (
     <div role="status" className="mt-4 rounded-xl border-2 border-[#16756a] bg-[#edf5f0] p-4 text-[#15211d]">
       <p className="text-[1rem] font-extrabold">Done. Your {TOOL_LABEL[tool]} opened in a new tab.</p>
@@ -21,6 +32,7 @@ export function ToolDone({ tool, signupHref }: { tool: ToolKey; signupHref: stri
       >
         Start free
       </Link>
+      {capture ? <ToolCapture tool={tool} dates={capture} /> : null}
     </div>
   );
 }

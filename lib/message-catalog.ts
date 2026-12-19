@@ -689,6 +689,17 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     code: { notify: ["lib/onboarding-email-send.ts"] },
   },
   {
+    // S878d: people who asked for their dates on a free form page, before any account.
+    id: "tool-followups",
+    group: "account",
+    goesTo: "People who asked for their dates on a free form page.",
+    title: "Dates and reminders from the free form pages",
+    when: "Right away, then once on the reminder day. Tips only if they ticked the box: three, over two weeks.",
+    channels: ["email"],
+    control: { type: "always" },
+    code: { send: ["sendToolFollowupEmail"] },
+  },
+  {
     id: "you-missed-emergency-call",
     group: "you",
     goesTo: "Each phone that rang, and the account's owners and admins by email.",

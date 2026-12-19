@@ -313,7 +313,7 @@ export function N4Tool({ today }: Props) {
             Download the filled N4 (PDF)
           </a>
         </div>
-        {downloaded && <ToolDone tool="n4" signupHref={N4_TOOL_SIGNUP_HREF} />}
+        {downloaded && <ToolDone tool="n4" signupHref={N4_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate } : null} />}
         {!canFill && (
           <p className="mt-2 text-[0.82rem] text-[#59655f]">
             {result
