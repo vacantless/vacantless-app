@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { setSelectedOrg } from "./org-actions";
+import { pathAfterSwitch } from "@/lib/own-account";
 import { Icons } from "@/components/icons";
 import { badgeText, countSpoken, NO_COUNTS, titleWithCount, tabTotal, type NavCounts } from "@/lib/nav-counts";
 import { ALL_NAV_AREAS, navHrefHidden, type NavAreas } from "@/lib/nav-areas";
@@ -312,7 +313,10 @@ export function DashboardNav({
     if (orgId === currentOrgId) return;
     startSwitch(async () => {
       await setSelectedOrg(orgId);
-      router.refresh();
+      // S879d: off a record page, so its own-account gate does not switch back.
+      const listPath = pathAfterSwitch(pathname);
+      if (listPath) router.push(listPath);
+      else router.refresh();
     });
   }
 

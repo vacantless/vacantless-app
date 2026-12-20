@@ -13,6 +13,24 @@ export type OwnAccountInput = {
   memberOrgIds: readonly string[];
 };
 
+// S879d: switching account from the menu while on one record would reload
+// that record, and the gate above would switch straight back. So a menu
+// switch on a record page lands on that section's list instead.
+const RECORD_PAGE = /^\/dashboard\/(properties|tenancies|leads|people|pay-approvals)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/|$)/i;
+const LIST_FOR: Record<string, string> = {
+  properties: "/dashboard/properties",
+  tenancies: "/dashboard/tenancies",
+  leads: "/dashboard/leads",
+  people: "/dashboard/people",
+  "pay-approvals": "/dashboard",
+};
+
+/** Where to go after a menu switch; null = stay and refresh. */
+export function pathAfterSwitch(pathname: string | null | undefined): string | null {
+  const m = RECORD_PAGE.exec(pathname ?? "");
+  return m ? LIST_FOR[m[1].toLowerCase()] : null;
+}
+
 /** The account to switch to, or null when the page can show as it is. Only
  *  an account the person belongs to, so a switch can never loop. */
 export function ownAccountToOpen(input: OwnAccountInput): string | null {

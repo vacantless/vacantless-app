@@ -2,7 +2,7 @@
 // its own account before the page shows (251 Manitoba ad signed "Agile").
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ownAccountToOpen } from "../lib/own-account";
+import { ownAccountToOpen, pathAfterSwitch } from "../lib/own-account";
 
 const DAVIS = "9315e41e-1c03-43e3-9c8f-78563512f302";
 const AGILE = "921f7c08-98af-428f-a238-36f4a781b0de";
@@ -36,4 +36,17 @@ assert.match(gate, /\.from\("memberships"\)/, "member check stops a loop");
 const ui = readFileSync("components/open-in-own-account.tsx", "utf8");
 assert.match(ui, /setSelectedOrg\(orgId\)/, "same switch as the menu, which re-checks membership");
 assert.match(ui, /router\.refresh\(\)/);
+// S879d: a menu switch on a record page lands on its list, not back on the record.
+const ID = "db7d147e-cf0b-4339-a52a-abc8a5b92825";
+assert.equal(pathAfterSwitch(`/dashboard/properties/${ID}`), "/dashboard/properties");
+assert.equal(pathAfterSwitch(`/dashboard/tenancies/${ID}/receipt`), "/dashboard/tenancies");
+assert.equal(pathAfterSwitch(`/dashboard/leads/${ID}`), "/dashboard/leads");
+assert.equal(pathAfterSwitch(`/dashboard/people/${ID}`), "/dashboard/people");
+assert.equal(pathAfterSwitch(`/dashboard/pay-approvals/${ID}`), "/dashboard");
+assert.equal(pathAfterSwitch("/dashboard/properties/new"), null);
+assert.equal(pathAfterSwitch("/dashboard/tenancies/watch"), null);
+assert.equal(pathAfterSwitch("/dashboard/properties"), null);
+assert.equal(pathAfterSwitch("/dashboard"), null);
+assert.equal(pathAfterSwitch(null), null);
+assert.match(readFileSync("app/dashboard/dashboard-nav.tsx", "utf8"), /const listPath = pathAfterSwitch\(pathname\);\n      if \(listPath\) router\.push\(listPath\);/);
 console.log("PASS test-s879c-own-account");
