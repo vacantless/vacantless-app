@@ -57,6 +57,8 @@ import type { NsfChargeRow } from "@/lib/nsf-charge";
 import { recordPayment, deletePayment } from "../payment-actions";
 import { reportTenancyIssue, generateTenantReportLink } from "../maintenance-actions";
 import { CopyLinkButton } from "@/components/copy-link-button";
+import { createTenantPage } from "../tenant-page-actions";
+import { MOVE_IN_CHECKLIST, checklistProgress, tenantPagePath } from "@/lib/tenant-page";
 import { tenantReportPath } from "@/lib/incident-reports";
 import {
   cancelScheduledTenantMessage,
@@ -243,6 +245,7 @@ type Tenancy = {
   stripe_subscription_status: string | null;
   rent_stop_after: string | null;
   report_token: string | null;
+  tenant_page_token: string | null;
   renewal_autopilot: boolean | null;
   renewal_intent: string | null;
   renewal_intent_at: string | null;
@@ -498,6 +501,7 @@ export default async function TenancyDetailPage(
       wo_msg?: string;
       wo_id?: string;
       report?: string;
+      tenantpage?: string;
       docs?: string;
       increase?: string;
       insurance?: string;
@@ -515,7 +519,7 @@ export default async function TenancyDetailPage(
   const { data } = await supabase
     .from("tenancies")
     .select(
-      "id, status, rent_cents, deposit_cents, start_date, end_date, term_months, last_rent_increase_date, payment_notes, move_in_notes, notes, lead_id, rotessa_customer_id, rotessa_customer_synced_at, rotessa_schedule_id, rotessa_schedule_synced_at, stripe_customer_id, stripe_payment_method_id, stripe_mandate_status, stripe_setup_session_id, stripe_rent_synced_at, stripe_rent_amount_synced_cents, stripe_subscription_id, stripe_subscription_status, rent_stop_after, renewal_autopilot, renewal_intent, renewal_intent_at, renewal_intent_requested_at, renewal_intent_token, move_out_date, move_out_source, n1_served_at, n1_served_method, n1_effective_date, n1_filed_document_id, electronic_service_consent, n1_snapshot, report_token, property:properties(id, address, beds, rent_control_exempt, first_occupancy_date, status, available_date, viewing_earliest_date), tenants(id, name, email, phone, is_primary, sms_opt_out)",
+      "id, status, rent_cents, deposit_cents, start_date, end_date, term_months, last_rent_increase_date, payment_notes, move_in_notes, notes, lead_id, rotessa_customer_id, rotessa_customer_synced_at, rotessa_schedule_id, rotessa_schedule_synced_at, stripe_customer_id, stripe_payment_method_id, stripe_mandate_status, stripe_setup_session_id, stripe_rent_synced_at, stripe_rent_amount_synced_cents, stripe_subscription_id, stripe_subscription_status, rent_stop_after, renewal_autopilot, renewal_intent, renewal_intent_at, renewal_intent_requested_at, renewal_intent_token, move_out_date, move_out_source, n1_served_at, n1_served_method, n1_effective_date, n1_filed_document_id, electronic_service_consent, n1_snapshot, report_token, tenant_page_token, property:properties(id, address, beds, rent_control_exempt, first_occupancy_date, status, available_date, viewing_earliest_date), tenants(id, name, email, phone, is_primary, sms_opt_out)",
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -634,6 +638,10 @@ export default async function TenancyDetailPage(
     .from("lease_clause_versions")
     .select("id, clause_id, version, is_current, body")
     .eq("organization_id", org.id));
+  const checklistRowsEarly = early(supabase
+    .from("tenant_checklist")
+    .select("item_key")
+    .eq("tenancy_id", t.id));
   const insRowsEarly = early(supabase
     .from("tenancy_insurance")
     .select(
@@ -1709,6 +1717,9 @@ export default async function TenancyDetailPage(
   // tenancy. RLS scopes the read to this org. Each policy's status is computed
   // here (expiring within the lead window / lapsed past expiry) so the section
   // stays presentational and the collapsed header reflects what needs attention.
+  const { data: checklistRows } = await checklistRowsEarly;
+  const tenantChecklistDone = new Set(((checklistRows ?? []) as { item_key: string }[]).map((r) => r.item_key));
+  const tenantChecklist = checklistProgress([...tenantChecklistDone]);
   const { data: insRows } = await insRowsEarly;
   const insuranceViews: InsuranceView[] = ((insRows ?? []) as any[]).map((r) => ({
     id: r.id,
@@ -3212,6 +3223,57 @@ export default async function TenancyDetailPage(
           </button>
         </form>
       </div>
+      </CollapsibleSection>
+
+      {/* S878i: the tenant page (one link: rent, receipts, move-in checklist,
+          repairs, emergency number). ---------------------------------------- */}
+      <CollapsibleSection
+        id="tenant-page"
+        title="Tenant page"
+        status={t.tenant_page_token ? `Move-in ${tenantChecklist.done} of ${tenantChecklist.total}` : "Not shared yet"}
+      >
+        <div className="mb-8 space-y-3 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+          <p className="text-sm text-gray-600">
+            One link for your tenant, no account. Their rent and yearly receipts, a move-in checklist, the emergency number and the repair form.
+          </p>
+          {t.tenant_page_token ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <CopyLinkButton path={tenantPagePath(t.tenant_page_token)} label="Copy tenant page link" />
+                <Link
+                  href={tenantPagePath(t.tenant_page_token)}
+                  target="_blank"
+                  className="rounded-lg border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Preview
+                </Link>
+              </div>
+              <ul className="grid gap-1 text-sm sm:grid-cols-2">
+                {MOVE_IN_CHECKLIST.map((item) => (
+                  <li key={item.key} className={tenantChecklistDone.has(item.key) ? "text-green-700" : "text-gray-500"}>
+                    {tenantChecklistDone.has(item.key) ? "Done: " : "Not yet: "}
+                    {item.title}
+                  </li>
+                ))}
+              </ul>
+              {!t.report_token && (
+                <p className="text-xs text-gray-500">To add the repair form to this page, make the reporting link under Repairs.</p>
+              )}
+            </>
+          ) : (
+            <form action={createTenantPage}>
+              <input type="hidden" name="tenancy_id" value={t.id} />
+              <button type="submit" className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90">
+                Make the tenant page
+              </button>
+            </form>
+          )}
+          {searchParams.tenantpage === "ready" && t.tenant_page_token ? (
+            <p className="text-xs text-green-700">Link ready. Copy it and send it to your tenant.</p>
+          ) : searchParams.tenantpage === "forbidden" ? (
+            <p className="text-xs text-amber-700">Ask the account owner to make this link.</p>
+          ) : null}
+        </div>
       </CollapsibleSection>
 
       {/* Maintenance (work-order module Slice 3) -------------------------- */}
