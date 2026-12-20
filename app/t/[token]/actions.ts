@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isChecklistKey, tenantPagePath } from "@/lib/tenant-page";
@@ -23,5 +24,7 @@ export async function toggleChecklistItem(formData: FormData) {
   } else {
     await admin.from("tenant_checklist").delete().eq("tenancy_id", lease.id).eq("item_key", key);
   }
+  // Without this the page keeps its old ticks until a reload (seen live, S878i).
+  revalidatePath(tenantPagePath(token));
   redirect(`${tenantPagePath(token)}#checklist`);
 }

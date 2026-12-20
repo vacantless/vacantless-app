@@ -30,6 +30,7 @@ const page = readFileSync("app/t/[token]/page.tsx", "utf8");
 assert.match(page, /robots: \{ index: false/);
 const action = readFileSync("app/t/[token]/actions.ts", "utf8");
 assert.match(action, /isChecklistKey\(key\)/);
+assert.match(action, /revalidatePath\(tenantPagePath\(token\)\);\s*redirect/, "the page shows the tick at once");
 assert.match(action, /\.eq\("tenancy_id", lease\.id\)\.eq\("item_key", key\)/);
 const server = readFileSync("lib/tenant-page-server.ts", "utf8");
 assert.match(server, /if \(!looksLikeTenantPageToken\(token\)\) return null;/);
