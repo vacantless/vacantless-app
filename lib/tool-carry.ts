@@ -204,6 +204,54 @@ export function serializeCarry(c: ToolCarry): string {
   return JSON.stringify(c);
 }
 
+// S879b: the free forms are on www.vacantless.com and sign-up moves to
+// app.vacantless.com, and a browser keeps storage apart per address. So the
+// carry rides in the link's # part: browsers keep it across the redirect, and
+// it is never sent to a server, written to logs or passed on as a referrer.
+// The app stores it on arrival and removes it from the address bar.
+export const CARRY_HASH = "vlcarry=";
+
+function toBase64Url(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(s: string): string | null {
+  if (!/^[A-Za-z0-9_-]{1,12000}$/.test(s)) return null;
+  try {
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+export const CARRY_HASH_SESSION_KEY = "vl_carry_hash";
+
+/** Runs inline at the top of <body>, before the Google and Meta tags or the
+ *  app load, so they never see the # part: it moves to sessionStorage and the
+ *  address bar loses it. Plain ES5, no names from the form in it. */
+export const CARRY_HASH_INLINE =
+  '(function(){try{var h=location.hash;if(h.indexOf("#' +
+  "vlcarry=" +
+  '")===0){sessionStorage.setItem("' +
+  "vl_carry_hash" +
+  '",h.slice(1));history.replaceState(history.state,"",location.pathname+location.search)}}catch(e){}})();';
+
+/** The sign-up link with the carry in its # part (any old # is replaced). */
+export function hrefWithCarry(href: string, c: ToolCarry): string {
+  return `${href.split("#")[0]}#${CARRY_HASH}${toBase64Url(serializeCarry(c))}`;
+}
+
+/** Reads location.hash; null unless it is a fresh, valid carry. */
+export function carryFromHash(hash: string, now: number): ToolCarry | null {
+  const h = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!h.startsWith(CARRY_HASH)) return null;
+  return parseCarry(fromBase64Url(h.slice(CARRY_HASH.length)), now);
+}
+
 /** null when missing, broken, from the future or older than 24 hours. */
 export function parseCarry(raw: string | null | undefined, now: number): ToolCarry | null {
   if (!raw || raw.length > 8000) return null;

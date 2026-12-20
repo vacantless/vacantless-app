@@ -4,7 +4,7 @@ import Link from "next/link";
 import { TOOL_LABEL, TOOL_NEXT_LINE, type ToolKey } from "@/lib/tool-next-step";
 import { ToolCapture } from "@/components/tool-capture";
 import type { CaptureDates } from "@/lib/tool-capture-copy";
-import { storeCarry } from "@/components/tool-carry-store";
+import { startWithCarry } from "@/components/tool-carry-store";
 import type { ToolCarry } from "@/lib/tool-carry";
 
 // S858b: shown under the download button once the filled form has opened
@@ -23,8 +23,8 @@ export function ToolDone({
    *  and only once "Start free" is pressed. */
   carry?: ToolCarry | null;
 }) {
-  function saveCarry() {
-    if (carry) storeCarry(carry);
+  function saveCarry(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (carry) startWithCarry(e, signupHref, carry);
   }
   return (
     <div role="status" className="mt-4 rounded-xl border-2 border-[#16756a] bg-[#edf5f0] p-4 text-[#15211d]">

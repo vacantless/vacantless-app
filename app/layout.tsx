@@ -6,6 +6,8 @@ import { adTagConfig, adTagsOn } from "@/lib/ad-conversions";
 import { MarketingTags } from "@/components/ad-tags";
 import { SiteAnalytics } from "@/components/site-analytics";
 import { ShareSwRegister } from "@/components/share-sw-register";
+import { CarryHashCatcher } from "@/components/carry-hash-catcher";
+import { CARRY_HASH_INLINE } from "@/lib/tool-carry";
 
 export const metadata: Metadata = {
   // S857b: makes the link preview picture an absolute address.
@@ -31,6 +33,9 @@ export default async function RootLayout({
   return (
     <html lang={locale}>
       <body className="min-h-screen">
+        {/* S879b: a free form in the sign-up link's # part leaves the address bar before any tag loads. */}
+        <script dangerouslySetInnerHTML={{ __html: CARRY_HASH_INLINE }} />
+        <CarryHashCatcher />
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}
         </NextIntlClientProvider>
