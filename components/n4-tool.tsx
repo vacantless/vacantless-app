@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from "react";
 import { ToolDone } from "@/components/tool-done";
+import { carryFromN4 } from "@/lib/tool-carry";
 import { countToolDownload } from "@/lib/tool-next-step";
 import Link from "next/link";
 import {
@@ -313,7 +314,7 @@ export function N4Tool({ today }: Props) {
             Download the filled N4 (PDF)
           </a>
         </div>
-        {downloaded && <ToolDone tool="n4" signupHref={N4_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate } : null} />}
+        {downloaded && <ToolDone tool="n4" signupHref={N4_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate } : null} carry={input ? carryFromN4(input, result, 0) : null} />}
         {!canFill && (
           <p className="mt-2 text-[0.82rem] text-[#59655f]">
             {result

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AUTH_BUTTON_CLASS, AUTH_INPUT_CLASS } from "@/components/auth-shell";
 import { SubmitButton } from "@/components/submit-button";
+import { CarryField } from "@/components/carry-field";
 
 /**
  * Create-workspace form: business name and the phone renters see. The brand
@@ -33,6 +34,8 @@ export function OnboardingForm({
       {referralToken && <input type="hidden" name="ref" value={referralToken} />}
       {/* Paid-plan intent from the pricing CTA -> billing after onboarding. */}
       {planIntent && <input type="hidden" name="plan" value={planIntent} />}
+      {/* S879a: a free form waiting in this browser -> its tenancy next. */}
+      <CarryField />
       <div>
         <label
           htmlFor="business-name"

@@ -160,5 +160,9 @@ export async function createOrganization(formData: FormData) {
   // lands on Billing with Landlord picked. The rent intent is still saved
   // above, so the welcome emails talk about tenants and rent.
   if (planIntent === "rent") redirect("/dashboard/billing?plan=starter");
+  // S879a (Fable item 6): came from a free form -> open on that tenancy, filled in.
+  if (String(formData.get("carry") ?? "") === "1" && !isPaidPlan(planIntent)) {
+    redirect("/dashboard/tenancies/new?carry=1");
+  }
   redirect(isPaidPlan(planIntent) ? `/dashboard/billing?plan=${planIntent}` : "/dashboard/getting-started");
 }

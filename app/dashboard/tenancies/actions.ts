@@ -28,6 +28,8 @@ import { parseLease, type LeaseImage } from "@/lib/lease-extract-vision";
 import type { LeaseParseResult } from "@/lib/lease-extract";
 import { canUseLeaseOcr, leaseOcrMonthlyCap, canUseServeNotice } from "@/lib/billing";
 import { sendTenantMessageEmail } from "@/lib/email";
+import { lastIncreaseForSave } from "@/lib/tool-carry";
+import { torontoToday } from "@/lib/tool-capture";
 import { createHash } from "crypto";
 import { DOCUMENTS_BUCKET } from "@/lib/documents-server";
 import { documentStoragePath, validateDocumentUpload } from "@/lib/documents";
@@ -313,6 +315,15 @@ export async function createTenancy(formData: FormData) {
     .in("status", ["active", "upcoming"]);
   if ((liveTenancies ?? []).length > 0) await failAndClean("dup_tenancy");
 
+  // S879a: a free N1 form carries the 12-month clock anchor (move-in or last
+  // increase). Kept only if it is a real date, not in the future, not before
+  // the lease start; the lease-reading path keeps its own rule (null).
+  const carriedIncrease = confirmedRent
+    ? null
+    : lastIncreaseForSave(s(formData, "last_rent_increase_date"), torontoToday(new Date()));
+  const carriedLastIncrease =
+    carriedIncrease && (!startDate || carriedIncrease >= startDate) ? carriedIncrease : null;
+
   const { data: inserted } = await supabase
     .from("tenancies")
     .insert({
@@ -325,7 +336,7 @@ export async function createTenancy(formData: FormData) {
       end_date: endDate,
       term_months: parseTermMonths(s(formData, "term_months")),
       status,
-      last_rent_increase_date: null,
+      last_rent_increase_date: carriedLastIncrease,
       payment_notes: s(formData, "payment_notes") || null,
       move_in_notes: s(formData, "move_in_notes") || null,
       notes: s(formData, "notes") || null,

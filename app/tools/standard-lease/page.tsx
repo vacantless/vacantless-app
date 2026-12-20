@@ -1,5 +1,6 @@
 import { VisitBeacon } from "@/components/visit-beacon";
 import { ToolCapture } from "@/components/tool-capture";
+import { LeaseCarryLink } from "@/components/lease-carry-link";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { LEASE_TOOL_PATH, LEASE_TOOL_SIGNUP_HREF } from "@/lib/standard-lease-tool";
@@ -234,9 +235,9 @@ export default function StandardLeaseToolPage() {
               In a free Vacantless account the lease fills from the tenancy, both of you sign on
               your phones, and the yearly rent-increase notice is ready when the law allows it.
             </p>
-            <Link href={LEASE_TOOL_SIGNUP_HREF} className="mt-4 inline-flex rounded-lg bg-white px-4 py-2.5 text-[0.95rem] font-bold text-[#15211d] hover:bg-[#edf5f0]">
+            <LeaseCarryLink href={LEASE_TOOL_SIGNUP_HREF} className="mt-4 inline-flex rounded-lg bg-white px-4 py-2.5 text-[0.95rem] font-bold text-[#15211d] hover:bg-[#edf5f0]">
               Start free
-            </Link>
+            </LeaseCarryLink>
           </div>
         </section>
 

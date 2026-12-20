@@ -12,6 +12,7 @@ import { Icons } from "@/components/icons";
 import { createTenancy } from "../actions";
 import { isPubliclyVisible } from "@/lib/listing-state";
 import { LeaseUploadPrefill } from "./lease-upload-prefill";
+import { ToolCarryPrefill } from "./tool-carry-prefill";
 import { getCurrentOrg } from "@/lib/org";
 import { canUseLeaseOcr } from "@/lib/billing";
 import { RentReconciliationFields } from "@/components/rent-reconciliation-fields";
@@ -230,11 +231,19 @@ export default async function NewTenancyPage(
           />
         )}
         <form
+          id="new-tenancy-form"
           action={createTenancy}
           className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"
         >
           {isConvert && <input type="hidden" name="lead_id" value={lead!.id} />}
           {offer && <input type="hidden" name="offer_id" value={offer.id} />}
+          {/* S879a: filled from a free form kept in this browser, if any. */}
+          {!isConvert && !offer && (
+            <>
+              <input type="hidden" name="last_rent_increase_date" defaultValue="" />
+              <ToolCarryPrefill formId="new-tenancy-form" />
+            </>
+          )}
           {offer && (
             <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
               Filled in from the signed offer. Check it and save.

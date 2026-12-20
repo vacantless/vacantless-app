@@ -6,6 +6,7 @@
 
 import { useMemo, useState } from "react";
 import { ToolDone } from "@/components/tool-done";
+import { carryFromN12 } from "@/lib/tool-carry";
 import { countToolDownload } from "@/lib/tool-next-step";
 import Link from "next/link";
 import { SERVICE_METHODS, centsToDollars, longDate, moneyToCents } from "@/lib/n4-tool";
@@ -282,7 +283,7 @@ export function N12Tool({ today }: { today: string }) {
             Download the filled N12 (PDF)
           </a>
         </div>
-        {downloaded && <ToolDone tool="n12" signupHref={N12_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate, flag: result.compensationRequired } : null} />}
+        {downloaded && <ToolDone tool="n12" signupHref={N12_TOOL_SIGNUP_HREF} capture={result ? { a: result.terminationDate, flag: result.compensationRequired } : null} carry={input ? carryFromN12(input, result, 0) : null} />}
         {!canFill && (
           <ul className="mt-2 grid gap-0.5 text-[0.82rem] text-[#59655f]">
             {result ? (
