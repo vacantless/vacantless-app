@@ -87,6 +87,9 @@ export default async function TenanciesPage(
             >
               Message templates
             </Link>
+            <Link href="/dashboard/dates" className={SECONDARY_ACTION_CLASS}>
+              Dates
+            </Link>
             <Link href="/dashboard/tenancies/watch" className={SECONDARY_ACTION_CLASS}>
               Watch a lease
             </Link>

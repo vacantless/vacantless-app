@@ -58,6 +58,9 @@ const SURFACES: Surface[] = [
   // S868h: "Fill Kijiji for me" and its copy kit.
   { file: "app/dashboard/properties/[id]/kijiji-row.tsx", mode: "ui" },
   { file: "components/marketplace-kit-steps.tsx", mode: "ui" },
+  // S878h: the Ontario clock page and its copy.
+  { file: "app/dashboard/dates/page.tsx", mode: "ui" },
+  { file: "lib/ontario-clock.ts", mode: "ui" },
   // S853: the sales partner course.
   { file: "app/dashboard/partner-course/page.tsx", mode: "ui" },
   { file: "app/dashboard/partner-course/course-client.tsx", mode: "ui" },
