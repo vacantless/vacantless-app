@@ -1,4 +1,5 @@
 import { blockReasonWords, blockedFromEvents, normEmail, type DeliveryRow } from "@/lib/renter-email-block";
+import { ownAccountGate } from "@/lib/own-account-gate";
 import { lastOwnFormSentAt } from "@/lib/own-form-sent";
 import { bookViewingForRenter } from "./book-actions";
 import { offerTimesToRenter, withdrawOfferedTimes } from "./offer-times-actions";
@@ -154,12 +155,15 @@ export default async function LeadDetailPage(
   const { data: lead } = await supabase
     .from("leads")
     .select(
-      "id, name, email, phone, source, source_detail, no_suitable_time, status, notes, move_in, next_action_at, next_action_note, created_at, screen_income_cents, screen_occupants, screen_has_pets, screen_pets_detail, qualified_out, qualify_out_reasons, screen_custom_answers, email_opt_out_at, sms_opt_out, property:properties(id, address, postal_code, status, rent_cents, beds, baths, parking, available_date, laundry, pet_friendly, pets_cats, pets_dogs), listing_post:listing_posts(portal, label, url)",
+      "id, organization_id, name, email, phone, source, source_detail, no_suitable_time, status, notes, move_in, next_action_at, next_action_note, created_at, screen_income_cents, screen_occupants, screen_has_pets, screen_pets_detail, qualified_out, qualify_out_reasons, screen_custom_answers, email_opt_out_at, sms_opt_out, property:properties(id, address, postal_code, status, rent_cents, beds, baths, parking, available_date, laundry, pet_friendly, pets_cats, pets_dogs), listing_post:listing_posts(portal, label, url)",
     )
     .eq("id", params.id)
     .maybeSingle();
 
   if (!lead) notFound();
+  // S879c: a record from another account of this login opens in its own account.
+  const ownGate = await ownAccountGate((lead as { organization_id?: string | null }).organization_id);
+  if (ownGate) return ownGate;
   // S800: the shared demo login sees masked contact details (lib/demo-account.ts).
   const demo = await isDemoSession();
   const rawLead = lead as unknown as Lead;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownAccountGate } from "@/lib/own-account-gate";
 import { notFound } from "next/navigation";
 import { createClient, getRequestUser } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -58,6 +59,9 @@ export default async function PayApprovalPage(props: { params: Promise<{ id: str
     .maybeSingle();
   const row = data as Row | null;
   if (!row) notFound();
+  // S879c: a record from another account of this login opens in its own account.
+  const ownGate = await ownAccountGate(row.organization_id);
+  if (ownGate) return ownGate;
 
   const [{ data: prop }, role] = await Promise.all([
     supabase.from("properties").select("address").eq("id", row.property_id).maybeSingle(),

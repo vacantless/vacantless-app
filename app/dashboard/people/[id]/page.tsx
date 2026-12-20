@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownAccountGate } from "@/lib/own-account-gate";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -51,10 +52,13 @@ export default async function PersonVaultPage(props: { params: Promise<{ id: str
   // RLS scopes to the operator's org — an out-of-org / unknown id 404s.
   const { data: personRow } = await supabase
     .from("persons")
-    .select("id, full_name, email, phone, notes, created_at")
+    .select("id, organization_id, full_name, email, phone, notes, created_at")
     .eq("id", params.id)
     .maybeSingle();
   if (!personRow) notFound();
+  // S879c: a record from another account of this login opens in its own account.
+  const ownGate = await ownAccountGate((personRow as { organization_id?: string | null }).organization_id);
+  if (ownGate) return ownGate;
   const person = personRow as {
     id: string;
     full_name: string | null;

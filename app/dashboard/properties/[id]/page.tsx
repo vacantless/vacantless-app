@@ -1,4 +1,5 @@
 import { buildSiteCopyKits, type SiteCopyKit } from "@/lib/site-copy-kits";
+import { ownAccountGate } from "@/lib/own-account-gate";
 import { buildSiteRowNotes } from "@/lib/site-row-notes";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
 import { GROUP_SIZE_MAX, accountGroupRule } from "@/lib/group-viewing";
@@ -1161,6 +1162,9 @@ export default async function PropertyDetailPage(
     );
   }
   const p = property as Property;
+  // S879c: a record from another account of this login opens in its own account.
+  const ownGate = await ownAccountGate(p.organization_id);
+  if (ownGate) return ownGate;
   // S839c: these do not depend on each other, so they start together here
   // and are awaited where they are used (lib/early.ts).
   const touchRowsEarly = early(supabase
