@@ -798,6 +798,22 @@ export async function recordRentFromTransaction(formData: FormData) {
   const check = validateRentSplit(txn.amount_cents, allocations);
   if (!check.ok) redirect(`${BASE}?rent=${check.code}`);
 
+  // S881a: this month's rent for one of these leases is already on the ledger
+  // from a bank debit or an e-transfer. The deposit is the same money landing
+  // in the bank (often one lump for several tenants), so never count it again.
+  {
+    const month = normalizePeriodMonth(txn.posted_on);
+    const { data: auto, error: autoErr } = await supabase
+      .from("rent_payments")
+      .select("id")
+      .eq("organization_id", org.id)
+      .in("tenancy_id", check.value.map((a) => a.tenancyId))
+      .eq("period_month", month ?? "1900-01-01")
+      .in("source", ["rotessa", "stripe", "etransfer"])
+      .limit(1);
+    if (autoErr || (auto ?? []).length > 0) redirect(`${BASE}?rent=rail_duplicate`);
+  }
+
   // Claim the credit (pending -> assigned) FIRST so a double submit can't
   // double-record it; expense_id stays null because this is income, not a cost.
   const { data: claimed } = await supabase

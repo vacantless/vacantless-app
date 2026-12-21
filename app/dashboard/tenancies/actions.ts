@@ -34,7 +34,7 @@ import { createHash } from "crypto";
 import { DOCUMENTS_BUCKET } from "@/lib/documents-server";
 import { documentStoragePath, validateDocumentUpload } from "@/lib/documents";
 import { formatRentCents } from "@/lib/tenancy";
-import { deriveRentIncrease } from "@/lib/rent-increase";
+import { deriveRentIncrease, lastIncreaseUnknown } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import type { N1Snapshot } from "@/lib/n1-render";
 import { closeStaleConciergeItems } from "@/lib/concierge-stale-close-server";
@@ -1231,6 +1231,16 @@ export async function serveN1(formData: FormData) {
   }
   if (leaseTermShiftEnabled() && !(await hasConfirmedRentLedger(supabase, id))) {
     redirect(`/dashboard/tenancies/${id}?serve=unconfirmed#renewal`);
+  }
+  // S881b: never send an N1 worked out from the move-in date when the last
+  // increase is unknown; the increase could start too early and be void.
+  if (
+    lastIncreaseUnknown(
+      { startDate: t.start_date, lastIncreaseDate: t.last_rent_increase_date },
+      new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }),
+    )
+  ) {
+    redirect(`/dashboard/tenancies/${id}?serve=lastincrease#rent-increase`);
   }
 
   // Codex P2 fix: recompute the effective date + amounts SERVER-SIDE (never trust

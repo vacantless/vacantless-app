@@ -254,6 +254,38 @@ export function isAllowedSenderEmail(from: unknown, allowlist: unknown[]): boole
   return allowed.has(sender);
 }
 
+/**
+ * S881g: the mailbox a Gmail auto-forward came from. Gmail keeps the bank as
+ * the From on an auto-forwarded message and names the forwarding mailbox first
+ * in X-Forwarded-For ("me@gmail.com capture@in.vacantless.com"). Returns that
+ * mailbox, normalized like any sender, or null. Pure.
+ */
+export function autoForwardSender(xForwardedFor: unknown): string | null {
+  if (typeof xForwardedFor !== "string") return null;
+  const first = xForwardedFor.trim().split(/[\s,]+/)[0] ?? "";
+  return normalizeSenderEmail(first);
+}
+
+/** S881g: is the From an Interac address (interac.ca or a subdomain)? Pure. */
+export function isInteracSender(from: unknown): boolean {
+  const sender = normalizeSenderEmail(from);
+  if (!sender) return false;
+  const host = sender.slice(sender.lastIndexOf("@") + 1);
+  return host === "interac.ca" || host.endsWith(".interac.ca");
+}
+
+/**
+ * S881g: may this message be read as an auto-forwarded Interac notice? Only
+ * when the From is Interac itself and the forwarding mailbox is one the
+ * landlord has confirmed. The same confirmed-mailbox rule as a hand forward;
+ * the bank's From would otherwise never be on anyone's list, so a landlord
+ * had to forward every notice by hand. Pure.
+ */
+export function isTrustedInteracAutoForward(from: unknown, xForwardedFor: unknown, allowlist: unknown[]): boolean {
+  const mailbox = autoForwardSender(xForwardedFor);
+  return mailbox != null && isInteracSender(from) && isAllowedSenderEmail(mailbox, allowlist);
+}
+
 /** Normalize a sender the SAME way for both the allow-list store and the inbound
  * compare, by channel: a lowercased bare email, or an E.164 phone. Returns null
  * for an unparseable value (the provisioning action rejects it). Used when the

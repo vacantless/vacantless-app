@@ -14,8 +14,11 @@ import { canUseIncidentIntake } from "./billing";
 import { generateReportToken, tenantReportUrl } from "./incident-reports";
 import { notifyOperatorsOfNewReport } from "./incident-notify-server";
 import {
+  REPLY_TO_OPEN_REQUEST_DAYS,
   TEXTED_MARKER,
   appendFollowOn,
+  routeTenantText,
+  textedMessageReply,
   isFollowOnText,
   textedDescription,
   textedRepairCategory,
@@ -33,7 +36,7 @@ type TenantRow = {
 };
 
 export type TextedRepairResult =
-  | { handled: false; reason: "not_a_tenant" | "plan" | "ambiguous" | "failed" }
+  | { handled: false; reason: "not_a_tenant" | "plan" | "ambiguous" | "failed" | "acknowledgement" }
   | { handled: true; reportId: string; followOn: boolean; replied: boolean };
 
 export async function fileTextedRepair(
@@ -59,10 +62,10 @@ export async function fileTextedRepair(
 
   const { data: tyRows } = await admin
     .from("tenancies")
-    .select("id, organization_id, status, report_token, start_date")
+    .select("id, organization_id, status, report_token, start_date, property_id")
     .in("id", tenants.map((t) => t.tenancy_id as string))
     .in("status", ["active", "upcoming"]);
-  const tenancies = ((tyRows ?? []) as { id: string; organization_id: string; status: string; report_token: string | null; start_date: string | null }[])
+  const tenancies = ((tyRows ?? []) as { id: string; organization_id: string; status: string; report_token: string | null; start_date: string | null; property_id: string | null }[])
     .sort((a, b) => (a.status === b.status ? (b.start_date ?? "").localeCompare(a.start_date ?? "") : a.status === "active" ? -1 : 1));
   if (tenancies.length === 0) return { handled: false, reason: "not_a_tenant" };
   // One account only: a phone on two landlords' tenancies via the shared number is not guessed.
@@ -91,6 +94,40 @@ export async function fileTextedRepair(
     return { handled: true, reportId: last.id, followOn: true, replied: false };
   }
 
+  // S881h: a reply to something we sent is not a new repair request.
+  const openStatuses = ["submitted", "under_review"];
+  const lastIsOpenAndRecent =
+    !!last &&
+    openStatuses.includes(last.status) &&
+    Date.now() - Date.parse(last.submitted_at) <= REPLY_TO_OPEN_REQUEST_DAYS * 86_400_000;
+  const { data: openJobs } = await admin
+    .from("work_orders")
+    .select("id, tenancy_id, property_id")
+    .eq("organization_id", o.id)
+    .in("status", ["open", "assigned", "in_progress"])
+    .limit(500);
+  const hasOpenJob = ((openJobs ?? []) as { tenancy_id: string | null; property_id: string | null }[]).some(
+    (w) => w.tenancy_id === tenancy.id || (!!tenancy.property_id && w.property_id === tenancy.property_id),
+  );
+  const route = routeTenantText({ body, hasRecentOpenRequest: lastIsOpenAndRecent, hasOpenJob });
+  // Not filed as a repair; the usual reply handling still sees it.
+  if (route === "ignore") return { handled: false, reason: "acknowledgement" };
+  if (route === "add_to_open_request" && last) {
+    const { error: addErr } = await admin
+      .from("incident_reports")
+      .update({ description: appendFollowOn(last.description, body) })
+      .eq("id", last.id);
+    if (!addErr) {
+      try {
+        await notifyOperatorsOfNewReport(o.id, last.id, null);
+      } catch {
+        // The text is saved on the request; the team sees it under Repairs.
+      }
+      return { handled: true, reportId: last.id, followOn: true, replied: false };
+    }
+  }
+  const asMessage = route === "message";
+
   let token = tenancy.report_token;
   if (!token) {
     token = generateReportToken();
@@ -100,7 +137,10 @@ export async function fileTextedRepair(
     token = (again as { report_token: string | null } | null)?.report_token ?? token;
   }
 
-  const { category, emergencyKind } = textedRepairCategory(body);
+  const guessed = textedRepairCategory(body);
+  const emergencyKind = guessed.emergencyKind;
+  // A message to the landlord while a job is open on the unit, not a repair.
+  const category = asMessage ? "not_repair" : guessed.category;
   const { data, error } = await admin.rpc("submit_incident_report", {
     p_token: token,
     p_category: category,
@@ -125,7 +165,9 @@ export async function fileTextedRepair(
     const r = await sendSms({
       to: sender,
       organizationId: o.id,
-      body: textedRepairReply({ orgName: o.name, reportUrl: tenantReportUrl(base, token), emergencyKind }),
+      body: asMessage
+        ? textedMessageReply(o.name)
+        : textedRepairReply({ orgName: o.name, reportUrl: tenantReportUrl(base, token), emergencyKind }),
     }).catch(() => null);
     replied = !!r?.sent;
   }

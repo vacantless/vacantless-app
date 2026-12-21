@@ -11,7 +11,7 @@ import {
   loadOrganizationFeatureFlagsByOrg,
 } from "@/lib/feature-entitlements";
 import { localDateString } from "@/lib/leasing-snapshot";
-import { deriveRentIncrease } from "@/lib/rent-increase";
+import { deriveRentIncrease, lastIncreaseUnknown } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import { leaseTermShiftEnabled } from "@/lib/rent-adjustments-server";
 import { rentConfirmUrl } from "@/lib/rent-confirm-public";
@@ -288,6 +288,10 @@ async function loadRentConfirmPlanForOrg(args: {
         !row.start_date ||
         (leaseTermShiftOn && !baselineConfirmedTenancyIds.has(row.id))
       ) {
+        return [{ ...unit, rentIncrease: null }];
+      }
+      // S881b: no rent increase line off an unknown last-increase date.
+      if (lastIncreaseUnknown({ startDate: row.start_date, lastIncreaseDate: row.last_rent_increase_date }, today)) {
         return [{ ...unit, rentIncrease: null }];
       }
       const result = deriveRentIncrease(

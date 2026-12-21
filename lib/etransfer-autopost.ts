@@ -17,7 +17,7 @@ export type AutopostTenancy = {
 
 export type AutopostDecision =
   | { post: true; tenancyId: string; periodMonth: string; reason: "name_match" }
-  | { post: false; reason: "not_received" | "no_name_match" | "several_matches" | "amount_out_of_range" };
+  | { post: false; reason: "not_received" | "no_name_match" | "several_matches" | "amount_out_of_range" | "rent_unknown" };
 
 /** Lower-case letters only, accents dropped, split into words. Pure. */
 export function nameWords(name: string): string[] {
@@ -72,9 +72,71 @@ export function decideAutopost(
   if (hits.length === 0) return { post: false, reason: "no_name_match" };
   if (hits.length > 1) return { post: false, reason: "several_matches" };
   const t = hits[0];
-  // A part payment is still rent; more than three months at once is not.
-  if (!(e.amountCents > 0) || (t.rentCents != null && e.amountCents > t.rentCents * 3)) {
+  // S881d: with no rent on the lease there is nothing to judge the amount by.
+  if (t.rentCents == null || !(t.rentCents > 0)) return { post: false, reason: "rent_unknown" };
+  // A part payment is still rent. More than one month's rent may be a deposit,
+  // two months at once or arrears: a person decides what it is.
+  if (!(e.amountCents > 0) || e.amountCents > t.rentCents) {
     return { post: false, reason: "amount_out_of_range" };
   }
   return { post: true, tenancyId: t.tenancyId, periodMonth: periodMonthFor(e.txnDate), reason: "name_match" };
+}
+
+export type LedgerRow = {
+  amountCents: number | null;
+  periodMonth: string | null;
+  paidOn: string | null;
+  source: string | null;
+  /** The auto-recorded note names the sender, which tells two roommates apart. */
+  note?: string | null;
+};
+
+/** The note on an auto-recorded e-transfer. One place, so the repeat check can read the name back. */
+export function autopostNote(counterpartyName: string): string {
+  return `Recorded automatically from a forwarded e-Transfer from ${counterpartyName} (name matched the tenant)`;
+}
+
+export type AutopostPlacement =
+  | { post: true; periodMonth: string }
+  | { post: false; reason: "same_transfer_twice" | "month_already_paid" };
+
+function thisMonth(txnDate: string): string {
+  return `${txnDate.slice(0, 7)}-01`;
+}
+
+/**
+ * S881d: which month a sure e-transfer pays, read against what the ledger
+ * already holds for that lease. Pure.
+ * - The same amount on the same day from an e-transfer is already there: the
+ *   email was forwarded twice. Do not record it again.
+ * - Sent on or after the 20th: it is late rent for this month while this
+ *   month is part paid, and next month's rent once it is paid in full or when
+ *   the ledger is still empty. (S878f sent
+ *   every late-month payment to next month, which left this month owing on
+ *   the N4 table.)
+ * - The month it lands in is already paid in full: a person decides.
+ */
+export function placeAutopost(
+  e: { amountCents: number; txnDate: string; counterpartyName?: string },
+  rentCents: number,
+  ledger: readonly LedgerRow[],
+): AutopostPlacement {
+  // The same sender, amount and day: the same email forwarded twice. Two
+  // roommates each sending half on one day are two senders, so both count.
+  const sameSender = (r: LedgerRow) =>
+    !e.counterpartyName || r.note == null || r.note === autopostNote(e.counterpartyName);
+  if (ledger.some((r) => r.source === "etransfer" && r.amountCents === e.amountCents && (r.paidOn ?? "").slice(0, 10) === e.txnDate && sameSender(r))) {
+    return { post: false, reason: "same_transfer_twice" };
+  }
+  const paidFor = (month: string) =>
+    ledger.reduce((sum, r) => ((r.periodMonth ?? "").slice(0, 7) === month.slice(0, 7) ? sum + Math.max(0, r.amountCents ?? 0) : sum), 0);
+  const current = thisMonth(e.txnDate);
+  const next = periodMonthFor(`${e.txnDate.slice(0, 8)}20`);
+  const day = Number(e.txnDate.slice(8, 10));
+  // With nothing on the ledger yet there is no telling whether this month was
+  // paid before the record began. A first payment late in a month is taken as
+  // next month's rent, which is what it most often is.
+  const month = day >= 20 && (paidFor(current) >= rentCents || ledger.length === 0) ? next : current;
+  if (paidFor(month) >= rentCents) return { post: false, reason: "month_already_paid" };
+  return { post: true, periodMonth: month };
 }

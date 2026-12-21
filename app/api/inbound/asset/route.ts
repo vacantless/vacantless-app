@@ -10,6 +10,7 @@ import {
   decideIngest,
   isAllowedSenderEmail,
   isAutoReplyOrLoop,
+  isTrustedInteracAutoForward,
   MAX_INGEST_ATTACHMENT_BYTES,
   type IngestAttachmentInput,
   type IngestLoopHeaders,
@@ -24,7 +25,7 @@ import {
   proposeEtransferSuggestion,
   type ParsedEtransferNotification,
 } from "@/lib/etransfer-ingest";
-import { decideAutopost } from "@/lib/etransfer-autopost";
+import { autopostNote, decideAutopost, placeAutopost, type LedgerRow } from "@/lib/etransfer-autopost";
 import type { CategorizationRule } from "@/lib/categorization-rules";
 import type { RentMatchTenancy } from "@/lib/reconciliation";
 import { parseAssetImage } from "@/lib/asset-capture-vision";
@@ -197,6 +198,7 @@ export async function POST(req: NextRequest) {
 
   // Loop/auto-reply headers (lowercased keys for the pure checker).
   const loopHeaders: IngestLoopHeaders = { from };
+  let xForwardedFor = "";
   const headerArr = payload.Headers;
   if (Array.isArray(headerArr)) {
     for (const h of headerArr) {
@@ -207,6 +209,7 @@ export async function POST(req: NextRequest) {
       else if (name === "precedence") loopHeaders.precedence = value;
       else if (name === "x-autoreply") loopHeaders["x-autoreply"] = value;
       else if (name === "x-autorespond") loopHeaders["x-autorespond"] = value;
+      else if (name === "x-forwarded-for" && !xForwardedFor) xForwardedFor = value;
     }
   }
 
@@ -295,7 +298,16 @@ export async function POST(req: NextRequest) {
     orgId != null &&
     !isAutoReplyOrLoop(loopHeaders) &&
     isAllowedSenderEmail(from, allowlist);
-  if (bodyTrusted) {
+  // S881g: a Gmail auto-forward of the bank's own notice, from a mailbox the
+  // landlord confirmed. Read for the e-Transfer tuple only, never for
+  // attachments. The loop check is for mail we might answer; nothing is sent
+  // back here, and the bank's notice is automated by nature.
+  // OFF unless INTERAC_AUTO_FORWARD=on: the release review (S881 report G)
+  // asks for a DMARC pass on the bank's From and "deposited" notices only
+  // before this reads mail nobody looked at.
+  const autoForwardTrusted =
+    process.env.INTERAC_AUTO_FORWARD === "on" && orgId != null && isTrustedInteracAutoForward(from, xForwardedFor, allowlist);
+  if (bodyTrusted || autoForwardTrusted) {
     const trustedOrgId = orgId as string;
     const parsedEtransfer = parseEtransferNotification({
       subject: str(payload.Subject),
@@ -439,7 +451,7 @@ async function autopostEtransferRent(
         paid_on: parsed.txnDate,
         period_month: periodMonth,
         reference: null,
-        note: `Recorded automatically from a forwarded e-Transfer from ${parsed.counterpartyName} (name matched the tenant)`,
+        note: autopostNote(parsed.counterpartyName),
       })
       .select("id")
       .single();
@@ -523,7 +535,29 @@ async function storeEtransferCapture(
           tenantNames: (t.tenants ?? []).map((x) => x.name ?? "").filter(Boolean),
         })),
       );
-      if (decision.post) await autopostEtransferRent(admin, orgId, data.id, parsed, decision.tenancyId, decision.periodMonth);
+      if (decision.post) {
+        // S881d: read the lease's ledger before writing, so a late payment
+        // lands in the month still owing and nothing is recorded twice. If
+        // the ledger cannot be read, the capture waits for a person.
+        const rentCents = ((tenData ?? []) as { id: string; rent_cents: number | null }[]).find((t) => t.id === decision.tenancyId)?.rent_cents ?? null;
+        const { data: ledger, error: ledgerErr } = await admin
+          .from("rent_payments")
+          .select("amount_cents, period_month, paid_on, source, note")
+          .eq("organization_id", orgId)
+          .eq("tenancy_id", decision.tenancyId)
+          .order("paid_on", { ascending: false })
+          .limit(60);
+        if (!ledgerErr && rentCents != null) {
+          const placement = placeAutopost(
+            parsed,
+            rentCents,
+            ((ledger ?? []) as { amount_cents: number | null; period_month: string | null; paid_on: string | null; source: string | null; note: string | null }[]).map(
+              (r): LedgerRow => ({ amountCents: r.amount_cents, periodMonth: r.period_month, paidOn: r.paid_on, source: r.source, note: r.note }),
+            ),
+          );
+          if (placement.post) await autopostEtransferRent(admin, orgId, data.id, parsed, decision.tenancyId, placement.periodMonth);
+        }
+      }
     }
     return data?.id ?? null;
   } catch {

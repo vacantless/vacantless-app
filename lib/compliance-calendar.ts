@@ -116,6 +116,8 @@ export type ComplianceCalendarProperty = {
   structure_type?: string | null;
   /** S856b: last Vacant Home Tax year declared (0344). */
   vht_declared_year?: number | null;
+  /** S881i: the assessment roll number (0344), when entered. */
+  vht_roll_number?: string | null;
   /** S856c: the owner files the VHT declaration (0345). */
   vht_owner_declares?: boolean | null;
   /** S856c: archived rentals stay out of the VHT reminders. */

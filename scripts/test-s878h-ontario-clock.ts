@@ -48,6 +48,12 @@ assert.equal(lateServe.date, today);
 // Gaps.
 const bare = clockForTenancy({ ...base, lastIncreaseDate: null, depositCents: null, insuranceExpiry: null, startDate: "2022-01-01" }, today, g);
 assert.deepEqual(bare.gaps.map((x) => x.gap).sort(), ["deposit", "insurance", "last_increase"]);
+// S881b: an old lease with no last increase date gets no "serve now" line.
+assert.ok(!bare.dates.some((d) => d.kind === "n1_serve" || d.kind === "increase_starts"), "no N1 date off an unknown base");
+const ask = bare.dates.find((d) => d.kind === "increase_needs_date")!;
+assert.equal(ask.late, false);
+assert.match(ask.detail, /void/);
+assert.equal(bare.gaps.filter((x) => x.gap === "last_increase").length, 1, "the gap is listed once");
 const fresh = clockForTenancy({ ...base, lastIncreaseDate: null, startDate: "2026-06-01" }, today, g);
 assert.ok(!fresh.gaps.some((x) => x.gap === "last_increase"), "under a year: no increase yet is normal");
 

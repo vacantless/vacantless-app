@@ -327,6 +327,20 @@ export async function reconcileCreditAsRent(formData: FormData) {
   );
   if (candidates.length === 0) redirect(`${BASE}?error=no_rent_match`);
 
+  // S881a: the same month's rent is already on the ledger from a bank debit
+  // or an e-transfer; the deposit is that money arriving. Never count it twice.
+  {
+    const { data: auto, error: autoErr } = await supabase
+      .from("rent_payments")
+      .select("id")
+      .eq("organization_id", org.id)
+      .eq("tenancy_id", tenancy.id)
+      .eq("period_month", normalizePeriodMonth(txn.posted_on) ?? "1900-01-01")
+      .in("source", ["rotessa", "stripe", "etransfer"])
+      .limit(1);
+    if (autoErr || (auto ?? []).length > 0) redirect(`${BASE}?error=already`);
+  }
+
   // Claim first, then write the rent ledger row. If the insert fails, release
   // the claim so the transaction remains retryable.
   const { data: claimed } = await supabase

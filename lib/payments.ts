@@ -90,6 +90,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   date: "Enter the date the payment was received.",
   forbidden: "You don't have permission to record payments.",
   notfound: "That payment could not be found.",
+  notsaved: "That payment was not saved. Please try again.",
+  notdeleted: "That payment was not deleted. Please try again.",
 };
 
 export function paymentErrorMessage(code: string | undefined): string | null {

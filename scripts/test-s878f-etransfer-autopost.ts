@@ -40,7 +40,7 @@ assert.deepEqual(decideAutopost({ ...base, counterpartyName: "Ava Lee" }, twoAva
 
 const route = readFileSync("app/api/inbound/asset/route.ts", "utf8");
 assert.match(route, /tenants\(name\)/);
-assert.match(route, /if \(decision\.post\) await autopostEtransferRent/);
+assert.match(route, /if \(placement\.post\) await autopostEtransferRent/);
 assert.match(route, /\.eq\("status", "pending"\)\s*\.select\("id"\)\s*\.maybeSingle\(\);\s*if \(!claimed\) return;/);
 assert.match(readFileSync("supabase/migrations/0371_rent_payments_etransfer.sql", "utf8"), /'etransfer'/);
 console.log("PASS test-s878f-etransfer-autopost");

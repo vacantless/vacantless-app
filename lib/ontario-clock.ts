@@ -6,7 +6,7 @@
 // the clock to be right (last increase date, deposit, insurance). Pure; the
 // page is app/dashboard/dates. Tested in scripts/test-s878h-ontario-clock.ts.
 // ============================================================================
-import { deriveRentIncrease } from "./rent-increase";
+import { deriveRentIncrease, lastIncreaseUnknown } from "./rent-increase";
 import { anniversaryIn, depositInterestFor } from "./deposit-interest";
 import { daysBetween } from "./tenancy-insurance";
 
@@ -25,7 +25,7 @@ export type ClockTenancy = {
   insuranceExpiry: string | null; // latest expiry on file, if any
 };
 
-export type ClockKind = "n1_serve" | "increase_starts" | "deposit_interest" | "term_ends" | "insurance_expires";
+export type ClockKind = "increase_needs_date" | "n1_serve" | "increase_starts" | "deposit_interest" | "term_ends" | "insurance_expires";
 
 export type ClockDate = {
   tenancyId: string;
@@ -63,13 +63,30 @@ export function clockForTenancy(
     dates.push({ tenancyId: t.id, kind, date, days, late: late || days < 0, title, detail });
   };
 
-  if (t.startDate && t.rentCents != null) {
+  // S881b: with no last-increase date on a lease over a year old, a date
+  // counted from move-in may be too early and the increase would be void. Say what
+  // is missing instead of "Serve the N1 now". Exempt units too: the 12
+  // months apply to them as well.
+  const increaseUnknown = lastIncreaseUnknown({ startDate: t.startDate, lastIncreaseDate: t.lastIncreaseDate }, today);
+  if (increaseUnknown && t.startDate && t.rentCents != null) {
+    at(
+      "increase_needs_date",
+      today,
+      "Rent increase: add the last increase date first",
+      "This lease is over a year old with no last increase date. An increase that begins within 12 months of the last one is void. Never raised the rent? Enter the move-in date.",
+    );
+    gaps.push({ tenancyId: t.id, gap: "last_increase" });
+  } else if (t.startDate && t.rentCents != null) {
     const ri = deriveRentIncrease(
       { startDate: t.startDate, currentRentCents: t.rentCents, lastIncreaseDate: t.lastIncreaseDate, exempt: t.exempt, guideline },
       today,
     );
     if (ri) {
-    const served = t.n1ServedFor != null && t.n1ServedFor === ri.effectiveDate;
+    // S881j: an N1 already served for a date on or after the earliest legal
+    // date is served. (On an overdue lease the worked-out date moves forward
+    // a day every day, so matching it exactly said "serve now" again the day
+    // after serving.)
+    const served = t.n1ServedFor != null && t.n1ServedFor >= ri.earliestEffectiveDate && t.n1ServedFor >= today;
     const amount = ri.newRentCents != null && ri.increaseCents != null ? ` New rent up to ${money(ri.newRentCents)}, ${money(ri.increaseCents)} more a month.` : "";
     if (!served) {
       const late = ri.status === "serve_late" || ri.status === "overdue";
@@ -81,7 +98,7 @@ export function clockForTenancy(
         late,
       );
     }
-    at("increase_starts", ri.effectiveDate, served ? "Rent increase begins, N1 served" : "Earliest rent increase", ri.exempt ? "No guideline cap on this unit. The 12 months and 90 days still apply." : ri.guidelinePercent != null ? `Guideline ${ri.guidelinePercent}%.` : "Ontario has not set that year's guideline yet.");
+    at("increase_starts", served ? (t.n1ServedFor as string) : ri.effectiveDate, served ? "Rent increase begins, N1 served" : "Earliest rent increase", ri.exempt ? "No guideline cap on this unit. The 12 months and 90 days still apply." : ri.guidelinePercent != null ? `Guideline ${ri.guidelinePercent}%.` : "Ontario has not set that year's guideline yet.");
     }
     const startedOverAYearAgo = (daysBetween(t.startDate, today) ?? 0) > 365;
     if (!t.lastIncreaseDate && startedOverAYearAgo) gaps.push({ tenancyId: t.id, gap: "last_increase" });

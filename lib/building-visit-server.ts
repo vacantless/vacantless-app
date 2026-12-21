@@ -15,6 +15,9 @@ import {
   noticeCheck,
   noticeText,
   tradeVisitText,
+  entryBasis,
+  noticedUnitIds,
+  type NoticeLogRow,
   unitAccess,
   unitFit,
   visitPositions,
@@ -279,6 +282,22 @@ export async function sendTradeVisitEmail(
   const notes = (await loadBuildingNotes(db, org.id, [p.buildingKey])).get(p.buildingKey) ?? [];
   const jobUrl = p.workOrderId ? await liveTradeJobUrl(db, org.id, p.workOrderId, p.tradeContactId) : null;
   const folded = p.appointmentId ? await loadFoldedJobs(db, p.appointmentId) : [];
+  // S881c: which units have a valid written notice that covers this window.
+  // Only a notice that was emailed counts: one logged for the landlord to
+  // print may not have reached the tenant yet. A notice from before the visit
+  // was last cancelled does not count either. If the log cannot be read, no
+  // unit counts as noticed: the trade is told to go in only where the tenant
+  // is home or said yes.
+  const noticed = new Set<string>();
+  if (p.appointmentId) {
+    const { data: logged, error: logErr } = await db
+      .from("entry_notices")
+      .select("unit_id, kind, valid_notice, method, sent_to, entry_date, window_start_minute, window_end_minute, created_at")
+      .eq("organization_id", org.id)
+      .eq("appointment_id", p.appointmentId);
+    if (logErr) console.error("[building-visit] notice log not read:", logErr.message);
+    for (const id of noticedUnitIds((logErr ? [] : logged ?? []) as NoticeLogRow[], { date: p.w.date, start: p.w.start, end: p.w.end })) noticed.add(id);
+  }
   const text = tradeVisitText({
     orgName: org.name ?? "",
     jobTitle: p.jobTitle,
@@ -294,6 +313,12 @@ export async function sendTradeVisitEmail(
       access: unitAccess(unitFit(u, { date: p.w.date, start_minute: p.w.start, end_minute: p.w.end }), u.entry_ok),
       mustAccess: u.must_access,
       note: u.access_note,
+      entry: entryBasis({
+        validNoticeCoversWindow: noticed.has(u.id),
+        entryOk: u.entry_ok,
+        moveAskedAt: u.move_asked_at,
+        moveAnswer: u.move_answer,
+      }),
     })),
     buildingNotes: notes.map((n) => `${n.label}: ${n.body}`),
     scope: p.scope,

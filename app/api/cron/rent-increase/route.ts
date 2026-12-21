@@ -14,7 +14,7 @@ import {
 import { resolveLeadNotifyEmails } from "@/lib/leads-notify";
 import type { NotifyMember } from "@/lib/incident-reports";
 import { localDateString } from "@/lib/leasing-snapshot";
-import { deriveRentIncrease } from "@/lib/rent-increase";
+import { lastIncreaseUnknown, deriveRentIncrease } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import { formatRentCents } from "@/lib/tenancy";
 import {
@@ -205,6 +205,13 @@ export async function GET(req: NextRequest) {
           continue;
         }
         if (t.rent_cents == null || !t.start_date) {
+          summary.skipped++;
+          continue;
+        }
+        // S881b: never email "serve the N1" off a move-in date when the last
+        // increase is unknown. The Dates page asks for the date instead.
+        if (lastIncreaseUnknown({ startDate: t.start_date, lastIncreaseDate: t.last_rent_increase_date }, today)) {
+          summary.details.push({ org: org.id, tenancy: t.id, skipped: "last_increase_unknown" });
           summary.skipped++;
           continue;
         }

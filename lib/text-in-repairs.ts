@@ -67,6 +67,76 @@ export function textedRepairReply(p: { orgName: string | null; reportUrl: string
   return `${first}Thanks, your repair request went to ${who}. Add photos or more detail here: ${p.reportUrl}`;
 }
 
+// --- S881h: a reply is not a new repair request ------------------------------
+
+/** Open requests this old or newer take a tenant's reply as more detail. */
+export const REPLY_TO_OPEN_REQUEST_DAYS = 14;
+
+const ACK_RE =
+  /^(ok(ay)?|k+|thanks?( you)?( so much| very much)?|thx|ty|great|perfect|got it|sounds good|will do|no problem|np|see you( then)?|yes|yep|yup|sure|cool|good|awesome|noted|understood|done|all good|that works|works for me)$/;
+
+/**
+ * "ok thanks", "sounds good", a thumbs-up: an answer to something we sent, with
+ * nothing to act on. Never filed as a repair. Pure.
+ */
+export function isAcknowledgement(text: string): boolean {
+  const words = text
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!words) return true; // only emoji or punctuation
+  if (words.length > 40) return false;
+  return words.split(/ (?:and|then) /).every((part) => {
+    const bits = part.split(" ");
+    // "ok thanks", "great thank you": every run of words is an acknowledgement.
+    let i = 0;
+    while (i < bits.length) {
+      let matched = 0;
+      for (let n = Math.min(4, bits.length - i); n >= 1; n--) {
+        if (ACK_RE.test(bits.slice(i, i + n).join(" "))) {
+          matched = n;
+          break;
+        }
+      }
+      if (!matched) return false;
+      i += matched;
+    }
+    return true;
+  });
+}
+
+export type TextRoute = "ignore" | "add_to_open_request" | "message" | "new_request";
+
+/**
+ * Where a tenant's plain text goes. Pure.
+ * - An acknowledgement: nowhere.
+ * - It names a repair or an emergency: a new request, as before.
+ * - It names neither and a request from this tenant is still open: more
+ *   detail on that request ("I am away until Jan 1, call me first").
+ * - It names neither and a job is open on the unit: a message to the
+ *   landlord, not a repair.
+ * - Otherwise: a new request under General, as before.
+ */
+export function routeTenantText(p: {
+  body: string;
+  hasRecentOpenRequest: boolean;
+  hasOpenJob: boolean;
+}): TextRoute {
+  if (isAcknowledgement(p.body)) return "ignore";
+  const { category, emergencyKind } = textedRepairCategory(p.body);
+  if (emergencyKind || category !== "general") return "new_request";
+  if (p.hasRecentOpenRequest) return "add_to_open_request";
+  if (p.hasOpenJob) return "message";
+  return "new_request";
+}
+
+/** The text back when a tenant's text was passed on as a message. */
+export function textedMessageReply(orgName: string | null): string {
+  const who = (orgName ?? "").trim() || "your landlord";
+  return `Thanks, your message went to ${who}.`;
+}
+
 /** The marker on a texted request, so a follow-on text can find it. */
 export const TEXTED_MARKER = "Sent by text.";
 

@@ -36,7 +36,7 @@ import { LaunchChecklist } from "./launch-checklist";
 import { GettingStartedCard } from "./getting-started-card";
 import { BookingLinkCard } from "./replies/booking-link-card";
 import { BOOKING_LINK_FROM_MARKETPLACE, bookingLinkReplyText, bookingLinkUrl } from "@/lib/booking-link";
-import { deriveRentIncrease } from "@/lib/rent-increase";
+import { deriveRentIncrease, lastIncreaseUnknown } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import { RentIncreaseRow } from "@/components/rent-increase-card";
 import { buildTodayLane, weekHint } from "@/lib/dashboard-today";
@@ -527,6 +527,8 @@ export default async function OverviewPage(props: OverviewPageProps) {
     .flatMap((t) => {
       if (leaseTermShiftOn && !rentConfirmedTenancyIds.has(t.id)) return [];
       if (t.rent_cents == null || !t.start_date) return [];
+      // S881b: the Dates page asks for the missing date; no "serve now" here.
+      if (lastIncreaseUnknown({ startDate: t.start_date, lastIncreaseDate: t.last_rent_increase_date }, today)) return [];
       const result = deriveRentIncrease(
         {
           startDate: t.start_date,

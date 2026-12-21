@@ -63,7 +63,8 @@ export async function recordPayment(formData: FormData) {
     .maybeSingle();
   if (!tRow) redirect(FORBIDDEN_BASE);
 
-  await supabase.from("rent_payments").insert({
+  // S881e: never say "recorded" for a row that was not written.
+  const { error: insertError } = await supabase.from("rent_payments").insert({
     organization_id: org.id,
     tenancy_id: tenancyId,
     amount_cents: check.value.amountCents,
@@ -73,6 +74,10 @@ export async function recordPayment(formData: FormData) {
     reference,
     note,
   });
+  if (insertError) {
+    console.error("[payments] rent payment not saved:", insertError.message);
+    redirect(`${tenancyPath(tenancyId)}?paid=notsaved`);
+  }
 
   revalidatePath(tenancyPath(tenancyId));
   redirect(`${tenancyPath(tenancyId)}?paid=recorded`);
@@ -86,7 +91,18 @@ export async function deletePayment(formData: FormData) {
 
   const supabase = createClient();
   // RLS scopes the delete to the caller's org; .eq("id") targets one row.
-  await supabase.from("rent_payments").delete().eq("id", id).eq("tenancy_id", tenancyId);
+  // S881e: never say "deleted" when nothing was.
+  const { data: gone, error: deleteError } = await supabase
+    .from("rent_payments")
+    .delete()
+    .eq("id", id)
+    .eq("tenancy_id", tenancyId)
+    .select("id");
+  if (deleteError) {
+    console.error("[payments] rent payment not deleted:", deleteError.message);
+    redirect(`${tenancyPath(tenancyId)}?paid=notdeleted`);
+  }
+  if ((gone ?? []).length === 0) redirect(`${tenancyPath(tenancyId)}?paid=notfound`);
 
   revalidatePath(tenancyPath(tenancyId));
   redirect(`${tenancyPath(tenancyId)}?paid=deleted`);

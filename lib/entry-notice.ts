@@ -179,7 +179,63 @@ export type TradeUnitLine = {
   access: UnitAccess;
   mustAccess: boolean;
   note: string | null;
+  /**
+   * S881c: what allows going in while the tenant is out. "notice": a valid
+   * written notice covers this window. "consent": the tenant said yes.
+   * "none": neither, so the trade is told to go in only if the tenant is home,
+   * whatever the trade is otherwise allowed. Left out = "notice" (older callers).
+   */
+  entry?: EntryBasis;
 };
+
+export type EntryBasis = "notice" | "consent" | "none";
+
+/**
+ * S881c: the basis for entering one unit while the tenant is out. A tenant
+ * asked about a moved time who has not said yes has not agreed to it, even if
+ * they agreed to the old time. Pure.
+ */
+export function entryBasis(p: {
+  validNoticeCoversWindow: boolean;
+  entryOk: boolean | null;
+  moveAskedAt: string | null;
+  moveAnswer: "yes" | "no" | null;
+}): EntryBasis {
+  if (p.validNoticeCoversWindow) return "notice";
+  if (p.moveAskedAt) return p.moveAnswer === "yes" ? "consent" : "none";
+  return p.entryOk ? "consent" : "none";
+}
+
+export type NoticeLogRow = {
+  unit_id: string | null;
+  kind: string | null;
+  valid_notice: boolean | null;
+  method: string | null;
+  sent_to: number | null;
+  entry_date: string | null;
+  window_start_minute: number | null;
+  window_end_minute: number | null;
+  created_at: string | null;
+};
+
+/**
+ * S881c: the units with a delivered, valid written notice covering this
+ * window. Counts only a notice that was emailed to at least one tenant, sent
+ * after the visit was last cancelled, for this date, whose window holds the
+ * whole visit window. Pure.
+ */
+export function noticedUnitIds(log: readonly NoticeLogRow[], w: { date: string; start: number; end: number }): string[] {
+  const lastCancel = log.reduce((max, n) => (n.kind === "cancel" && (n.created_at ?? "") > max ? (n.created_at as string) : max), "");
+  const out = new Set<string>();
+  for (const n of log) {
+    if (!n.unit_id || n.valid_notice !== true) continue;
+    if (n.method !== "email" || !((n.sent_to ?? 0) > 0)) continue;
+    if ((n.created_at ?? "") <= lastCancel) continue;
+    if (n.entry_date !== w.date || n.window_start_minute == null || n.window_end_minute == null) continue;
+    if (n.window_start_minute <= w.start && n.window_end_minute >= w.end) out.add(n.unit_id);
+  }
+  return [...out];
+}
 
 /** One consolidated email body to the trade. No lockbox or door codes: the
  * landlord gives those on the day. */
@@ -214,11 +270,14 @@ export function tradeVisitText(p: {
       ? `tenant may be out; you may enter on your own (access from the landlord on the day${p.landlordPhone ? `, ${p.landlordPhone}` : ""})`
       : `landlord or super lets you in${p.landlordPhone ? ` (call ${p.landlordPhone})` : ""}`,
   };
+  // S881c: no valid notice and no yes from the tenant means nobody goes in
+  // while the tenant is out. The tenant was told the same thing.
+  const noBasis = `go in only if the tenant is home; there is no notice or tenant OK for this unit${p.landlordPhone ? ` (questions: ${p.landlordPhone})` : ""}`;
   const lines = ordered.map((u, i) => {
     const bits = [`${u.order ?? i + 1}. ${u.address ?? "Unit"}`];
     if (u.expectedMinute != null) bits.push(estimateLabel(u.expectedMinute));
     if (u.jobMinutes != null) bits.push(`about ${u.jobMinutes} min`);
-    bits.push(accessText[u.access]);
+    bits.push(u.access !== "home" && u.entry === "none" ? noBasis : accessText[u.access]);
     if (u.mustAccess) bits.push("must reach this unit");
     if (u.note) bits.push(`note: ${u.note}`);
     return bits.join(", ");

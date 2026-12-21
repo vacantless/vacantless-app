@@ -123,7 +123,7 @@ import {
   type ClauseVersionRowLike,
   type RiskLevel,
 } from "@/lib/clauses";
-import { deriveRentIncrease } from "@/lib/rent-increase";
+import { deriveRentIncrease, lastIncreaseUnknown } from "@/lib/rent-increase";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
 import {
   deriveRenewalCheckin,
@@ -1173,6 +1173,7 @@ export default async function TenancyDetailPage(
     noamount:
       "No new-rent amount yet. The rent-increase guideline for this notice's effective year isn't in the system (or the unit is exempt). It can't be served until an amount is available.",
     unconfirmed: "Confirm the current rent before serving an N1.",
+    lastincrease: "Add the last rent increase date first. Never raised the rent? Use the move-in date.",
     filenone: "Attach the printed N1 PDF to file it.",
     filetype: "The vault accepts a PDF. Print the N1 and save it as PDF first.",
     filefail: "Could not file the notice. Try again.",
@@ -2561,6 +2562,13 @@ export default async function TenancyDetailPage(
           status={RENT_INCREASE_STATUS_LABEL[rentIncrease.status] ?? undefined}
           defaultOpen={openSection === "rent-increase"}
         >
+          {lastIncreaseUnknown({ startDate: t.start_date, lastIncreaseDate: t.last_rent_increase_date }, todayOntario) && (
+            <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Check before you serve. This lease is over a year old and has no last increase date, so the dates below
+              are counted from move-in and may be too early. An increase that starts less than 12 months after the last
+              one is void. Set the date with the link under this card. If rent has never gone up, use the move-in date.
+            </p>
+          )}
           <div className="mb-3">
             <RentIncreaseCard
               result={rentIncrease}
@@ -2574,7 +2582,7 @@ export default async function TenancyDetailPage(
           <p className="mb-8 text-xs text-gray-500">
             {t.last_rent_increase_date
               ? `Last increase on file: ${t.last_rent_increase_date}.`
-              : "No last-increase date on file. The clock runs from the lease start."}
+              : "No last increase date on file. The dates are counted from move-in."}
             {t.property?.rent_control_exempt ? " Marked rent-control exempt." : ""}{" "}
             <Link
               href={`/dashboard/tenancies/watch?tenancy=${t.id}`}

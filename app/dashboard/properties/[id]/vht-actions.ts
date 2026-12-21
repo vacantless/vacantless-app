@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { torontoDateHour } from "@/lib/health-digest";
-import { cleanVhtNumber, vhtBuildingKey, vhtPeriod } from "@/lib/vacant-home-tax";
+import { cleanVhtNumber, vhtDeclarationGroups, vhtPeriod } from "@/lib/vacant-home-tax";
 
 function back(id: string, r: string): string {
   return `/dashboard/properties/${id}?vht=${r}#vacant-home-tax`;
@@ -40,16 +40,17 @@ export async function saveVhtNumbers(formData: FormData) {
   );
 }
 
-/** S856c: the ids of every unit in this rental's building (same street address), this one included. */
+/**
+ * The ids of every rental this one's declaration covers, this one included:
+ * the units at the same street address (S856c), split by roll number where
+ * the address has more than one (S881i).
+ */
 async function buildingIds(id: string, orgId: string): Promise<string[]> {
   const supabase = createClient();
-  const { data } = await supabase.from("properties").select("id, address").eq("organization_id", orgId);
-  const rows = (data ?? []) as { id: string; address: string | null }[];
-  const me = rows.find((r) => r.id === id);
-  if (!me) return [id];
-  const key = vhtBuildingKey(me.address);
-  if (!key) return [id];
-  return rows.filter((r) => vhtBuildingKey(r.address) === key).map((r) => r.id);
+  const { data } = await supabase.from("properties").select("id, address, vht_roll_number").eq("organization_id", orgId);
+  const rows = (data ?? []) as { id: string; address: string | null; vht_roll_number: string | null }[];
+  const group = vhtDeclarationGroups(rows).find((g) => g.some((r) => r.id === id));
+  return group ? group.map((r) => r.id) : [id];
 }
 
 async function updateBuilding(id: string, values: Record<string, unknown>, ok: string) {

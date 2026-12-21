@@ -124,6 +124,26 @@ function diffDays(fromMs: number, toMs: number): number {
 }
 
 /**
+ * S881b: is the date rent last went up unknown? True when no last-increase
+ * date is on file and the lease began more than 12 months ago, so an increase
+ * may have happened that we were never told about. Every date worked out from
+ * the lease start could then be too early, and an increase that takes effect
+ * less than 12 months after the last one is void (RTA s.119). Callers must not tell
+ * the landlord to serve until the date is filled in. A lease under 12 months
+ * old cannot have had an increase, so the start date is a safe base. Pure.
+ */
+export function lastIncreaseUnknown(
+  input: { startDate: string | null | undefined; lastIncreaseDate?: string | null },
+  today: string,
+): boolean {
+  if (input.lastIncreaseDate) return false;
+  const start = parseISODate(input.startDate ?? "");
+  const now = parseISODate(today);
+  if (!start || !now) return false;
+  return toUTC(now) > addMonthsUTC(toUTC(start), MIN_INCREASE_MONTHS);
+}
+
+/**
  * Derive the rent-increase picture for one tenancy as of `today`.
  * Pure: same inputs → same output. Returns null only on unparseable dates.
  */

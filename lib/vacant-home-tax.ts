@@ -112,6 +112,8 @@ export type VhtProperty = {
   id?: string | null;
   address?: string | null;
   vht_declared_year?: number | null;
+  /** S881i: the assessment roll number, when the owner entered it. */
+  vht_roll_number?: string | null;
   /** S856c: the owner files this one; never in the reminders. */
   vht_owner_declares?: boolean | null;
   archived?: boolean | null;
@@ -133,6 +135,32 @@ function buildingLabel(address: string | null | undefined): string {
 }
 
 /**
+ * S881i: which rentals one declaration covers. Units at one street address
+ * are one declaration (a triplex has one roll), unless they carry different
+ * roll numbers: two condos in one tower are two declarations. Where an address
+ * has more than one roll number, a unit with no number stands alone, so it is
+ * never counted as declared on the strength of a neighbour. Pure.
+ */
+export function vhtDeclarationGroups<T extends VhtProperty>(properties: readonly T[]): T[][] {
+  const byAddress = new Map<string, T[]>();
+  for (const p of properties ?? []) {
+    const k = vhtBuildingKey(p.address) || `id:${String(p.id ?? "")}`;
+    byAddress.set(k, [...(byAddress.get(k) ?? []), p]);
+  }
+  const out: T[][] = [];
+  for (const units of byAddress.values()) {
+    const rolls = new Set(units.map((u) => cleanVhtNumber(u.vht_roll_number)).filter((r): r is string => !!r));
+    if (rolls.size <= 1) {
+      out.push(units);
+      continue;
+    }
+    for (const roll of rolls) out.push(units.filter((u) => cleanVhtNumber(u.vht_roll_number) === roll));
+    for (const u of units) if (!cleanVhtNumber(u.vht_roll_number)) out.push([u]);
+  }
+  return out;
+}
+
+/**
  * Buildings still to declare for `year` (the caller passes Toronto rentals
  * only). Archived rentals and ones the owner declares are left out. A building
  * counts as declared when any of its units is marked for the year. One entry
@@ -140,13 +168,8 @@ function buildingLabel(address: string | null | undefined): string {
  */
 export function undeclaredFor<T extends VhtProperty>(properties: readonly T[], year: number): (T & { units: number })[] {
   const live = (properties ?? []).filter((p) => !p.archived && !p.vht_owner_declares);
-  const groups = new Map<string, T[]>();
-  for (const p of live) {
-    const k = vhtBuildingKey(p.address) || String(p.id ?? "");
-    groups.set(k, [...(groups.get(k) ?? []), p]);
-  }
   const out: (T & { units: number })[] = [];
-  for (const units of groups.values()) {
+  for (const units of vhtDeclarationGroups(live)) {
     if (units.some((u) => (u.vht_declared_year ?? 0) >= year)) continue;
     out.push({ ...units[0], units: units.length });
   }

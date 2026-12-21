@@ -179,13 +179,16 @@ export async function GET(req: NextRequest) {
       });
       if (!result.ok) throw new Error("dispatch_failed");
 
+      // S881f: "sent" only when someone received it. If every delivery
+      // failed, or there was no one to send to, the row says so.
+      const delivered = result.sent > 0;
       await admin
         .from("scheduled_tenant_messages")
         .update({
-          status: "sent",
+          status: delivered ? "sent" : "failed",
           sent_message_id: result.messageId,
           dispatched_at: new Date().toISOString(),
-          error: null,
+          error: delivered ? null : result.failed > 0 ? "No one received it: every delivery failed." : "No one to send it to.",
         })
         .eq("id", claimedRow.id)
         .eq("organization_id", claimedRow.organization_id);
