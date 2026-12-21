@@ -89,7 +89,7 @@ export async function runVisitFollowupsForOrg(
 
   const { data: appts } = await db
     .from("work_order_appointments")
-    .select("id, supplier_windows, chosen_date, status, work_order:work_orders!inner(title, status, property_id, building_key)")
+    .select("id, supplier_windows, chosen_date, status, work_order:work_orders!work_order_appointments_work_order_id_fkey!inner(title, status, property_id, building_key)")
     .eq("organization_id", org.id)
     .is("chosen_date", null)
     .in("status", ["collecting", "proposed"]);

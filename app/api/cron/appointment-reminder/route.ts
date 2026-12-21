@@ -219,7 +219,8 @@ export async function GET(req: NextRequest) {
         .select(
           "id, organization_id, chosen_date, chosen_start_minute, chosen_end_minute, " +
             "reminder_1d_sent_at, reminder_sameday_sent_at, reminder_1d_sms_sent_at, reminder_sameday_sms_sent_at, " +
-            "work_order:work_orders(title, property:properties(address), " +
+            // S882b: two foreign keys join these tables since 0361 (the job's visit), so the one meant is named.
+            "work_order:work_orders!work_order_appointments_work_order_id_fkey(title, property:properties(address), " +
             "tenancy:tenancies(id, tenants(name, email, phone, is_primary)))",
         )
         .eq("organization_id", org.id)

@@ -218,7 +218,7 @@ export type ScheduleTokenView = {
 const APPT_PUBLIC_SELECT =
   "id, supplier_windows, tenant_availability, chosen_date, chosen_start_minute, chosen_end_minute, status, token_expires_at, " +
   "organization:organizations(name, brand_color, brand_color_secondary, logo_url), " +
-  "work_order:work_orders(title, property:properties(address))";
+  "work_order:work_orders!work_order_appointments_work_order_id_fkey(title, property:properties(address))";
 
 /** Find what a /repair/<token> link points at: a single-unit job's appointment,
  * or one unit of a building visit. Null when the token matches nothing. */
