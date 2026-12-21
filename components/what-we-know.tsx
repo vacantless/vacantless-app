@@ -14,6 +14,7 @@ export function WhatWeKnow({
   propertyId,
   keep,
   dismiss,
+  add,
 }: {
   facts: FactRow[];
   total: number;
@@ -21,8 +22,37 @@ export function WhatWeKnow({
   propertyId?: string;
   keep?: (formData: FormData) => Promise<void>;
   dismiss?: (formData: FormData) => Promise<void>;
+  /** S881v: shows the "worth remembering" box. */
+  add?: (formData: FormData) => Promise<void>;
 }) {
-  if (facts.length === 0) return null;
+  const addBox =
+    add && propertyId ? (
+      <form action={add} className="mt-2 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="property_id" value={propertyId} />
+        <input
+          type="text"
+          name="body"
+          maxLength={300}
+          required
+          placeholder="Worth remembering: where the water shut-off is, who to call, what broke before"
+          aria-label="Something worth remembering about this rental"
+          className="min-w-64 flex-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-xs"
+        />
+        <button type="submit" className="rounded-md bg-brand px-2 py-1 text-xs font-semibold text-white">
+          Remember this
+        </button>
+      </form>
+    ) : null;
+  if (facts.length === 0) {
+    if (!addBox) return null;
+    return (
+      <div id="what-we-know" className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-xs text-gray-800">
+        <p className="font-semibold text-gray-900">{title}</p>
+        <p className="mt-1 text-gray-600">Nothing yet. Add the first thing below.</p>
+        {addBox}
+      </div>
+    );
+  }
   return (
     <details id="what-we-know" className="mt-2 rounded-md bg-sky-50 px-3 py-2 text-xs text-gray-800" open={facts.length <= 4}>
       <summary className="cursor-pointer font-semibold text-gray-900">
@@ -52,11 +82,21 @@ export function WhatWeKnow({
                   </form>
                 </span>
               ) : null}
+              {f.readBy === "person" && dismiss && propertyId ? (
+                <form action={dismiss} className="ml-2 inline">
+                  <input type="hidden" name="fact_id" value={f.id} />
+                  <input type="hidden" name="property_id" value={propertyId} />
+                  <button type="submit" className="font-medium text-gray-600 hover:underline">
+                    Remove
+                  </button>
+                </form>
+              ) : null}
             </li>
           );
         })}
       </ul>
       {total > facts.length && <p className="mt-1 text-gray-500">{total - facts.length} more on the rental&rsquo;s page.</p>}
+      {addBox}
     </details>
   );
 }

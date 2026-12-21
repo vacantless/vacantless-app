@@ -1,7 +1,7 @@
 import { buildSiteCopyKits, type SiteCopyKit } from "@/lib/site-copy-kits";
 import { factsForUnit, loadFactsFor } from "@/lib/property-facts-server";
 import { WhatWeKnow } from "@/components/what-we-know";
-import { dismissFact, keepFact } from "@/app/dashboard/properties/facts-actions";
+import { addTypedFact, dismissFact, keepFact } from "@/app/dashboard/properties/facts-actions";
 import { ownAccountGate } from "@/lib/own-account-gate";
 import { buildSiteRowNotes } from "@/lib/site-row-notes";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
@@ -4021,11 +4021,9 @@ export default async function PropertyDetailPage(
       />
 
       {/* S881m: what Vacantless already knows about this unit, from the ad, the equipment list, repairs and the building notes. */}
-      {knownFacts.total > 0 && (
-        <div className="mt-4">
-          <WhatWeKnow facts={knownFacts.top} total={knownFacts.total} propertyId={p.id} keep={keepFact} dismiss={dismissFact} />
-        </div>
-      )}
+      <div className="mt-4">
+        <WhatWeKnow facts={knownFacts.top} total={knownFacts.total} propertyId={p.id} keep={keepFact} dismiss={dismissFact} add={addTypedFact} />
+      </div>
 
       {journey && <UnitJourneyLine journey={journey} />}
 

@@ -372,3 +372,12 @@ export function factChip(f: { sourceKind: string; readBy: string; confirmedAt: s
       return "You typed";
   }
 }
+
+/**
+ * S881v: a fact a person types in the "worth remembering" box. Cleaned to one
+ * line, 3 to 300 characters, or null when there is nothing to keep. Pure.
+ */
+export function typedFactBody(raw: unknown): string | null {
+  const t = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  return t.length >= 3 ? t : null;
+}
