@@ -189,6 +189,7 @@ test("the twice-daily group is the pure date nudges, all inside the hourly group
   const expected = [
     "detector-eol", "equipment-eol", "appliance-care", "smart-lock-battery",
     "tenancy-insurance", "inspection-reminder", "violation-followup", "compliance-calendar",
+    "property-facts", // S881m
   ].map((s) => `/api/cron/${s}`).sort();
   assert.deepEqual([...TWICE_DAILY_SWEEPS].sort(), expected);
   for (const p of TWICE_DAILY_SWEEPS) {

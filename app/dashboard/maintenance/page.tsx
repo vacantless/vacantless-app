@@ -125,6 +125,8 @@ import { foldCandidates, type FoldStatus } from "@/lib/visit-fold";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { coverageForJob, coverageLine } from "@/lib/building-book";
 import { bookToday as bookTodayFor, loadBuildingNotes, loadCoveragePlans } from "@/lib/building-book-server";
+import { factsForUnit, loadFactsFor } from "@/lib/property-facts-server";
+import { WhatWeKnow } from "@/components/what-we-know";
 import { emergencyLabel, emergencyTextTarget } from "@/lib/tenant-emergency";
 import { normalizePhoneE164 } from "@/lib/sms";
 import {
@@ -240,6 +242,8 @@ type IncidentReportRow = {
   submitted_at: string;
   /** S776 (0281): set when the tenant marked it an emergency. */
   emergency_kind: string | null;
+  /** S881m: for "What we know about this unit". */
+  property_id?: string | null;
   property: { address: string } | null;
   tenancy: { id: string; tenants: { name: string | null; is_primary: boolean }[] } | null;
 };
@@ -820,7 +824,7 @@ export default async function MaintenancePage(
     supabase
       .from("incident_reports")
       .select(
-        "id, category, description, reporter_name, reporter_contact, status, submitted_at, emergency_kind, property:properties(address), tenancy:tenancies(id, tenants(name, is_primary))",
+        "id, category, description, reporter_name, reporter_contact, status, submitted_at, emergency_kind, property_id, property:properties(address), tenancy:tenancies(id, tenants(name, is_primary))",
       )
       .eq("organization_id", org.id)
       .in("status", ["submitted", "under_review"])
@@ -1225,6 +1229,13 @@ export default async function MaintenancePage(
   // building it belongs to for the "notify the building" action.
   const propertyBuildingMap: Record<string, string | null> = {};
   for (const p of properties) propertyBuildingMap[p.id] = p.building_key;
+  // S881m: what is already known about each unit, read once for the page.
+  const knownFacts = await loadFactsFor(
+    supabase,
+    org.id,
+    { propertyIds: properties.map((p) => p.id), buildingKeys: [...new Set(properties.map((p) => p.building_key).filter((k): k is string => !!k))] },
+    { audience: "landlord" },
+  );
   // S866 (phase 2 item 4): other open jobs at a building visit's building, and
   // the jobs already added to it.
   const orderTitleWhere = (o: WorkOrderRow) => ({
@@ -1712,6 +1723,10 @@ export default async function MaintenancePage(
                       <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-700">
                         {r.description}
                       </p>
+                      {(() => {
+                        const k = factsForUnit(knownFacts, r.property_id ?? null, r.property_id ? propertyBuildingMap[r.property_id] ?? null : null, r.category, 6);
+                        return <WhatWeKnow facts={k.top} total={k.total} />;
+                      })()}
                       <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
                         <div>
                           <dt className="inline font-medium text-gray-600">From: </dt>
@@ -1977,6 +1992,11 @@ export default async function MaintenancePage(
                       )}
                     </dl>
 
+                    {isActiveStatus(o.status) &&
+                      (() => {
+                        const k = factsForUnit(knownFacts, o.property_id, effectiveBuildingKey(o, propertyBuildingMap), o.category, 6);
+                        return <WhatWeKnow facts={k.top} total={k.total} title={o.property_id ? "What we know about this unit" : "What we know about this building"} />;
+                      })()}
                     {/* S863: the building book on an active job: plans first, then how the building works. */}
                     {isActiveStatus(o.status) &&
                       (() => {

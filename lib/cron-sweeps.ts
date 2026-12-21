@@ -73,6 +73,8 @@ export const SWEEP_PATHS = [
   "/api/cron/tool-followups",
   // S879e: "did they come?" text after a viewing, accounts that switch it on (lib/outcome-text).
   "/api/cron/showing-outcome-text",
+  // S881m: property memory, the rule-read facts (lib/property-facts).
+  "/api/cron/property-facts",
 ] as const;
 
 /**
@@ -86,6 +88,7 @@ export const SWEEP_PATHS = [
  * takedown alerts, quiet replies) stays on every 15 minutes.
  */
 export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  "/api/cron/property-facts",
   "/api/cron/tool-followups",
   "/api/cron/detector-eol",
   "/api/cron/equipment-eol",
@@ -121,6 +124,8 @@ export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
  * health-digest (8 am), the 1st-of-month reports, unit-progress.
  */
 export const TWICE_DAILY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  // S881m: nothing in it is owed sooner than "today".
+  "/api/cron/property-facts",
   "/api/cron/detector-eol",
   "/api/cron/equipment-eol",
   "/api/cron/appliance-care",

@@ -1,4 +1,7 @@
 import { buildSiteCopyKits, type SiteCopyKit } from "@/lib/site-copy-kits";
+import { factsForUnit, loadFactsFor } from "@/lib/property-facts-server";
+import { WhatWeKnow } from "@/components/what-we-know";
+import { dismissFact, keepFact } from "@/app/dashboard/properties/facts-actions";
 import { ownAccountGate } from "@/lib/own-account-gate";
 import { buildSiteRowNotes } from "@/lib/site-row-notes";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
@@ -1671,6 +1674,16 @@ export default async function PropertyDetailPage(
     org && linkIsLive ? loadOrgMailingAddress(supabase, org.id) : Promise.resolve({ ready: false, address: null }),
   );
   const showPostLease = await showPostLeaseEarly;
+  // S881m: property memory for this unit and its building.
+  const knownFacts = org
+    ? factsForUnit(
+        await loadFactsFor(supabase, org.id, { propertyIds: [p.id], buildingKeys: p.building_key ? [p.building_key] : [] }, { audience: "landlord", includeUnconfirmed: true }),
+        p.id,
+        p.building_key,
+        null,
+        40,
+      )
+    : { top: [], total: 0 };
   // S713: Kijiji, Rentals.ca and Zumper are the paid Posting add-on. Without
   // it their rows show the add-on note instead of a post or sign-in button.
   const robotPostingAccess = await robotAccessEarly;
@@ -4006,6 +4019,13 @@ export default async function PropertyDetailPage(
           </div>
         }
       />
+
+      {/* S881m: what Vacantless already knows about this unit, from the ad, the equipment list, repairs and the building notes. */}
+      {knownFacts.total > 0 && (
+        <div className="mt-4">
+          <WhatWeKnow facts={knownFacts.top} total={knownFacts.total} propertyId={p.id} keep={keepFact} dismiss={dismissFact} />
+        </div>
+      )}
 
       {journey && <UnitJourneyLine journey={journey} />}
 

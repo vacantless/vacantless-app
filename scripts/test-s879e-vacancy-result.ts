@@ -122,7 +122,7 @@ assert.match(route, /\.eq\("outcome_text_enabled", true\)/);
 assert.ok(route.indexOf('claimNull(admin, "showings"') < route.indexOf("await sendSms("), "claimed before the send");
 assert.match(route, /if \(dry\)/);
 assert.match(route, /authorization/);
-assert.match(readFileSync("lib/cron-sweeps.ts", "utf8"), /"\/api\/cron\/showing-outcome-text",\n\] as const;/);
+assert.match(readFileSync("lib/cron-sweeps.ts", "utf8"), /"\/api\/cron\/showing-outcome-text",\n/);
 const cat = readFileSync("lib/message-catalog.ts", "utf8");
 assert.match(cat, /"outcome_text_enabled",\n\] as const;/);
 assert.match(cat, /id: "viewing-outcome-text",[\s\S]{0,700}control: \{ type: "switch", column: "outcome_text_enabled" \}/);
