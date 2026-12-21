@@ -950,6 +950,18 @@ export default async function OverviewPage(props: OverviewPageProps) {
         />
       </div>
 
+      {/* S882a: one door to everything still open (lib/matters). */}
+      <Link
+        href="/dashboard/open"
+        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm shadow-sm hover:bg-gray-50"
+      >
+        <span>
+          <span className="font-semibold text-gray-900">What&apos;s open. </span>
+          <span className="text-gray-700">Repairs, rent, dates and approvals in one list.</span>
+        </span>
+        <span className="shrink-0 font-medium text-brand">See the list</span>
+      </Link>
+
       {rentHeadline && (
         <Link
           href="/dashboard/rent/who-paid"

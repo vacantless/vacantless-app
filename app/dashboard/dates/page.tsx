@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { longDate } from "@/lib/keep-fresh";
 import { loadGuidelineLookup } from "@/lib/guideline-server";
-import { buildClock, CLOCK_GAP_WORDS, type ClockTenancy } from "@/lib/ontario-clock";
+import { buildClock, CLOCK_GAP_WORDS } from "@/lib/ontario-clock";
+import { loadClockTenancies } from "@/lib/ontario-clock-server";
 import { Card, EmptyState, PageHeader } from "@/components/ui";
 import { Icons } from "@/components/icons";
 
@@ -13,36 +14,6 @@ export const dynamic = "force-dynamic";
 // S878h: the Ontario clock (lib/ontario-clock). Every legal date for every
 // active lease in the next 120 days, late ones first, and what is missing.
 // Reads through the signed-in session (RLS); writes nothing.
-
-const TENANCY_COLUMNS = [
-  "id",
-  "status",
-  "start_date",
-  "end_date",
-  "rent_cents",
-  "deposit_cents",
-  "last_rent_increase_date",
-  "n1_effective_date",
-  "n1_served_at",
-  "property:properties(address,rent_control_exempt)",
-  "tenants(name,is_primary)",
-  "tenancy_insurance(expiry_date)",
-].join(",");
-
-type Row = {
-  id: string;
-  status: string;
-  start_date: string | null;
-  end_date: string | null;
-  rent_cents: number | null;
-  deposit_cents: number | null;
-  last_rent_increase_date: string | null;
-  n1_effective_date: string | null;
-  n1_served_at: string | null;
-  property: { address: string | null; rent_control_exempt: boolean | null } | null;
-  tenants: { name: string | null; is_primary: boolean }[] | null;
-  tenancy_insurance: { expiry_date: string | null }[] | null;
-};
 
 function whenWords(days: number, late: boolean): string {
   if (late && days <= 0) return "Now";
@@ -56,39 +27,7 @@ export default async function DatesPage() {
   if (!org) redirect("/onboarding");
   const supabase = createClient();
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
-  const [{ data }, guideline] = await Promise.all([
-    supabase
-      .from("tenancies")
-      .select(TENANCY_COLUMNS)
-      .eq("organization_id", org.id)
-      .eq("status", "active")
-      .limit(5000),
-    loadGuidelineLookup(supabase),
-  ]);
-  const rows = (data ?? []) as unknown as Row[];
-  const tenancies: ClockTenancy[] = rows.map((r) => ({
-    id: r.id,
-    address: r.property?.address ?? null,
-    tenantNames: (r.tenants ?? [])
-      .slice()
-      .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
-      .map((x) => (x.name ?? "").trim())
-      .filter(Boolean),
-    status: r.status,
-    startDate: r.start_date,
-    endDate: r.end_date,
-    rentCents: r.rent_cents,
-    depositCents: r.deposit_cents,
-    lastIncreaseDate: r.last_rent_increase_date,
-    exempt: r.property?.rent_control_exempt === true,
-    n1ServedFor: r.n1_served_at ? r.n1_effective_date : null,
-    insuranceExpiry:
-      (r.tenancy_insurance ?? [])
-        .map((i) => i.expiry_date)
-        .filter((d): d is string => !!d)
-        .sort()
-        .pop() ?? null,
-  }));
+  const [tenancies, guideline] = await Promise.all([loadClockTenancies(supabase, org.id), loadGuidelineLookup(supabase)]);
   const byId = new Map(tenancies.map((t) => [t.id, t]));
   const clock = buildClock(tenancies, today, guideline);
   const gapsByTenancy = new Map<string, string[]>();

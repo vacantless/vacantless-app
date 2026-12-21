@@ -68,7 +68,9 @@ assert.equal(all.dates[0].late, true);
 assert.ok(all.dates.every((d) => d.late || d.days <= 30));
 assert.ok(!all.dates.some((d) => d.kind === "insurance_expires"), "58 days is outside 30");
 
+// S882a: the lease query moved to a loader shared with the open-matters list.
 const page = readFileSync("app/dashboard/dates/page.tsx", "utf8");
-assert.match(page, /\.eq\("organization_id", org\.id\)/);
+assert.match(page, /loadClockTenancies\(supabase, org\.id\)/);
+assert.match(readFileSync("lib/ontario-clock-server.ts", "utf8"), /\.eq\("organization_id", orgId\)/);
 assert.match(readFileSync("app/dashboard/tenancies/page.tsx", "utf8"), /href="\/dashboard\/dates"/);
 console.log("PASS test-s878h-ontario-clock");
