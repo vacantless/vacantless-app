@@ -3,6 +3,7 @@
 // and renters and money by site. It is the proof an operator buys on. Pure:
 // the card passes the rows in. Sites are named the same way as the monthly
 // report (lib/rental-report.ts).
+import { portalLabel } from "./listing-distribution";
 
 export type VacancyLead = { createdAt: string; site: string | null };
 export type VacancyShowing = { scheduledAt: string; outcome: string | null };
@@ -110,4 +111,18 @@ export function vacancyResult(input: VacancyResultInput): VacancyResult {
       : null;
 
   return { renters: leads.length, viewings: showings.length, came, noShow, notRecorded, upcoming, days, leased: !!input.leasedAt, spentCents, bySite, line, gap };
+}
+
+/**
+ * S879f: renters carry the site's own name ("Kijiji", "Facebook Marketplace",
+ * "website"); ad costs carry its key ("kijiji"). Both land on one name, the
+ * same one the monthly report uses. Seen live: 22 renters all under "Other".
+ */
+export function siteName(raw: string | null): string {
+  const v = (raw ?? "").trim();
+  if (!v) return "Not known";
+  const low = v.toLowerCase();
+  if (low === "website" || low === "vacantless") return "Your Vacantless page";
+  const label = portalLabel(low);
+  return label !== "Other" ? label : v;
 }

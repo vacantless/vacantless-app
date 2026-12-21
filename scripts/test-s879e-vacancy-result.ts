@@ -13,7 +13,7 @@ import {
   shortStreet,
   whenLabel,
 } from "../lib/outcome-text";
-import { dollarsShort, vacancyResult } from "../lib/vacancy-result";
+import { dollarsShort, siteName as realSiteName, vacancyResult } from "../lib/vacancy-result";
 
 // ---- vacancy result -----------------------------------------------------------
 const siteName = (k: string | null) => (k === "kijiji" ? "Kijiji" : k === "facebook" ? "Facebook Marketplace" : k === "vacantless" ? "Your Vacantless page" : "Not known");
@@ -136,4 +136,18 @@ assert.doesNotMatch(loader, /createAdminClient/);
 assert.match(readFileSync("app/dashboard/properties/[id]/vacancy-result-card.tsx", "utf8"), /loadVacancyResult\(/);
 assert.equal(dollarsShort(123456789), "$1,234,567.89");
 assert.equal(dollarsShort(100000), "$1,000");
+// S879f: renters' site names and ad-cost keys land on one name (seen live: 22 renters under "Other").
+{
+  const real = realSiteName;
+  assert.equal(real("Kijiji"), "Kijiji");
+  assert.equal(real("kijiji"), "Kijiji");
+  assert.equal(real("Facebook Marketplace"), "Facebook Marketplace");
+  assert.equal(real("facebook"), "Facebook Marketplace");
+  assert.equal(real("Zumper + PadMapper"), "Zumper + PadMapper");
+  assert.equal(real("zumper"), "Zumper + PadMapper");
+  assert.equal(real("Rentals.ca"), "Rentals.ca");
+  assert.equal(real("website"), "Your Vacantless page");
+  assert.equal(real("Walk-in"), "Walk-in");
+  assert.equal(real(null), "Not known");
+}
 console.log("PASS test-s879e-vacancy-result");

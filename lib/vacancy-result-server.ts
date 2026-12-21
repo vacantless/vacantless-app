@@ -2,17 +2,10 @@
 // Uses the signed-in person's client, so RLS keeps it to the account's own rows.
 import { createClient } from "@/lib/supabase/server";
 import { bookingLinkGroupSource } from "@/lib/booking-link";
-import { portalLabel } from "@/lib/listing-distribution";
 import { torontoToday } from "@/lib/tool-capture";
-import { vacancyResult, type VacancyResult } from "@/lib/vacancy-result";
+import { siteName, vacancyResult, type VacancyResult } from "@/lib/vacancy-result";
 
 const LEASED_SHOW_DAYS = 60;
-
-function siteName(key: string | null): string {
-  if (key === "vacantless") return "Your Vacantless page";
-  if (!key) return "Not known";
-  return portalLabel(key);
-}
 
 export type VacancyCardData = { result: VacancyResult; leased: boolean; textOn: boolean };
 
