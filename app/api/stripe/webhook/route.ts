@@ -18,7 +18,14 @@ import {
 } from "@/lib/subscription-payments";
 import { recordSubscriptionPayment, recordSubscriptionRefund } from "@/lib/subscription-payments-server";
 import { claimStripeEvent, releaseStripeEvent } from "@/lib/stripe-event-claim";
-import { refundedRentInvoiceId, isDuplicateRow, rentRowFromPaidInvoice, type PaidRentInvoice } from "@/lib/stripe-rent-ledger";
+import {
+  disputeRentAction,
+  disputedChargeId,
+  refundedRentInvoiceId,
+  isDuplicateRow,
+  rentRowFromPaidInvoice,
+  type PaidRentInvoice,
+} from "@/lib/stripe-rent-ledger";
 import { notifyRentPaymentFailed } from "@/lib/rent-failed-notify";
 import { recordStripeNsf } from "@/lib/nsf-charge-server";
 import { fillPackEndsAt } from "@/lib/fill-pack";
@@ -525,6 +532,45 @@ async function removeRefundedRent(
   return { removed: (gone.data ?? []).length };
 }
 
+/**
+ * S881u: a dispute on a rent debit, on the landlord's own Stripe account.
+ * The dispute names a charge; the charge (read through the SDK, whose pinned
+ * version carries it) names the invoice our ledger row is keyed on.
+ */
+async function applyRentDispute(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  stripe: Stripe,
+  event: Stripe.Event,
+): Promise<{ action: string | null; changed: number; reason?: string }> {
+  const action = disputeRentAction(event.type);
+  const chargeId = disputedChargeId(event.data.object as unknown as Parameters<typeof disputedChargeId>[0]);
+  if (!action || !chargeId || !event.account) return { action, changed: 0, reason: "no_charge" };
+  const opts = { stripeAccount: event.account };
+  const charge = (await stripe.charges.retrieve(chargeId, {}, opts)) as unknown as { invoice?: string | { id?: string | null } | null };
+  const invoiceId = typeof charge.invoice === "string" ? charge.invoice : typeof charge.invoice?.id === "string" ? charge.invoice.id : "";
+  if (!invoiceId) return { action, changed: 0, reason: "no_invoice" };
+
+  if (action === "remove") {
+    const gone = await admin.from("rent_payments").delete().eq("source", "stripe").eq("reference", invoiceId).select("id");
+    if (gone.error) throw new Error(`save_failed:rent_dispute:${gone.error.message}`);
+    return { action, changed: (gone.data ?? []).length };
+  }
+
+  // restore: the same row invoice.paid wrote, found the same way.
+  const invoice = await stripe.invoices.retrieve(invoiceId, {}, opts);
+  const subscriptionId = subscriptionIdOfInvoice(invoice as unknown as Parameters<typeof subscriptionIdOfInvoice>[0]);
+  if (!subscriptionId) return { action, changed: 0, reason: "no_subscription_id" };
+  const { data: rows } = await admin.from("tenancies").select("id, organization_id").eq("stripe_subscription_id", subscriptionId).limit(1);
+  const tenancy = rows?.[0] as { id?: string; organization_id?: string } | undefined;
+  if (!tenancy?.id || !tenancy.organization_id) return { action, changed: 0, reason: "no_tenancy" };
+  const row = rentRowFromPaidInvoice(invoice as unknown as PaidRentInvoice, { organizationId: tenancy.organization_id, tenancyId: tenancy.id }, null);
+  if (!row) return { action, changed: 0, reason: "no_row" };
+  const res = await admin.from("rent_payments").insert(row);
+  if (isDuplicateRow(res.error)) return { action, changed: 0, reason: "already_there" };
+  mustSave(res, "rent_dispute_restore");
+  return { action, changed: 1 };
+}
+
 async function reconcileRent(
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   event: Stripe.Event,
@@ -752,6 +798,12 @@ export async function POST(req: NextRequest) {
       if (event.type === "charge.refunded") {
         const removed = await removeRefundedRent(admin, stripe, event);
         return NextResponse.json({ ok: true, type: event.type, account: event.account, rent_refund: removed }, { status: 200 });
+      }
+      // S881u: a disputed rent debit. Money pulled back takes the row out;
+      // money returned puts it back.
+      if (disputeRentAction(event.type)) {
+        const d = await applyRentDispute(admin, stripe, event);
+        return NextResponse.json({ ok: true, type: event.type, account: event.account, rent_dispute: d }, { status: 200 });
       }
       const r = await reconcileRent(admin, event);
       return NextResponse.json(

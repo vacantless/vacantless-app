@@ -243,6 +243,11 @@ export function BuildingVisitPanel({
                     <label className="flex items-center gap-1">
                       <input type="checkbox" name={`consent_${u.id}`} value="1" defaultChecked={u.email_notice_consent} /> Tenant agreed in writing to notices by email
                     </label>
+                    {u.entry_ok !== true ? (
+                      <label className="flex items-center gap-1">
+                        <input type="checkbox" name={`told_${u.id}`} value="1" /> Tenant told me it is OK to enter while they are out
+                      </label>
+                    ) : null}
                   </div>
                 </div>
               );

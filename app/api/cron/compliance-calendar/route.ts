@@ -1,4 +1,5 @@
 import { getUserByIdCached } from "@/lib/auth-email-cache";
+import { shouldRetrySend } from "@/lib/notify-retry";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { envFlagEnabled } from "@/lib/auto-listing-copy";
@@ -607,7 +608,7 @@ export async function GET(req: NextRequest) {
           // sendOrgNotification is best-effort (never throws, short-circuits a
           // disabled event or empty recipients); the log upsert (ignoreDuplicates)
           // is the once-per-season guard the 15-min pinger relies on.
-          await sendOrgNotification({
+          const sendResult = await sendOrgNotification({
             client: admin,
             org: {
               id: org.id,
@@ -621,6 +622,11 @@ export async function GET(req: NextRequest) {
             operatorFallback,
             action: { label: "Open your dashboard", url: dashboardUrl },
           });
+          // S881u: nobody got it (every send failed), so it is not marked sent and the next run tries again.
+          if (shouldRetrySend(sendResult)) {
+            summary.details.push({ org: org.id, not_sent: "delivery_failed", will_retry: true });
+            continue;
+          }
 
           const { error: logErr } = await admin.from("compliance_reminder_log").upsert(
             {

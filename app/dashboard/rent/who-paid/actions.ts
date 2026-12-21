@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { parseAmountToCents, parseDateOrNull, validatePaymentInput } from "@/lib/payments";
+import { heldNoticeFor } from "@/lib/who-paid";
 
 // S881k: record a payment from the Who paid page. Money the landlord received
 // by e-transfer, cheque or cash; nothing is moved. Same guard as the lease
@@ -42,19 +43,58 @@ export async function markPaidFromWhoPaid(formData: FormData) {
     .maybeSingle();
   if (!lease) redirect(back("notfound"));
 
-  const { error } = await supabase.from("rent_payments").insert({
-    organization_id: org.id,
-    tenancy_id: tenancyId,
-    amount_cents: check.value.amountCents,
-    method: check.value.method,
-    paid_on: check.value.paidOn,
-    period_month: month,
-    reference: null,
-    note: null,
-  });
-  if (error) {
-    console.error("[who-paid] rent payment not saved:", error.message);
+  // S881u: when this is the e-Transfer a held bank notice is about, the notice
+  // is closed with it, so the same money is never recorded a second time.
+  let heldId: string | null = null;
+  if (check.value.method === "e_transfer") {
+    const { data: held, error: heldErr } = await supabase
+      .from("etransfer_captures")
+      .select("id,amount_cents,txn_date,suggested_tenancy_id")
+      .eq("organization_id", org.id)
+      .eq("status", "pending")
+      .eq("direction", "received")
+      .eq("amount_cents", check.value.amountCents)
+      .limit(20);
+    if (heldErr) redirect(back("notsaved"));
+    heldId = heldNoticeFor(
+      { tenancyId, amountCents: check.value.amountCents, paidOn: check.value.paidOn },
+      ((held ?? []) as { id: string; amount_cents: number; txn_date: string | null; suggested_tenancy_id: string | null }[]).map((h) => ({
+        id: h.id,
+        amountCents: h.amount_cents,
+        txnDate: h.txn_date,
+        suggestedTenancyId: h.suggested_tenancy_id,
+      })),
+    );
+  }
+
+  const { data: saved, error } = await supabase
+    .from("rent_payments")
+    .insert({
+      organization_id: org.id,
+      tenancy_id: tenancyId,
+      amount_cents: check.value.amountCents,
+      method: check.value.method,
+      paid_on: check.value.paidOn,
+      period_month: month,
+      reference: null,
+      note: null,
+      ...(heldId ? { source: "etransfer" } : {}),
+    })
+    .select("id")
+    .single();
+  if (error || !saved) {
+    console.error("[who-paid] rent payment not saved:", error?.message);
     redirect(back("notsaved"));
+  }
+  if (heldId) {
+    const now = new Date().toISOString();
+    const closed = await supabase
+      .from("etransfer_captures")
+      .update({ status: "confirmed", rent_payment_id: saved.id, confirmed_at: now, updated_at: now })
+      .eq("organization_id", org.id)
+      .eq("id", heldId)
+      .eq("status", "pending");
+    if (closed.error) console.error("[who-paid] held e-Transfer not closed:", closed.error.message);
   }
   revalidatePath(BASE);
   revalidatePath(`/dashboard/tenancies/${tenancyId}`);

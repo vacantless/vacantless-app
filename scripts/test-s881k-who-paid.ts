@@ -108,5 +108,5 @@ assert.equal(monthWords("2027-01-01"), "January 2027");
 const action = readFileSync("app/dashboard/rent/who-paid/actions.ts", "utf8");
 assert.match(action, /requireCapability\("manage_tenancies"/);
 assert.match(action, /\.eq\("organization_id", org\.id\)\s*\.maybeSingle\(\)/, "the lease must be this account's");
-assert.match(action, /if \(error\) \{[\s\S]*?redirect\(back\("notsaved"\)\)/, "never says recorded when the save failed");
+assert.match(action, /if \(error \|\| !saved\) \{[\s\S]*?redirect\(back\("notsaved"\)\)/, "never says recorded when the save failed");
 console.log("PASS test-s881k-who-paid");

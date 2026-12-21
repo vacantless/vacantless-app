@@ -1,5 +1,6 @@
 "use server";
 
+import { landlordRecordedEntryNote } from "@/lib/visit-units";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -2402,9 +2403,21 @@ export async function saveVisitUnits(formData: FormData) {
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
-      .select("tenancy_id")
+      .select("tenancy_id, access_note, entry_ok")
       .maybeSingle();
     const tenancyId = (row as { tenancy_id: string | null } | null)?.tenancy_id;
+    // S881u: the tenant told the landlord, not the page, that entry is OK.
+    if (row && formData.get(`told_${id}`) === "1" && (row as { entry_ok: boolean | null }).entry_ok !== true) {
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      await supabase
+        .from("work_order_appointment_units")
+        .update({
+          entry_ok: true,
+          access_note: landlordRecordedEntryNote((row as { access_note: string | null }).access_note, today),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id);
+    }
     if (tenancyId) {
       await supabase
         .from("tenancies")

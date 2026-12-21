@@ -99,3 +99,23 @@ export function refundedRentInvoiceId(
   const inv = typeof c.invoice === "string" ? c.invoice : typeof c.invoice?.id === "string" ? c.invoice.id : "";
   return inv.trim() || null;
 }
+
+/**
+ * S881u: what a dispute on a rent debit does to the ledger. When the bank
+ * pulls the money back (funds_withdrawn) the rent is no longer received, so
+ * our row for that invoice comes out. When the landlord wins and the money
+ * returns (funds_reinstated) the row goes back. Other dispute events change
+ * no money. Pure.
+ */
+export function disputeRentAction(eventType: unknown): "remove" | "restore" | null {
+  if (eventType === "charge.dispute.funds_withdrawn") return "remove";
+  if (eventType === "charge.dispute.funds_reinstated") return "restore";
+  return null;
+}
+
+/** The charge a dispute is about, or null. Pure. */
+export function disputedChargeId(dispute: { charge?: string | { id?: string | null } | null } | null | undefined): string | null {
+  const c = dispute?.charge;
+  const id = typeof c === "string" ? c : typeof c?.id === "string" ? c.id : "";
+  return id.trim() || null;
+}

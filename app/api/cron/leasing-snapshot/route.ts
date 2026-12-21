@@ -1,4 +1,5 @@
 import { getUserByIdCached } from "@/lib/auth-email-cache";
+import { shouldRetrySend } from "@/lib/notify-retry";
 import { isChatPlaceholder } from "@/lib/chat-leads";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -610,7 +611,7 @@ export async function GET(req: NextRequest) {
       }
 
       // --- Real send via the substrate, then stamp the day -----------------
-      await sendOrgNotification({
+      const sendResult = await sendOrgNotification({
         client: admin,
         org: {
           id: org.id,
@@ -624,6 +625,11 @@ export async function GET(req: NextRequest) {
         operatorFallback,
         action: { label: action.label, url: `${APP_URL}${action.path}` },
       });
+      // S881u: nobody got it (every send failed), so it is not marked sent and the next run tries again.
+      if (shouldRetrySend(sendResult)) {
+        summary.details.push({ org: org.id, not_sent: "delivery_failed", will_retry: true });
+        continue;
+      }
 
       // Stamp regardless of whether the event was enabled/had recipients — the
       // substrate short-circuits a disabled event, and we don't want to retry

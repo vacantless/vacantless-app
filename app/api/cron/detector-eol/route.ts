@@ -1,4 +1,5 @@
 import { getUserByIdCached } from "@/lib/auth-email-cache";
+import { shouldRetrySend } from "@/lib/notify-retry";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendOrgNotification } from "@/lib/notifications-server";
@@ -294,7 +295,7 @@ export async function GET(req: NextRequest) {
         }
 
         // --- Real send via the substrate, then stamp each newly-due detector --
-        await sendOrgNotification({
+        const sendResult = await sendOrgNotification({
           client: admin,
           org: {
             id: org.id,
@@ -308,6 +309,11 @@ export async function GET(req: NextRequest) {
           operatorFallback,
           action: { label: "Review the unit's detectors", url: dashboardUrl },
         });
+        // S881u: nobody got it (every send failed), so it is not marked sent and the next run tries again.
+        if (shouldRetrySend(sendResult)) {
+          summary.details.push({ org: org.id, not_sent: "delivery_failed", will_retry: true });
+          continue;
+        }
 
         // Stamp regardless of whether the event ultimately had recipients — the
         // substrate short-circuits a disabled event, and we don't want to rebuild

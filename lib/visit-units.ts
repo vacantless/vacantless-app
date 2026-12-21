@@ -103,3 +103,16 @@ export function primaryTenant<T extends { is_primary?: boolean | null; email?: s
     null
   );
 }
+
+/**
+ * S881u: the note kept when the LANDLORD records that a tenant said, by phone
+ * or in person, that the trade may go in while they are out. The tenant did
+ * not tick this themselves, so the record says who wrote it and when. Any
+ * note the tenant left stays in front. Pure.
+ */
+export function landlordRecordedEntryNote(existing: string | null | undefined, today: string): string {
+  const line = `Recorded by the landlord on ${today}: the tenant said it is OK to enter while they are out.`;
+  const prior = (existing ?? "").replace(/\s+/g, " ").trim();
+  if (prior.includes("Recorded by the landlord on")) return prior.slice(0, 500);
+  return (prior ? `${prior} ${line}` : line).slice(0, 500);
+}

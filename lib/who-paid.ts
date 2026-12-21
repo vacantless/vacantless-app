@@ -266,3 +266,25 @@ export function shiftMonth(month: string, by: number): string {
 export function monthWords(month: string): string {
   return new Date(`${month}T12:00:00Z`).toLocaleDateString("en-CA", { month: "long", year: "numeric", timeZone: "UTC" });
 }
+
+/**
+ * S881u: the held bank notice a hand-recorded e-Transfer is about, if there is
+ * exactly one. Same amount, dated within 3 days of the payment, and either
+ * suggested for this lease or for none. Two candidates is not sure enough, so
+ * neither is closed and both stay for a person in Expenses. Pure.
+ */
+export function heldNoticeFor(
+  payment: { tenancyId: string; amountCents: number; paidOn: string | null },
+  held: readonly { id: string; amountCents: number; txnDate: string | null; suggestedTenancyId: string | null }[],
+): string | null {
+  if (!payment.paidOn) return null;
+  const day = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))) / 86400000;
+  const hits = held.filter(
+    (h) =>
+      h.amountCents === payment.amountCents &&
+      !!h.txnDate &&
+      Math.abs(day(h.txnDate) - day(payment.paidOn as string)) <= 3 &&
+      (h.suggestedTenancyId == null || h.suggestedTenancyId === payment.tenancyId),
+  );
+  return hits.length === 1 ? hits[0].id : null;
+}
