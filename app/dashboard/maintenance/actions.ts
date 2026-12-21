@@ -1,5 +1,6 @@
 "use server";
 
+import { refreshFactsForCurrentOrg } from "@/lib/property-facts-refresh";
 import { landlordRecordedEntryNote } from "@/lib/visit-units";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -301,6 +302,8 @@ export async function createWorkOrder(formData: FormData) {
     scheduled_for: parseDateOrNull(s(formData, "scheduled_for")),
   });
 
+  // S881w: property memory keeps up with the work.
+  await refreshFactsForCurrentOrg();
   revalidatePath(BASE);
   redirect(`${BASE}?wo=created`);
 }
@@ -513,6 +516,8 @@ export async function updateWorkOrder(formData: FormData) {
     })
     .eq("id", id);
 
+  // S881w: property memory keeps up with the work.
+  await refreshFactsForCurrentOrg();
   revalidatePath(BASE);
   redirect(`${BASE}?wo=saved`);
 }
@@ -551,6 +556,8 @@ export async function setWorkOrderStatus(formData: FormData) {
     })
     .eq("id", id);
 
+  // S881w: property memory keeps up with the work.
+  await refreshFactsForCurrentOrg();
   revalidatePath(BASE);
 
   // Comms tie-in (Slice 4): when the job is tied to a tenancy and the new status
@@ -639,6 +646,8 @@ export async function approveIncidentReport(formData: FormData) {
     );
   }
 
+  // S881w: property memory keeps up with the work.
+  await refreshFactsForCurrentOrg();
   revalidatePath(BASE);
   redirect(`${BASE}?report=approved#reports`);
 }
@@ -1232,6 +1241,8 @@ export async function completeDispatch(formData: FormData) {
     }
   }
 
+  // S881w: property memory keeps up with the work.
+  await refreshFactsForCurrentOrg();
   revalidatePath(BASE);
   redirect(`${BASE}?disp=${d ? "completed" : "wrong_state"}`);
 }
