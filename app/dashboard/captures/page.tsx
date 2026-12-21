@@ -77,28 +77,6 @@ export default async function CapturesPage(
   const emailAllowed = canUseCaptureEmailIn(org.plan);
   const textAllowed = canUseCaptureTextIn(org.plan);
 
-  if (!emailAllowed) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-6 py-6">
-        <Header />
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-5">
-          <h2 className="text-sm font-semibold text-amber-900">Email-in capture comes with Landlord and up</h2>
-          <p className="mt-1 text-sm text-amber-800">
-            Forward a photo of an appliance plate or a store receipt to your own
-            private address and Vacantless files it into the unit for you. Upgrade
-            to Starter or above to turn it on.
-          </p>
-          <Link
-            href="/dashboard/billing"
-            className="mt-3 inline-block rounded-md bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700"
-          >
-            See plans
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
   const supabase = createClient();
   const { data: addr } = await supabase
     .from("org_ingest_addresses")
@@ -156,6 +134,32 @@ export default async function CapturesPage(
       {flash(sp) && (
         <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">{flash(sp)}</p>
       )}
+
+      {/* S881p: every plan gets the address for bank e-Transfer notices. */}
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-5">
+        <h2 className="text-sm font-semibold text-emerald-900">Rent that marks itself paid</h2>
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-emerald-900">
+          <li>Generate your private address below.</li>
+          <li>Add the email your bank&rsquo;s Interac e-Transfer notices arrive at, and confirm it.</li>
+          <li>When a tenant pays, forward the bank&rsquo;s &ldquo;deposited&rdquo; email to your address.</li>
+        </ol>
+        <p className="mt-2 text-sm text-emerald-900">
+          When the sender&rsquo;s name matches your tenant, the rent shows as paid on{" "}
+          <Link href="/dashboard/rent/who-paid" className="font-medium underline">
+            Who paid
+          </Link>
+          . Anything unclear waits for you.
+        </p>
+        {!emailAllowed && (
+          <p className="mt-3 text-sm text-emerald-900">
+            Your plan records rent this way for one lease. The Landlord plan records every lease, files receipts and
+            appliance plates you forward, and adds rent by bank debit.{" "}
+            <Link href="/dashboard/billing" className="font-medium underline">
+              See plans
+            </Link>
+          </p>
+        )}
+      </div>
 
       {/* Address panel */}
       <section className="space-y-3">

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { createClient } from "@/lib/supabase/server";
-import { canUseCaptureEmailIn } from "@/lib/billing";
+import { canUseEtransferRent } from "@/lib/billing";
 import {
   generateIngestToken,
   normalizeIngestSender,
@@ -38,7 +38,9 @@ async function gateEmailCapture() {
   const org = await getCurrentOrg();
   if (!org) redirect("/login");
   await requireCapability("manage_settings", `${BASE}?forbidden=1`);
-  if (!canUseCaptureEmailIn(org.plan)) redirect(`${BASE}?locked=1`);
+  // S881p: the address is for every plan now (e-Transfer rent). What it
+  // accepts beyond bank notices is decided at the webhook, by plan.
+  if (!canUseEtransferRent(org.plan)) redirect(`${BASE}?locked=1`);
   return org;
 }
 

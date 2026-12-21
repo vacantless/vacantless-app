@@ -11,14 +11,16 @@ import {
   isAllowedSenderEmail,
   isAutoReplyOrLoop,
   isTrustedInteracAutoForward,
+  interacAuthPasses,
   MAX_INGEST_ATTACHMENT_BYTES,
   type IngestAttachmentInput,
   type IngestLoopHeaders,
 } from "@/lib/email-ingest";
 import { routePostmarkInbound } from "@/lib/inbound-postmark-dispatch";
+import { parseInboundAuthResults } from "@/lib/portal-senders";
 import { handleInboundLeadPost } from "@/lib/portal-lead-ingest-server";
 import { handleInboundReplyPost } from "@/lib/renter-reply-ingest-server";
-import { canUseCaptureEmailIn } from "@/lib/billing";
+import { canUseCaptureEmailIn, canUseEtransferRent, etransferLeaseIncluded } from "@/lib/billing";
 import {
   etransferDedupeKey,
   parseEtransferNotification,
@@ -199,6 +201,7 @@ export async function POST(req: NextRequest) {
   // Loop/auto-reply headers (lowercased keys for the pure checker).
   const loopHeaders: IngestLoopHeaders = { from };
   let xForwardedFor = "";
+  const authHeaders: Record<string, string> = {};
   const headerArr = payload.Headers;
   if (Array.isArray(headerArr)) {
     for (const h of headerArr) {
@@ -210,6 +213,7 @@ export async function POST(req: NextRequest) {
       else if (name === "x-autoreply") loopHeaders["x-autoreply"] = value;
       else if (name === "x-autorespond") loopHeaders["x-autorespond"] = value;
       else if (name === "x-forwarded-for" && !xForwardedFor) xForwardedFor = value;
+      else if ((name === "authentication-results" || name === "received-spf") && !authHeaders[name]) authHeaders[name] = value;
     }
   }
 
@@ -260,13 +264,17 @@ export async function POST(req: NextRequest) {
   // hooking every downgrade path) makes the webhook authoritative: an unentitled
   // org drops as a 200 no-op. The provisioning action stays the primary gate;
   // this is the belt-and-braces so the gate can't be bypassed by a stale address.
+  // S881p: every plan may send bank e-Transfer notices here; photos and
+  // receipts still need a plan with email-in capture (checked again below).
+  let orgPlan: string | null = null;
   if (orgId) {
     const { data: orgRow } = await admin
       .from("organizations")
       .select("plan")
       .eq("id", orgId)
       .maybeSingle();
-    if (!canUseCaptureEmailIn(orgRow?.plan ?? null)) {
+    orgPlan = orgRow?.plan ?? null;
+    if (!canUseEtransferRent(orgPlan)) {
       console.warn("inbound/asset: org not entitled (plan downgrade)", {
         orgResolved: true,
       });
@@ -306,7 +314,11 @@ export async function POST(req: NextRequest) {
   // asks for a DMARC pass on the bank's From and "deposited" notices only
   // before this reads mail nobody looked at.
   const autoForwardTrusted =
-    process.env.INTERAC_AUTO_FORWARD === "on" && orgId != null && isTrustedInteracAutoForward(from, xForwardedFor, allowlist);
+    process.env.INTERAC_AUTO_FORWARD === "on" &&
+    orgId != null &&
+    isTrustedInteracAutoForward(from, xForwardedFor, allowlist) &&
+    // S881t: and the mail must prove it came from Interac, not only say so.
+    interacAuthPasses(parseInboundAuthResults(authHeaders));
   if (bodyTrusted || autoForwardTrusted) {
     const trustedOrgId = orgId as string;
     const parsedEtransfer = parseEtransferNotification({
@@ -326,7 +338,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, handled: "duplicate_etransfer" });
       }
 
-      const stored = await storeEtransferCapture(admin, trustedOrgId, parsedEtransfer, dedupeKey);
+      const stored = await storeEtransferCapture(admin, trustedOrgId, parsedEtransfer, dedupeKey, orgPlan);
       if (stored === "duplicate") {
         return NextResponse.json({ ok: true, handled: "duplicate_etransfer" });
       }
@@ -335,6 +347,11 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json({ ok: true, handled: "captured_etransfer" });
     }
+  }
+
+  // S881p: past this point is the attachment path, for plans with email-in.
+  if (orgId && !canUseCaptureEmailIn(orgPlan)) {
+    return NextResponse.json({ ok: true, handled: "plan_inactive" });
   }
 
   // ---- The composed policy decision (pure, tested) --------------------------
@@ -479,12 +496,13 @@ async function storeEtransferCapture(
   orgId: string,
   parsed: ParsedEtransferNotification,
   dedupeKey: string,
+  plan: string | null,
 ): Promise<string | "duplicate" | null> {
   try {
     const [{ data: tenData }, { data: ruleData }] = await Promise.all([
       admin
         .from("tenancies")
-        .select("id, rent_cents, status, tenants(name)")
+        .select("id, rent_cents, status, created_at, tenants(name)")
         .eq("organization_id", orgId)
         .eq("status", "active"),
       admin
@@ -535,7 +553,9 @@ async function storeEtransferCapture(
           tenantNames: (t.tenants ?? []).map((x) => x.name ?? "").filter(Boolean),
         })),
       );
-      if (decision.post) {
+      // S881p: on a plan that records one lease by itself, any other lease's
+      // transfer waits for a person.
+      if (decision.post && etransferLeaseIncluded(plan, decision.tenancyId, (tenData ?? []) as { id: string; created_at: string | null }[])) {
         // S881d: read the lease's ledger before writing, so a late payment
         // lands in the month still owing and nothing is recorded twice. If
         // the ledger cannot be read, the capture waits for a person.

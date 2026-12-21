@@ -319,6 +319,39 @@ export function canUseCaptureEmailIn(plan: string | null | undefined): boolean {
   return hasEntitlement(plan, "capture_email_in");
 }
 
+// S881p (Noam, 2026-12-21): every plan, Free included, gets a private address
+// for the bank's Interac e-Transfer notices, so a new landlord sees rent mark
+// itself paid before being asked to pay. Photos, receipts and plates sent to
+// that address still need a plan with email-in capture.
+export function canUseEtransferRent(_plan: string | null | undefined): boolean {
+  return true;
+}
+
+/** How many leases get e-transfer rent recorded by itself: every lease on a
+ * plan with email-in capture, one lease on the rest. null = no limit. */
+export function etransferAutoLeaseLimit(plan: string | null | undefined): number | null {
+  return canUseCaptureEmailIn(plan) ? null : 1;
+}
+
+/**
+ * Is this lease one that records by itself on this plan? With a limit of one,
+ * it is the active lease the account has had the longest, so the answer does
+ * not change as leases are added. Pure.
+ */
+export function etransferLeaseIncluded(
+  plan: string | null | undefined,
+  tenancyId: string,
+  activeLeases: readonly { id: string; created_at?: string | null }[],
+): boolean {
+  const limit = etransferAutoLeaseLimit(plan);
+  if (limit == null) return true;
+  const first = [...activeLeases]
+    .sort((a, b) => (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id))
+    .slice(0, limit)
+    .map((t) => t.id);
+  return first.includes(tenancyId);
+}
+
 // Whether this plan may provision a text/MMS-in capture identity. Premium+
 // (S368) — above email-in, since MMS carries a per-message cost. Gated at
 // provisioning; the foundation is tier-agnostic.
@@ -567,6 +600,8 @@ export const TIERS: Record<TierKey, TierInfo> = {
       "Self-booked viewings and email reminders",
       "Group viewings: set how many renters can book each time",
       "Every renter in one list",
+      // S881p: the core promise, free for one lease.
+      "Rent marked paid from your bank's e-Transfer emails, for one lease",
       // S832: data sheet import is a Free feature (S732), named on the card.
       "Paste an old ad or drop a realtor's data sheet, and the rental fills itself",
       "Posts to your Facebook Page, free",
