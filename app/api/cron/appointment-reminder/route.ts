@@ -309,6 +309,7 @@ export async function GET(req: NextRequest) {
           const emailTo = recipients.filter((r) => !!r.email);
           if (emailKind && emailTo.length > 0) {
             const leadWord = emailKind === "sameday" ? "today" : "tomorrow";
+            let emailFailures = 0;
             for (const r of emailTo) {
               const vars: Record<string, string> = {
                 org_name: org.name ?? "",
@@ -322,7 +323,7 @@ export async function GET(req: NextRequest) {
                 summary.sent++;
                 summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, dry: true, to: r.email, window: windowLabel, vars });
               } else {
-                await sendOrgNotification({
+                const sendResult = await sendOrgNotification({
                   client: admin,
                   org: {
                     id: org.id,
@@ -335,14 +336,22 @@ export async function GET(req: NextRequest) {
                   vars,
                   audienceEmail: r.email as string,
                 });
+                // S881r: count what was delivered, not what was tried.
+                if ((sendResult.attempted > 0 && !sendResult.delivered) || sendResult.skipped === "threw") {
+                  emailFailures++;
+                  summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, to: r.email, not_sent: "delivery_failed" });
+                  continue;
+                }
                 summary.sent++;
                 didSomething = true;
                 summary.details.push({ org: org.id, appt: row.id, channel: "email", kind: emailKind, to: r.email });
               }
             }
-            if (!dry) {
-              // Stamp regardless of the substrate's send outcome (it short-circuits
-              // a disabled event / missing key best-effort); we don't want to rebuild
+            // S881r: every tenant's reminder failed to send: leave it unstamped
+            // so the next run tries again while the reminder is still due.
+            if (!dry && !(emailFailures > 0 && emailFailures === emailTo.length)) {
+              // Stamp otherwise (the substrate short-circuits a disabled
+              // event); we don't want to rebuild
               // this reminder on every tick for the rest of the day window.
               await admin
                 .from("work_order_appointments")

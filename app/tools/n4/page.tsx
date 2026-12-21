@@ -46,7 +46,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Is this the current form?",
-    a: "Yes. It is the Landlord and Tenant Board's Form N4 (2026/09), issued with the 7-day rule. The Board stops accepting the older 2022 version after November 30, 2026.",
+    a: "Yes. It is the Landlord and Tenant Board's Form N4 (2026/09), issued with the 7-day rule. The Board stopped taking the older N4 after November 30, 2026, so do not use one.",
   },
   {
     q: "The tenant owes more than three months. Where does it go?",

@@ -386,7 +386,7 @@ export async function GET(req: NextRequest) {
         }
 
         // --- Real send via the substrate, then stamp the cycle ---------------
-        await sendOrgNotification({
+        const sendResult = await sendOrgNotification({
           client: admin,
           org: {
             id: org.id,
@@ -401,9 +401,17 @@ export async function GET(req: NextRequest) {
           action: { label: "Review & serve the N1", url: dashboardUrl },
         });
 
-        // Stamp regardless of whether the event was enabled/had recipients — the
-        // substrate short-circuits a disabled event, and we don't want to rebuild
-        // this nudge every 15 min for the rest of the cycle.
+        // S881r: when every send was tried and failed (or the send threw),
+        // leave the cycle unstamped so the next run tries again. A reminder
+        // about a legal date must not be marked sent when nobody got it.
+        if ((sendResult.attempted > 0 && !sendResult.delivered) || sendResult.skipped === "threw") {
+          summary.details.push({ org: org.id, tenancy: t.id, not_sent: "delivery_failed", will_retry: true });
+          summary.skipped++;
+          continue;
+        }
+        // Stamp when it was delivered, or when the event is off or has no
+        // recipients — the substrate short-circuits a disabled event, and we
+        // don't want to rebuild this nudge every 15 min for the rest of the cycle.
         await admin
           .from("tenancies")
           .update({ rent_increase_nudged_for: stampFor })

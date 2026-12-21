@@ -64,7 +64,14 @@ export async function submitTenantAvailability(formData: FormData) {
   }
   if (availability.length === 0 && badRow) redirect(path(token, "badtime"));
 
-  if (availability.length === 0) redirect(path(token, "empty"));
+  // S881r: a tenant who will be away can still answer "OK to go in" (or leave
+  // a note) without claiming a time at home. Only a wholly empty answer is
+  // sent back. Being away is not "home", so no time is recorded for them.
+  const awayAnswer =
+    view.kind === "unit" &&
+    availability.length === 0 &&
+    (String(formData.get("entry_ok") ?? "") === "yes" || String(formData.get("access_note") ?? "").trim() !== "");
+  if (availability.length === 0 && !awayAnswer) redirect(path(token, "empty"));
 
   const nowIso = new Date().toISOString();
   if (view.kind === "unit" && view.unitId) {
