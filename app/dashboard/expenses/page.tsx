@@ -14,7 +14,7 @@ import {
 import { Icons } from "@/components/icons";
 import { SubmitButton } from "@/components/submit-button";
 import { getCurrentOrg } from "@/lib/org";
-import { canUseCaptureEmailIn, planEntitlements } from "@/lib/billing";
+import { canUseEtransferRent, planEntitlements } from "@/lib/billing";
 import { providerForPlan, txnDetailLine } from "@/lib/bank-feed";
 import { DEFAULT_INGEST_DOMAIN, ingestAddressFromToken } from "@/lib/email-ingest";
 import { EXPENSE_CATEGORIES, expenseCategoryLabel } from "@/lib/expenses";
@@ -220,7 +220,8 @@ export default async function ExpensesPage(
   if (!org) redirect("/onboarding");
 
   const provider = providerForPlan(planEntitlements(org.plan));
-  const emailCaptureAllowed = canUseCaptureEmailIn(org.plan);
+  // Gate J: e-Transfer rent is on every plan, so a held notice can be seen and confirmed on every plan.
+  const emailCaptureAllowed = canUseEtransferRent(org.plan);
 
   // --- Locked (Free / no live feed): upsell, no data load --------------------
   if (provider === null) {

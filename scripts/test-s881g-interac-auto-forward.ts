@@ -2,7 +2,8 @@
 // mailbox is confirmed. Run: npx tsx scripts/test-s881g-interac-auto-forward.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { autoForwardSender, isInteracSender, isTrustedInteracAutoForward } from "../lib/email-ingest";
+import { autoForwardSender, interacAuthPasses, isInteracSender, isTrustedInteracAutoForward } from "../lib/email-ingest";
+import { parseInboundAuthResults } from "../lib/portal-senders";
 
 const list = ["landlord@gmail.com"];
 assert.equal(autoForwardSender("landlord@gmail.com u-abc123@in.vacantless.com"), "landlord@gmail.com");
@@ -29,7 +30,16 @@ assert.equal(isTrustedInteracAutoForward("stranger@example.com", fwd, list), fal
 assert.equal(isTrustedInteracAutoForward("notify@payments.interac.ca", "", list), false);
 
 const route = readFileSync("app/api/inbound/asset/route.ts", "utf8");
-assert.match(route, /process\.env\.INTERAC_AUTO_FORWARD === "on" && orgId != null && isTrustedInteracAutoForward\(from, xForwardedFor, allowlist\)/, "off unless switched on");
+assert.match(route, /process\.env\.INTERAC_AUTO_FORWARD === "on" &&\s*orgId != null &&\s*isTrustedInteracAutoForward\(from, xForwardedFor, allowlist\) &&[\s\S]{0,120}interacAuthPasses\(parseInboundAuthResults\(authHeaders\)\)/, "off unless switched on, and only with proof");
+
+// S881t: the From line is not proof. A DMARC pass for interac.ca, or Interac's own DKIM passing, is.
+const v = (h: string) => parseInboundAuthResults({ "Authentication-Results": h });
+assert.equal(interacAuthPasses(v("mx.example; dkim=pass header.d=payments.interac.ca; spf=fail smtp.mailfrom=gmail.com; dmarc=pass header.from=payments.interac.ca")), true);
+assert.equal(interacAuthPasses(v("mx.example; dkim=pass header.d=payments.interac.ca; spf=softfail; dmarc=fail header.from=payments.interac.ca")), true, "DKIM survives a forward");
+assert.equal(interacAuthPasses(v("mx.example; dkim=pass header.d=evil.com; spf=pass smtp.mailfrom=evil.com; dmarc=fail header.from=payments.interac.ca")), false, "someone else's signature is not Interac's");
+assert.equal(interacAuthPasses(v("mx.example; dkim=none; spf=pass smtp.mailfrom=interac.ca; dmarc=none")), false, "SPF alone is never enough");
+assert.equal(interacAuthPasses(v("mx.example; dkim=pass header.d=interac.ca.evil.com; dmarc=pass header.from=interac.ca.evil.com")), false);
+assert.equal(interacAuthPasses(v("")), false, "no verdict, no trust");
 assert.match(route, /if \(bodyTrusted \|\| autoForwardTrusted\) \{/);
 // The attachment path is untouched: it still decides on the From alone.
 assert.match(route, /const decision = decideIngest\(\{[\s\S]*?from,\s*allowlist,/);

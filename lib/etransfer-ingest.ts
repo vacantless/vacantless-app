@@ -24,7 +24,21 @@ export type ParsedEtransferNotification = {
   counterpartyName: string;
   amountCents: number;
   txnDate: string;
+  /**
+   * S881n: the notice says the money is already in the account (autodeposit).
+   * Without it the notice only says money was sent: the sender can still
+   * cancel, so nothing is recorded without a person.
+   */
+  deposited?: boolean;
 };
+
+// Past tense only. "Money is automatically deposited" is an Autodeposit advert, not a deposit.
+const DEPOSITED_RE = /\b(?:(?:has|have)\s+been\s+(?:automatically\s+)?deposited|was\s+(?:automatically\s+)?deposited|(?:a|ont)\s+[ée]t[ée]\s+(?:automatiquement\s+)?d[ée]pos[ée])/i;
+
+/** Does the notice say the money has landed? Pure. */
+export function saysDeposited(text: string): boolean {
+  return DEPOSITED_RE.test(text.normalize("NFC"));
+}
 
 export type EtransferSuggestion = {
   suggestedTenancyId: string | null;
@@ -136,6 +150,11 @@ function hasOfficialInteracReference(text: string): boolean {
 function cleanCounterpartyName(raw: string | null | undefined): string | null {
   const value = (raw ?? "")
     .replace(/^(?:fwd?|tr|re)\s*:\s*/i, "")
+    // S881n: the bank's subject line reads "Interac e-Transfer: JOHN SMITH sent
+    // you money." The name is what follows the label; with the label left on,
+    // the name matched no tenant and nothing was ever recorded by itself.
+    .replace(/^(?:interac\s+e-?\s*transfer|virement\s+interac)\s*:\s*/i, "")
+    .replace(/^a\s+money\s+transfer\s+from\s+/i, "")
     .replace(/^[\s"'“”]+|[\s"'“”]+$/g, "")
     .replace(/[.;,:-]+$/g, "")
     .replace(/\s+/g, " ")
@@ -292,6 +311,7 @@ export function parseEtransferNotification(
     counterpartyName: direction.name,
     amountCents,
     txnDate,
+    deposited: saysDeposited(text),
   };
 }
 

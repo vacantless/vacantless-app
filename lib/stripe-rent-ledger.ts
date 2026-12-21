@@ -84,3 +84,18 @@ export function rentRowFromPaidInvoice(
 export function isDuplicateRow(error: { code?: string | null } | null | undefined): boolean {
   return error?.code === "23505";
 }
+
+/**
+ * S881n: the invoice whose rent row must come off the ledger because the
+ * charge was refunded in full. A part refund leaves the row: the landlord
+ * decides what it means. Returns the invoice id, or null. Pure.
+ */
+export function refundedRentInvoiceId(
+  charge: { invoice?: string | { id?: string | null } | null; amount?: number | null; amount_refunded?: number | null; refunded?: boolean | null } | null | undefined,
+): string | null {
+  const c = charge ?? {};
+  const full = c.refunded === true || (typeof c.amount === "number" && typeof c.amount_refunded === "number" && c.amount > 0 && c.amount_refunded >= c.amount);
+  if (!full) return null;
+  const inv = typeof c.invoice === "string" ? c.invoice : typeof c.invoice?.id === "string" ? c.invoice.id : "";
+  return inv.trim() || null;
+}

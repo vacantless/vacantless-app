@@ -1,12 +1,13 @@
 "use server";
 
+import { placeAutopost, type LedgerRow } from "@/lib/etransfer-autopost";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
-import { canUseCaptureEmailIn, planEntitlements } from "@/lib/billing";
+import { canUseCaptureEmailIn, planEntitlements, canUseEtransferRent } from "@/lib/billing";
 import { providerForPlan, filterNewTransactions } from "@/lib/bank-feed";
 import { getBankFeedProvider } from "@/lib/bank-feed/plaid";
 import { validateExpenseInput } from "@/lib/expenses";
@@ -393,10 +394,12 @@ export async function applyRulesToQueue() {
   redirect(`${BASE}?swept=${swept}`);
 }
 
-async function gateEtransferCapture() {
+async function gateEtransferCapture(use: "rent" | "expense" = "expense") {
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
-  if (!canUseCaptureEmailIn(org.plan)) redirect(`${BASE}?etransfer=locked`);
+  // Gate J: rent from an e-Transfer is on every plan; filing one as an expense is not.
+  const allowed = use === "rent" ? canUseEtransferRent(org.plan) : canUseCaptureEmailIn(org.plan);
+  if (!allowed) redirect(`${BASE}?etransfer=locked`);
   return org;
 }
 
@@ -477,7 +480,7 @@ async function releaseEtransferClaim(
 
 export async function confirmEtransferRent(formData: FormData) {
   await requireCapability("manage_tenancies", `${BASE}?etransfer=forbidden`);
-  const org = await gateEtransferCapture();
+  const org = await gateEtransferCapture("rent");
   const captureId = s(formData, "capture_id");
   const tenancyId = s(formData, "tenancy_id");
   if (!captureId || !tenancyId) redirect(`${BASE}?etransfer=missing`);
@@ -490,7 +493,7 @@ export async function confirmEtransferRent(formData: FormData) {
 
   const { data: tenancy } = await supabase
     .from("tenancies")
-    .select("id, status")
+    .select("id, status, rent_cents")
     .eq("organization_id", org.id)
     .eq("id", tenancyId)
     .maybeSingle();
@@ -502,6 +505,35 @@ export async function confirmEtransferRent(formData: FormData) {
     paidOn: capture.txn_date,
   });
   if (!check.ok) redirect(`${BASE}?etransfer=${check.code}`);
+
+  // S881n: the same rules as the automatic path. The same transfer is never
+  // recorded twice, and a late-month payment goes to the month still owing.
+  let periodMonth = normalizePeriodMonth(check.value.paidOn);
+  {
+    const { data: ledger, error: ledgerErr } = await supabase
+      .from("rent_payments")
+      .select("amount_cents, period_month, paid_on, source, note")
+      .eq("organization_id", org.id)
+      .eq("tenancy_id", tenancy.id)
+      .order("paid_on", { ascending: false })
+      .limit(60);
+    if (ledgerErr) redirect(`${BASE}?etransfer=save`);
+    const rentCents = (tenancy as { rent_cents: number | null }).rent_cents;
+    if (rentCents != null && rentCents > 0) {
+      const placement = placeAutopost(
+        { amountCents: check.value.amountCents, txnDate: check.value.paidOn, counterpartyName: capture.counterparty_name },
+        rentCents,
+        ((ledger ?? []) as { amount_cents: number | null; period_month: string | null; paid_on: string | null; source: string | null; note: string | null }[]).map(
+          (r): LedgerRow => ({ amountCents: r.amount_cents, periodMonth: r.period_month, paidOn: r.paid_on, source: r.source, note: r.note }),
+        ),
+      );
+      // Gate J3: a person pressing Confirm decides. Two equal transfers on one
+      // day are often one rent split under a bank limit, so a look-alike is
+      // recorded, not refused. (The same capture can never be confirmed twice:
+      // the claim below sees to that.)
+      if (placement.post) periodMonth = placement.periodMonth;
+    }
+  }
 
   if (!(await claimEtransferCapture(supabase, org.id, capture.id))) {
     redirect(`${BASE}?etransfer=gone`);
@@ -515,8 +547,9 @@ export async function confirmEtransferRent(formData: FormData) {
       amount_cents: check.value.amountCents,
       method: check.value.method,
       paid_on: check.value.paidOn,
-      period_month: normalizePeriodMonth(check.value.paidOn),
+      period_month: periodMonth,
       reference: null,
+      source: "etransfer",
       // S531: optional operator note leads; provenance kept as a suffix.
       note: (() => {
         const operatorNote = (s(formData, "note") ?? "")
@@ -525,7 +558,7 @@ export async function confirmEtransferRent(formData: FormData) {
           .slice(0, 200);
         return operatorNote
           ? `${operatorNote} (recorded from forwarded e-Transfer)`
-          : `Recorded from forwarded e-Transfer from ${capture.counterparty_name}`;
+          : `Recorded from a forwarded e-Transfer from ${capture.counterparty_name}`;
       })(),
     })
     .select("id")
@@ -631,7 +664,7 @@ export async function confirmEtransferExpense(formData: FormData) {
 
 export async function dismissEtransferCapture(formData: FormData) {
   await requireCapability("manage_work_orders", `${BASE}?etransfer=forbidden`);
-  const org = await gateEtransferCapture();
+  const org = await gateEtransferCapture("rent");
   const captureId = s(formData, "capture_id");
   if (!captureId) redirect(`${BASE}?etransfer=missing`);
 

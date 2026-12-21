@@ -17,7 +17,7 @@ export type AutopostTenancy = {
 
 export type AutopostDecision =
   | { post: true; tenancyId: string; periodMonth: string; reason: "name_match" }
-  | { post: false; reason: "not_received" | "no_name_match" | "several_matches" | "amount_out_of_range" | "rent_unknown" };
+  | { post: false; reason: "not_received" | "not_deposited" | "no_name_match" | "several_matches" | "amount_out_of_range" | "rent_unknown" };
 
 /** Lower-case letters only, accents dropped, split into words. Pure. */
 export function nameWords(name: string): string[] {
@@ -64,10 +64,12 @@ export function periodMonthFor(txnDate: string): string {
 }
 
 export function decideAutopost(
-  e: { direction: string; counterpartyName: string; amountCents: number; txnDate: string },
+  e: { direction: string; counterpartyName: string; amountCents: number; txnDate: string; deposited?: boolean },
   tenancies: readonly AutopostTenancy[],
 ): AutopostDecision {
   if (e.direction !== "received") return { post: false, reason: "not_received" };
+  // S881n: "sent you money" is not money received until it is deposited.
+  if (e.deposited === false) return { post: false, reason: "not_deposited" };
   const hits = tenancies.filter((t) => t.tenantNames.some((n) => namesMatch(e.counterpartyName, n)));
   if (hits.length === 0) return { post: false, reason: "no_name_match" };
   if (hits.length > 1) return { post: false, reason: "several_matches" };
@@ -123,8 +125,10 @@ export function placeAutopost(
 ): AutopostPlacement {
   // The same sender, amount and day: the same email forwarded twice. Two
   // roommates each sending half on one day are two senders, so both count.
+  // The note names the sender ("... e-Transfer from AVA LEE ..."). A note that
+  // names nobody cannot tell them apart, so it counts as the same sender.
   const sameSender = (r: LedgerRow) =>
-    !e.counterpartyName || r.note == null || r.note === autopostNote(e.counterpartyName);
+    !e.counterpartyName || r.note == null || !/e-Transfer from /.test(r.note) || r.note.includes(`e-Transfer from ${e.counterpartyName}`);
   if (ledger.some((r) => r.source === "etransfer" && r.amountCents === e.amountCents && (r.paidOn ?? "").slice(0, 10) === e.txnDate && sameSender(r))) {
     return { post: false, reason: "same_transfer_twice" };
   }

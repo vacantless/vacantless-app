@@ -286,6 +286,19 @@ export function isTrustedInteracAutoForward(from: unknown, xForwardedFor: unknow
   return mailbox != null && isInteracSender(from) && isAllowedSenderEmail(mailbox, allowlist);
 }
 
+/**
+ * S881t: proof that an auto-forwarded notice really came from Interac. The
+ * From line can be typed by anyone, so it is not enough: the message must
+ * carry a DMARC pass for interac.ca, or Interac's own DKIM signature passing.
+ * (A DKIM signature survives Gmail's forward; SPF does not, so SPF alone is
+ * never accepted.) Takes the verdicts already parsed from the provider's
+ * Authentication-Results header. Pure.
+ */
+export function interacAuthPasses(v: { dkim: string; dkimDomain: string | null; dmarc: string; dmarcFrom: string | null }): boolean {
+  const interac = (d: string | null) => !!d && (d.toLowerCase() === "interac.ca" || d.toLowerCase().endsWith(".interac.ca"));
+  return (v.dmarc === "pass" && interac(v.dmarcFrom)) || (v.dkim === "pass" && interac(v.dkimDomain));
+}
+
 /** Normalize a sender the SAME way for both the allow-list store and the inbound
  * compare, by channel: a lowercased bare email, or an E.164 phone. Returns null
  * for an unparseable value (the provisioning action rejects it). Used when the

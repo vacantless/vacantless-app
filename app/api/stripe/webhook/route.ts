@@ -18,7 +18,7 @@ import {
 } from "@/lib/subscription-payments";
 import { recordSubscriptionPayment, recordSubscriptionRefund } from "@/lib/subscription-payments-server";
 import { claimStripeEvent, releaseStripeEvent } from "@/lib/stripe-event-claim";
-import { isDuplicateRow, rentRowFromPaidInvoice, type PaidRentInvoice } from "@/lib/stripe-rent-ledger";
+import { refundedRentInvoiceId, isDuplicateRow, rentRowFromPaidInvoice, type PaidRentInvoice } from "@/lib/stripe-rent-ledger";
 import { notifyRentPaymentFailed } from "@/lib/rent-failed-notify";
 import { recordStripeNsf } from "@/lib/nsf-charge-server";
 import { fillPackEndsAt } from "@/lib/fill-pack";
@@ -499,6 +499,32 @@ async function applyDepositRefund(
 // status UPSERT, so Stripe retries are harmless. The shouldApplyRentStatus
 // guard stops a late invoice event from resurrecting a canceled subscription.
 // ---------------------------------------------------------------------------
+/**
+ * S881n / gate J2: a rent debit refunded in full is no longer rent received.
+ * Takes out only our own ledger row for that invoice (an in_ id is unique
+ * across Stripe). Newer webhook versions send a charge with no invoice on it,
+ * so when it is missing the charge is read again through the SDK, whose pinned
+ * version still carries it.
+ */
+async function removeRefundedRent(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  stripe: Stripe,
+  event: Stripe.Event,
+): Promise<{ removed: number; reason?: string }> {
+  type RefundCharge = Parameters<typeof refundedRentInvoiceId>[0];
+  const charge = event.data.object as unknown as NonNullable<RefundCharge> & { id?: string };
+  let invoiceId = refundedRentInvoiceId(charge);
+  const full = charge.refunded === true || (typeof charge.amount === "number" && typeof charge.amount_refunded === "number" && charge.amount > 0 && charge.amount_refunded >= charge.amount);
+  if (!invoiceId && full && typeof charge.id === "string" && event.account) {
+    const again = await stripe.charges.retrieve(charge.id, {}, { stripeAccount: event.account });
+    invoiceId = refundedRentInvoiceId(again as unknown as RefundCharge);
+  }
+  if (!invoiceId) return { removed: 0, reason: full ? "no_invoice" : "not_full_refund" };
+  const gone = await admin.from("rent_payments").delete().eq("source", "stripe").eq("reference", invoiceId).select("id");
+  if (gone.error) throw new Error(`save_failed:rent_refund:${gone.error.message}`);
+  return { removed: (gone.data ?? []).length };
+}
+
 async function reconcileRent(
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   event: Stripe.Event,
@@ -721,6 +747,12 @@ export async function POST(req: NextRequest) {
           { status: 200 },
         );
       }
+      // Gate J2: rent is charged on the landlord's own Stripe account, so its
+      // refund arrives here, not in the platform switch below.
+      if (event.type === "charge.refunded") {
+        const removed = await removeRefundedRent(admin, stripe, event);
+        return NextResponse.json({ ok: true, type: event.type, account: event.account, rent_refund: removed }, { status: 200 });
+      }
       const r = await reconcileRent(admin, event);
       return NextResponse.json(
         { ok: true, type: event.type, account: event.account, rent: r },
@@ -816,6 +848,7 @@ export async function POST(req: NextRequest) {
         break;
       }
       case "charge.refunded": {
+        // (A refunded RENT debit is handled above, with the connected-account events.)
         await applyDepositRefund(admin, event.data.object as Stripe.Charge);
         // S868e: a refunded Fill pack ends now.
         await applyFillPackRefund(admin, event.data.object as Stripe.Charge);
