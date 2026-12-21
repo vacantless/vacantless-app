@@ -212,6 +212,10 @@ const POST_LEASE_HREFS = new Set([
 // Referral surface (Slice 2). Ships dark: the /dashboard/referrals page is
 // always reachable by URL, but this link only appears when REFERRALS_ENABLED is
 // set (read in the layout, passed as the referralsEnabled prop).
+// S881k: the two places a landlord with a tenant looks most. In the menu once
+// the account has a tenancy (lib/nav-areas.ts), first so they are one tap away.
+const WHO_PAID: NavItem = { href: "/dashboard/rent/who-paid", label: "Who paid" };
+const DATES: NavItem = { href: "/dashboard/dates", label: "Dates" };
 const REFERRALS: NavItem = { href: "/dashboard/referrals", label: "Refer a landlord" };
 
 // Email/text-in capture review queue (Phase 3 ingress). Ships dark like
@@ -328,6 +332,7 @@ export function DashboardNav({
   );
   const primary = [...leasing, ...(distributionWizardEnabled ? [DISTRIBUTION_WIZARD] : []), ...postLease];
   const account = [
+    ...(postLeaseEnabled && areas.tenants ? [WHO_PAID, DATES] : []),
     ...ACCOUNT,
     ...(showAgentBook ? [AGENT_BOOK] : []),
     ...(referralsEnabled ? [REFERRALS] : []),

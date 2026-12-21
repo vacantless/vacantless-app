@@ -33,6 +33,10 @@ import {
 } from "@/components/ui";
 import { Icons } from "@/components/icons";
 import { LaunchChecklist } from "./launch-checklist";
+import { loadWhoPaid, whoPaidHeadline } from "@/lib/who-paid-server";
+import { loadTenantFirst } from "@/lib/tenant-first-server";
+import { monthWords } from "@/lib/who-paid";
+import { formatMoneyCents } from "@/lib/payments";
 import { GettingStartedCard } from "./getting-started-card";
 import { BookingLinkCard } from "./replies/booking-link-card";
 import { BOOKING_LINK_FROM_MARKETPLACE, bookingLinkReplyText, bookingLinkUrl } from "@/lib/booking-link";
@@ -523,6 +527,12 @@ export default async function OverviewPage(props: OverviewPageProps) {
   );
   // S466: back the guideline with the DB (0135) so the overview matches serveN1/the card.
   const overviewGuideline = await overviewGuidelineEarly;
+  // S881k: one line on rent for the month, for an account with a lease.
+  const rentMonth = `${today.slice(0, 7)}-01`;
+  const rentHeadline =
+    activeTenancyIds.length > 0
+      ? whoPaidHeadline(await loadWhoPaid(supabase, org.id, rentMonth, today), monthWords(rentMonth), formatMoneyCents)
+      : null;
   const rentIncreaseAlerts = ((tenancyRows ?? []) as unknown as TenancyRow[])
     .flatMap((t) => {
       if (leaseTermShiftOn && !rentConfirmedTenancyIds.has(t.id)) return [];
@@ -745,6 +755,14 @@ export default async function OverviewPage(props: OverviewPageProps) {
   const onboardingPhoneReplies = phoneRepliesEarly ? await phoneRepliesEarly : undefined;
   const onboardingWizardState = onboardingWizardEnabled
     ? computeOnboardingState({
+        // S881q: tenant-first list for an account that starts from a tenant.
+        tenantFirst: org?.id
+          ? await loadTenantFirst(supabase, org.id, today, {
+              hasTenancy: (onboardingTenancyCount ?? 0) > 0,
+              hasLiveListing: (listingOnlineCount ?? 0) > 0,
+              hasLead: allLeads.length > 0,
+            })
+          : null,
         hasPhoneReplies: onboardingPhoneReplies,
         hasConnectedSite: onboardingHasConnectedSite,
         hasRenterEmails: onboardingRenterEmails,
@@ -931,6 +949,19 @@ export default async function OverviewPage(props: OverviewPageProps) {
           icon={<Icons.building className="h-4 w-4" />}
         />
       </div>
+
+      {rentHeadline && (
+        <Link
+          href="/dashboard/rent/who-paid"
+          className="mb-8 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm shadow-sm hover:bg-gray-50"
+        >
+          <span>
+            <span className="font-semibold text-gray-900">Rent. </span>
+            <span className="text-gray-700">{rentHeadline}</span>
+          </span>
+          <span className="shrink-0 font-medium text-brand">Who paid</span>
+        </Link>
+      )}
 
       {rentIncreaseAlerts.length > 0 && (
         <>

@@ -1,5 +1,6 @@
 "use server";
 
+import { envFlagEnabled } from "@/lib/auto-listing-copy";
 import { sendWelcomeNow } from "@/lib/onboarding-email-send";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -159,7 +160,11 @@ export async function createOrganization(formData: FormData) {
   // S868e: PAD rent is on Landlord and up, so an old /signup?plan=rent link
   // lands on Billing with Landlord picked. The rent intent is still saved
   // above, so the welcome emails talk about tenants and rent.
-  if (planIntent === "rent") redirect("/dashboard/billing?plan=starter");
+  // S881q (Noam, 2026-12-21): Free now records e-Transfer rent for one lease,
+  // so a rent sign-up starts on the tenant-first checklist and sees it work
+  // before being asked to pay. Bank debit is still on Landlord and up.
+  // Gate J: the wizard page is not found when its switch is off, so go there only when it is on.
+  if (planIntent === "rent") redirect(envFlagEnabled(process.env.ONBOARDING_WIZARD_ENABLED) ? "/dashboard/getting-started" : "/dashboard");
   // S879a (Fable item 6): came from a free form -> open on that tenancy, filled in.
   if (String(formData.get("carry") ?? "") === "1" && !isPaidPlan(planIntent)) {
     redirect("/dashboard/tenancies/new?carry=1");

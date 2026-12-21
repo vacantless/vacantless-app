@@ -28,6 +28,19 @@ type Section = {
 
 const SECTIONS: Section[] = [
   {
+    // S881k: the first thing to look at each month.
+    href: "/dashboard/rent/who-paid",
+    title: "Who paid this month",
+    desc: "Every lease on one screen: paid, part paid, not paid, sent back by the bank, and what was recorded for you.",
+    icon: "check",
+  },
+  {
+    href: "/dashboard/dates",
+    title: "Dates",
+    desc: "Ontario dates for your leases: when to serve the N1, when an increase can begin, deposit interest and lease terms.",
+    icon: "calendar",
+  },
+  {
     href: "/dashboard/tenancies",
     title: "Rent collection",
     desc: "Rent is collected per tenancy. Open a tenancy to start or manage its rent schedule and see payments.",

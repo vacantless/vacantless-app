@@ -1,4 +1,5 @@
 import { currentUserCan } from "@/lib/membership";
+import { loadTenantFirst } from "@/lib/tenant-first-server";
 import Link from "next/link";
 import { HelperInstallTip } from "@/components/helper-install-tip";
 import { hasPhoneReplyRenter } from "@/lib/reply-kit-server";
@@ -130,7 +131,15 @@ export default async function GettingStartedPage(props: GettingStartedPageProps)
     : undefined;
   // S817d: "Answer renters from your phone" is done on the first renter saved from the phone.
   const phoneReplies = await hasPhoneReplyRenter(supabase, org.id);
+  // S881q: an account that starts from a tenant gets the tenant-first list.
+  const tenantFirst = await loadTenantFirst(
+    supabase,
+    org.id,
+    new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" }),
+    { hasTenancy: (tenancyCount ?? 0) > 0, hasLiveListing: (liveListingCount ?? 0) > 0, hasLead: (leadCount ?? 0) > 0 },
+  );
   const state = computeOnboardingState({
+    tenantFirst,
     hasPhoneReplies: phoneReplies,
     hasConnectedSite: orgHasConnectedSite(tileStateByChannel),
     hasRenterEmails: renterEmailsDone,
@@ -241,7 +250,7 @@ export default async function GettingStartedPage(props: GettingStartedPageProps)
             Progress
           </h2>
           <span className="text-sm font-medium text-gray-500">
-            {starting ? `${barDone} of ${barTotal} to get your first ad up` : `${barDone} of ${barTotal} done`}
+            {starting ? `${barDone} of ${barTotal} ${state.startGoal}` : `${barDone} of ${barTotal} done`}
           </span>
         </div>
         <div
@@ -405,7 +414,7 @@ function WizardStepCard({
                 {step.cta}
               </Link>
             )}
-            {step.helpHref && step.helpCta && canInvite && !isComplete && (
+            {step.helpHref && step.helpCta && (canInvite || step.key.startsWith("tf_") || step.key === "property") && !isComplete && (
               <Link
                 href={step.helpHref}
                 className={`inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 ${FOCUS_CLASS}`}

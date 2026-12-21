@@ -58,7 +58,7 @@ ok("page has Do these first and Later", gs.includes("Do these first") && gs.incl
 ok("Later is closed until the start path is done", gs.includes("open={!starting || Boolean(searchParams?.wizard)}"));
 ok("the helper line shows only when the plan has a seat", gs.includes("canInviteHelper && starting") && gs.includes("teammateLimit(org.plan) > 0") && gs.includes("/dashboard/settings?tab=team"));
 const card = read("app/dashboard/getting-started-card.tsx");
-ok("Today card counts the short path first", card.includes("to get your first ad up") && card.includes("state.startDoneCount"));
+ok("Today card counts the short path first", card.includes("state.startGoal") && card.includes("state.startDoneCount"));
 
 // --- Android share ------------------------------------------------------------
 const m = manifest() as unknown as { share_target?: { action: string; method: string; enctype: string; params: { files: { name: string; accept: string[] }[] } } };

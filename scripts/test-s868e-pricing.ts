@@ -98,7 +98,8 @@ async function main() {
   ok("PAD gate: connect Stripe", read("app/dashboard/settings/stripe-connect-actions.ts").includes("?stripeconnect=plan#stripe-rent"));
   const tpage = read("app/dashboard/tenancies/[id]/page.tsx");
   ok("tenancy page explains and links Billing", tpage.includes("plan: PAD_PLAN_LINE") && tpage.includes("href={PAD_PLAN_HREF}"));
-  ok("rent signup lands on Billing with Landlord", read("app/onboarding/actions.ts").includes('if (planIntent === "rent") redirect("/dashboard/billing?plan=starter")'));
+  // S881q: superseded by Noam on 2026-12-21: a rent sign-up starts free on the tenant-first checklist.
+  ok("rent signup lands on the tenant-first checklist", read("app/onboarding/actions.ts").includes('if (planIntent === "rent") redirect(envFlagEnabled(process.env.ONBOARDING_WIZARD_ENABLED) ? "/dashboard/getting-started" : "/dashboard")'));
   const home = read("app/page.tsx");
   // S875: the full plan list, the rent card and the plan questions moved to
   // /pricing (components/pricing-sections.tsx). The home page shows three prices.

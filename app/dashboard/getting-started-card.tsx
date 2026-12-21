@@ -51,7 +51,7 @@ export function GettingStartedCard({
                 />
               </div>
               <span className="text-xs font-medium text-gray-500">
-                {starting ? `${doneCount} of ${total} to get your first ad up` : `${doneCount} of ${total} done`}
+                {starting ? `${doneCount} of ${total} ${state.startGoal}` : `${doneCount} of ${total} done`}
               </span>
             </div>
           </div>

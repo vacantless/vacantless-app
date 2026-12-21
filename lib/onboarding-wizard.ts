@@ -8,7 +8,13 @@ export type OnboardingWizardStepKey =
   | "see_it_work"
   | "phone_replies"
   | "tenancy"
-  | "rent_rail";
+  | "rent_rail"
+  // S881q: the path for a landlord who already has a tenant.
+  | "tf_tenancy"
+  | "tf_dates"
+  | "tf_rent"
+  | "tf_tenant_page"
+  | "tf_vacancy";
 
 export type OnboardingWizardStepStatus = "complete" | "current" | "todo";
 
@@ -46,6 +52,8 @@ export type OnboardingWizardState = {
   isComplete: boolean;
   isDismissed: boolean;
   shouldShowCard: boolean;
+  /** S881q: what the short path gets you, for "2 of 3 ..." under the bar. */
+  startGoal: string;
 };
 
 export type OnboardingWizardInput = {
@@ -77,6 +85,12 @@ export type OnboardingWizardInput = {
    * Omitted = the step is not shown (back-compat for callers that do not query it).
    */
   hasViewingTimes?: boolean;
+  /**
+   * S881q: pass this for an account that starts from a tenant
+   * (startsFromTenant). The checklist is then tenant, dates, rent, with the
+   * leasing steps folded into one "when a unit comes vacant" line.
+   */
+  tenantFirst?: TenantFirstFacts | null;
   /** ADD_PROPERTY_V2_ENABLED: "Add rental" opens the add page; the old #add-rental anchor is not rendered then (dress rehearsal F14). */
   addPropertyV2Enabled?: boolean;
   /**
@@ -114,6 +128,81 @@ export type OnboardingWizardInput = {
 
 type StepDef = Omit<OnboardingWizardStep, "status">;
 
+/**
+ * S881q: is this an account that starts from a tenant, not from an empty unit?
+ * Either it signed up to track rent, or it has a lease and has never
+ * advertised or heard from a renter. Pure.
+ */
+export function startsFromTenant(p: { rentIntent: boolean; hasTenancy: boolean; hasLiveListing: boolean; hasLead: boolean }): boolean {
+  return p.rentIntent || (p.hasTenancy && !p.hasLiveListing && !p.hasLead);
+}
+
+export type TenantFirstFacts = {
+  /** Every active lease has a rent, a start date and, if over a year old, a last increase date. */
+  datesComplete: boolean;
+  /** Rent can record itself: a confirmed e-Transfer mailbox, or a lease on bank debit. */
+  rentAuto: boolean;
+  /** A tenant page exists for at least one lease. */
+  tenantPage: boolean;
+  firstTenancyId: string | null;
+};
+
+function tenantFirstDefs(f: TenantFirstFacts): StepDef[] {
+  return [
+    {
+      key: "tf_tenancy",
+      group: "start",
+      label: "Add your tenant and the rent",
+      description:
+        "Paste your rent roll, or add one lease by hand: the unit, the tenant, the rent and the move-in date. That is enough for everything below.",
+      href: "/dashboard/properties/import",
+      cta: "Paste my rent roll",
+      helpHref: "/dashboard/tenancies/new",
+      helpCta: "Add one lease by hand",
+    },
+    {
+      key: "tf_dates",
+      group: "start",
+      label: "Check your dates",
+      description:
+        "See when rent can next go up, when to serve the N1, and when deposit interest is due. Fill in anything the page asks for, like the last increase date.",
+      href: "/dashboard/dates",
+      cta: "Open Dates",
+    },
+    {
+      key: "tf_rent",
+      group: "start",
+      label: "Have rent mark itself paid",
+      description:
+        "Get your private address and forward your bank's e-Transfer deposit emails to it. When the sender is your tenant, the month shows as paid on Who paid.",
+      href: "/dashboard/captures",
+      cta: "Set it up",
+      helpHref: "/dashboard/rent/who-paid",
+      helpCta: "See Who paid",
+    },
+    {
+      key: "tf_tenant_page",
+      group: "later",
+      label: "Give your tenant their page",
+      description:
+        "One link for your tenant: who to call in an emergency, how to ask for a repair, their rent and their receipts. Make it on the lease and send it.",
+      href: f.firstTenancyId ? `/dashboard/tenancies/${encodeURIComponent(f.firstTenancyId)}#tenant-page` : "/dashboard/tenancies",
+      cta: "Open the lease",
+      optional: true,
+    },
+    {
+      key: "tf_vacancy",
+      group: "later",
+      label: "When a unit comes vacant",
+      description:
+        "Add it as a rental and Vacantless answers renters, books viewings and helps you post the ad. Nothing to do until then.",
+      href: "/dashboard/properties",
+      cta: "Open Rentals",
+      optional: true,
+    },
+  ];
+}
+
 const STEP_DEFS: StepDef[] = [
   {
     key: "property",
@@ -123,6 +212,9 @@ const STEP_DEFS: StepDef[] = [
       "Start with the address, rent, beds and baths. You can add photos and the rest later.",
     href: "/dashboard/properties#add-rental",
     cta: "Add rental",
+    // S881q: a landlord who already has a tenant starts there instead.
+    helpHref: "/dashboard/properties/import",
+    helpCta: "I already have a tenant",
   },
   {
     key: "viewing_times",
@@ -212,7 +304,13 @@ const STEP_DEFS: StepDef[] = [
 export function computeOnboardingState(
   input: OnboardingWizardInput,
 ): OnboardingWizardState {
+  const tf = input.tenantFirst ?? null;
   const done: Record<OnboardingWizardStepKey, boolean> = {
+    tf_tenancy: input.hasTenancy,
+    tf_dates: input.hasTenancy && tf?.datesComplete === true,
+    tf_rent: tf?.rentAuto === true,
+    tf_tenant_page: tf?.tenantPage === true,
+    tf_vacancy: input.hasLiveListing || input.hasLead === true,
     property: input.hasProperty,
     viewing_times: input.hasViewingTimes === true,
     connect_sites: input.hasConnectedSite === true || input.hasLiveListing || input.hasTenancy,
@@ -227,7 +325,7 @@ export function computeOnboardingState(
   };
 
   let currentAssigned = false;
-  const defs = STEP_DEFS.filter((def) => {
+  const defs = (tf ? tenantFirstDefs(tf) : STEP_DEFS).filter((def) => {
     if (def.key === "viewing_times" && input.hasViewingTimes === undefined) return false;
     if (def.key === "connect_sites" && input.hasConnectedSite === undefined) return false;
     if (def.key === "renter_emails" && input.hasRenterEmails === undefined) return false;
@@ -284,6 +382,8 @@ export function computeOnboardingState(
     nextIncompleteStep: steps.find((step) => step.status === "current") ?? null,
     isComplete,
     isDismissed,
-    shouldShowCard: !isDismissed && !isComplete,
+    // The "vacant unit" line is a pointer, not a job: it never keeps the card up.
+    shouldShowCard: !isDismissed && !isComplete && !(tf != null && steps.every((s) => s.status === "complete" || s.key === "tf_vacancy")),
+    startGoal: tf ? "to have rent and dates look after themselves" : "to get your first ad up",
   };
 }

@@ -1,0 +1,112 @@
+// S881k: who paid this month. Run: npx tsx scripts/test-s881k-who-paid.ts
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildWhoPaid, monthWords, owesFor, paymentHow, shiftMonth, whoPaidMonth, type WhoPaidPayment, type WhoPaidTenancy } from "../lib/who-paid";
+
+const month = "2027-01-01";
+const t = (over: Partial<WhoPaidTenancy>): WhoPaidTenancy => ({
+  id: "t1", address: "12 Elm St, Unit 1", tenantNames: ["Ava Lee"], status: "active", startDate: "2025-06-01", endDate: null, rentCents: 200000, rail: "none", ...over,
+});
+const p = (over: Partial<WhoPaidPayment>): WhoPaidPayment => ({
+  id: "p1", tenancyId: "t1", amountCents: 200000, periodMonth: month, paidOn: "2027-01-02", source: "etransfer", method: "e_transfer", ...over,
+});
+type Ret = { tenancyId: string; incurredOn: string; note: string | null; byHand?: boolean };
+const run = (today: string, tenancies: WhoPaidTenancy[], payments: WhoPaidPayment[] = [], returns: Ret[] = []) =>
+  buildWhoPaid({ month, today, tenancies, payments, returns, waiting: [] });
+const st = (today: string, ten: WhoPaidTenancy, pays: WhoPaidPayment[] = [], rets: Ret[] = []) => run(today, [ten], pays, rets).lines[0];
+
+// Paid in full, with where it came from.
+const paid = st("2027-01-05", t({}), [p({})]);
+assert.equal(paid.status, "paid");
+assert.equal(paid.owingCents, 0);
+assert.deepEqual(paid.payments[0], { id: "p1", amountCents: 200000, paidOn: "2027-01-02", how: "e-Transfer, read from your bank's email", byItself: true });
+// Two halves make it paid.
+assert.equal(st("2027-01-05", t({}), [p({ amountCents: 100000 }), p({ id: "p2", amountCents: 100000 })]).status, "paid");
+// Part paid: what is owing.
+const part = st("2027-01-05", t({}), [p({ amountCents: 150000 })]);
+assert.equal(part.status, "part");
+assert.equal(part.owingCents, 50000);
+// Nothing by the 2nd: not paid.
+assert.equal(st("2027-01-02", t({})).status, "late");
+assert.equal(st("2027-01-02", t({})).owingCents, 200000);
+// On the 1st it is due today; before the month, not due yet and nothing owing.
+assert.equal(st("2027-01-01", t({})).status, "due");
+assert.equal(st("2026-12-28", t({})).status, "due");
+assert.equal(st("2026-12-28", t({})).owingCents, 0);
+// January's rent sent early in December counts for January.
+assert.equal(st("2026-12-29", t({}), [p({ paidOn: "2026-12-28" })]).status, "paid");
+// A bank debit has a few days to settle, then it is not paid.
+assert.equal(st("2027-01-04", t({ rail: "rotessa" })).status, "settling");
+assert.match(st("2027-01-04", t({ rail: "rotessa" })).note ?? "", /Rotessa/);
+assert.equal(st("2027-01-07", t({ rail: "stripe" })).status, "settling");
+assert.equal(st("2027-01-08", t({ rail: "rotessa" })).status, "late");
+// Sent back by the bank beats "settling"; a later payment in full clears it.
+const nsf = [{ tenancyId: "t1", incurredOn: "2027-01-04", note: "NSF" }];
+assert.equal(st("2027-01-05", t({ rail: "rotessa" }), [], nsf).status, "returned");
+assert.equal(st("2027-01-09", t({ rail: "rotessa" }), [p({ source: "manual", paidOn: "2027-01-08" })], nsf).status, "paid");
+// Gate J4: a bounced cheque added by hand. The payment row is still there, and it is not counted.
+const bounced = [{ tenancyId: "t1", incurredOn: "2027-01-06", note: "NSF cheque", byHand: true }];
+const back = st("2027-01-07", t({}), [p({ source: "manual", method: "cheque", paidOn: "2027-01-02" })], bounced);
+assert.equal(back.status, "returned");
+assert.equal(back.paidCents, 0);
+assert.equal(back.owingCents, 200000);
+assert.match(back.payments[0].how, /, came back$/);
+assert.equal(back.note, "A recorded payment came back. It is not counted here.");
+// Paid again after the bounce: paid, and only the good payment counts.
+const again2 = st("2027-01-10", t({}), [p({ id: "p1", source: "manual", paidOn: "2027-01-02" }), p({ id: "p2", source: "manual", paidOn: "2027-01-09" })], bounced);
+assert.equal(again2.status, "paid");
+assert.equal(again2.paidCents, 200000);
+// A Rotessa return (not by hand) never takes out someone else's payment.
+const afterRotessa = st("2027-01-07", t({ rail: "rotessa" }), [p({ amountCents: 50000, paidOn: "2027-01-02" })], [{ tenancyId: "t1", incurredOn: "2027-01-06", note: "NSF" }]);
+assert.equal(afterRotessa.paidCents, 50000);
+assert.equal(afterRotessa.status, "returned");
+// A payment for another month does not count; one with no month is shown apart, not counted.
+assert.equal(st("2027-01-05", t({}), [p({ periodMonth: "2026-12-01" })]).status, "late");
+const loose = run("2027-01-05", [t({})], [p({ periodMonth: null })]);
+assert.equal(loose.lines[0].status, "late");
+assert.deepEqual(loose.unassigned, [{ tenancyId: "t1", label: "12 Elm St, Unit 1 · Ava Lee", amountCents: 200000 }]);
+// No rent on the lease: say so, never "paid" or "late".
+assert.equal(st("2027-01-05", t({ rentCents: null })).status, "no_rent");
+// Overpaid.
+assert.equal(st("2027-01-05", t({}), [p({ amountCents: 250000 })]).overCents, 50000);
+
+// Which leases owe for the month.
+assert.equal(owesFor({ status: "active", startDate: "2027-01-15", endDate: null }, month), true, "moved in mid month");
+assert.equal(owesFor({ status: "upcoming", startDate: "2027-02-01", endDate: null }, month), false);
+assert.equal(owesFor({ status: "ended", startDate: "2021-08-01", endDate: "2026-11-30" }, month), false);
+assert.equal(owesFor({ status: "ended", startDate: "2021-08-01", endDate: "2027-01-31" }, month), true);
+assert.equal(owesFor({ status: "ended", startDate: "2021-08-01", endDate: null }, month), false);
+assert.equal(owesFor({ status: "draft", startDate: "2021-08-01", endDate: null }, month), false);
+
+// The whole picture: totals, order (trouble first) and what was recorded without typing.
+const all = run(
+  "2027-01-09",
+  [t({}), t({ id: "t2", address: "12 Elm St, Unit 2", tenantNames: ["Sam Roy"], rail: "rotessa", rentCents: 150000 }), t({ id: "t3", address: "12 Elm St, Unit 3", tenantNames: ["Kim Wu"], rentCents: 100000 })],
+  [p({}), p({ id: "p3", tenancyId: "t3", amountCents: 40000, source: "manual", method: "cash" })],
+);
+assert.deepEqual(all.lines.map((l) => l.status), ["late", "part", "paid"]);
+assert.equal(all.expectedCents, 450000);
+assert.equal(all.receivedCents, 240000);
+assert.equal(all.owingCents, 210000);
+assert.equal(all.recordedByItself, 1);
+assert.deepEqual(all.counts, { paid: 1, part: 1, late: 1, returned: 0, settling: 0, due: 0, no_rent: 0 });
+
+assert.equal(paymentHow({ source: "rotessa", method: "pad" }), "Bank debit through Rotessa");
+assert.equal(paymentHow({ source: "stripe", method: "pad" }), "Bank debit through Stripe");
+assert.equal(paymentHow({ source: "bank", method: "other" }), "Matched from your bank feed");
+assert.equal(paymentHow({ source: "manual", method: "cheque" }), "Cheque, entered by hand");
+assert.equal(paymentHow({ source: null, method: null }), "Entered by hand");
+
+assert.equal(whoPaidMonth("2026-11", "2027-01-09"), "2026-11-01");
+assert.equal(whoPaidMonth(undefined, "2027-01-09"), "2027-01-01");
+assert.equal(whoPaidMonth("2027-13", "2027-01-09"), "2027-01-01");
+assert.equal(whoPaidMonth("2031-01", "2027-01-09"), "2027-01-01", "not years ahead");
+assert.equal(shiftMonth("2027-01-01", -1), "2026-12-01");
+assert.equal(shiftMonth("2026-12-01", 1), "2027-01-01");
+assert.equal(monthWords("2027-01-01"), "January 2027");
+
+const action = readFileSync("app/dashboard/rent/who-paid/actions.ts", "utf8");
+assert.match(action, /requireCapability\("manage_tenancies"/);
+assert.match(action, /\.eq\("organization_id", org\.id\)\s*\.maybeSingle\(\)/, "the lease must be this account's");
+assert.match(action, /if \(error\) \{[\s\S]*?redirect\(back\("notsaved"\)\)/, "never says recorded when the save failed");
+console.log("PASS test-s881k-who-paid");
