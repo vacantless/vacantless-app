@@ -71,6 +71,8 @@ export const SWEEP_PATHS = [
   "/api/cron/takedown-alerts",
   // S878d: date reminders and tips for free form contacts (lib/tool-capture).
   "/api/cron/tool-followups",
+  // S879e: "did they come?" text after a viewing, accounts that switch it on (lib/outcome-text).
+  "/api/cron/showing-outcome-text",
 ] as const;
 
 /**

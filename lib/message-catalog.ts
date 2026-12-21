@@ -31,6 +31,7 @@ export const MESSAGE_ORG_SWITCHES = [
   "rental_report_enabled",
   "rental_report_per_rental_enabled",
   "visit_followup_enabled",
+  "outcome_text_enabled",
 ] as const;
 export type MessageOrgSwitch = (typeof MESSAGE_ORG_SWITCHES)[number];
 
@@ -432,6 +433,18 @@ export const CATALOG_MESSAGES: CatalogMessage[] = [
     channels: ["email"],
     control: { type: "button", where: "Settings, team" },
     code: { send: ["sendTeamInvite"] },
+  },
+  {
+    id: "viewing-outcome-text",
+    group: "agents",
+    goesTo: "Whoever showed the unit. That is the showing agent, or else the rental's arrival phone.",
+    includes: "The renter's first name, the time and the address. Two links: Came and Didn't come. One tap records it.",
+    title: "Did they come?",
+    when: "About an hour after a viewing with nothing recorded. Only 9 am to 9 pm, once per viewing.",
+    channels: ["text"],
+    control: { type: "switch", column: "outcome_text_enabled" },
+    textNeedsTexting: true,
+    code: { sms: ["app/api/cron/showing-outcome-text/route.ts"] },
   },
 
   // ---- Trades ---------------------------------------------------------------

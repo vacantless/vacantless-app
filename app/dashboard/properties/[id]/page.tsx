@@ -220,6 +220,8 @@ import { adsStillUp, isUnavailableStatus, rentalsCaCapNote, statusPhrase as adsS
 import { CollapsibleSection } from "./collapsible-section";
 import { TabbedSections, TabPanel } from "./tabbed-sections";
 import { DemandCheckPanel } from "./demand-check-panel";
+import { VacancyResultCard } from "./vacancy-result-card";
+import { Suspense } from "react";
 import {
   DISTRIBUTION_CHANNELS,
   CHANNEL_COST_CENTS,
@@ -4036,6 +4038,20 @@ export default async function PropertyDetailPage(
         <div className="mb-4">
           <DemandCheckPanel check={demand} />
         </div>
+      )}
+
+      {/* S879e (Fable item 7): renters, viewings, who came, days and spend for this vacancy. */}
+      {!unitArchived && (
+        <Suspense fallback={null}>
+          <div className="mb-4 empty:hidden">
+            <VacancyResultCard
+              propertyId={p.id}
+              status={p.status}
+              availableSince={p.available_since}
+              organizationId={p.organization_id}
+            />
+          </div>
+        </Suspense>
       )}
 
       {searchParams.filled != null && (
