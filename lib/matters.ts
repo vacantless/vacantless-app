@@ -640,7 +640,10 @@ export function rentMatters(p: WhoPaid, today: string, monthName: string, earlie
     if (l.status === "late" || l.status === "part" || l.status === "returned") {
       const status =
         l.status === "returned"
-          ? `The bank sent the payment back. ${dollars(l.owingCents)} is owing.`
+          ? // S882k: "owing" is said only when the bank itself reported the return.
+            l.returns.length > 0 && l.returns.every((r) => r.byHand)
+            ? `A payment came back. ${dollars(l.owingCents)} is not recorded yet.`
+            : `The bank sent the payment back. ${dollars(l.owingCents)} is owing.`
           : l.status === "part"
             ? `${dollars(l.paidCents)} came in. ${dollars(l.owingCents)} is not recorded yet.`
             : `No payment is recorded. ${dollars(l.owingCents)} is not marked paid.`;

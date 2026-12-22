@@ -390,6 +390,13 @@ for (const text of [unclear[0].what, unclear[0].status, unclear[0].doneWhen]) as
 // "Owing" is said only for a payment the bank sent back.
 const bounced = rentMatters(forced("returned", { owingCents: 200000 }), today, "January 2027");
 assert.equal(bounced[0].status, "The bank sent the payment back. $2,000 is owing.");
+// S882k: a return a person typed is never called owing.
+const typedBack = rentMatters(forced("returned", { owingCents: 200000, returns: [{ tenancyId: "t1", incurredOn: "2027-01-04", note: null, byHand: true }] }), today, "January 2027");
+assert.equal(typedBack[0].status, "A payment came back. $2,000 is not recorded yet.");
+assert.deepEqual(checkPlainLanguage(typedBack[0].status), [], typedBack[0].status);
+// One typed and one from the bank: the bank's word stands.
+const mixedBack = rentMatters(forced("returned", { owingCents: 200000, returns: [{ tenancyId: "t1", incurredOn: "2027-01-04", note: null, byHand: true }, { tenancyId: "t1", incurredOn: "2027-01-05", note: null }] }), today, "January 2027");
+assert.equal(mixedBack[0].status, "The bank sent the payment back. $2,000 is owing.");
 for (const m of [...both, ...many, ...looseBoth, ...onFirst, ...onSecond, ...gone, ...rent]) assert.ok(!/\bowing\b/i.test(`${m.what} ${m.status} ${m.doneWhen}`), m.key);
 for (const m of [calm, earlier, looseLine, gone[0], bounced[0]]) {
   for (const text of [m.what, m.status, m.doneWhen, m.next.label]) {

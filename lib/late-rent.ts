@@ -553,11 +553,6 @@ export function decideLateRent(input: {
       out.push(d("none", "carried", join(why, "No notice is sent."), { unsure: true, unknowns: [why] }));
       continue;
     }
-    if (today < firstOn) {
-      out.push(d("none", "before_first_day", sending ? `You are told on ${shortDay(firstOn)} if rent is still not recorded.` : null));
-      continue;
-    }
-
     const unsure = unknowns.length > 0;
     // A returned payment that may be last month's waits at most 7 days from
     // the day it came back. Any other unknown waits until holdUntil.
@@ -566,6 +561,13 @@ export function decideLateRent(input: {
     // Two returns on one day read as one sentence, so count the sentences, not the rows.
     const onlyReturn = unknowns.length === new Set(line.unknownReturns.map(returnUnknownWords)).size;
     const waitUntil = returnUntil && (onlyReturn || returnUntil > holdUntil) ? returnUntil : holdUntil;
+    if (today < firstOn) {
+      // S882k: with something still unknown the notice waits past the first day, so name that day.
+      const toldOn = unsure && waitUntil > firstOn ? waitUntil : firstOn;
+      out.push(d("none", "before_first_day", sending ? `You are told on ${shortDay(toldOn)} if rent is still not recorded.` : null));
+      continue;
+    }
+
     if (unsure && today < waitUntil) {
       out.push(
         d("wait", unclear ? "return_unclear" : "holding", join(...unknowns, sending ? `No notice is sent before ${shortDay(waitUntil)}.` : null), { unsure, unknowns }),

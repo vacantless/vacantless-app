@@ -981,4 +981,15 @@ assert.ok(nsfActions.includes("note: returnNoteAfterEdit(check.value.note, null)
 assert.ok(nsfActions.includes('.eq("updated_at", (before as { note: string | null; updated_at: string }).updated_at)'));
 assert.ok(nsfActions.includes("if (beforeErr || !before) redirect(back(tenancyId, \"fail\"));"), "the read is checked");
 
+// ---- S882k: the promised day follows the wait ------------------------------
+// Before the first day with a held e-Transfer: the notice waits to Jan 7, so the page says Jan 7.
+const promisedHeld = one("2027-01-02", { waiting: held, sending: true });
+assert.equal(promisedHeld.reason, "before_first_day");
+assert.equal(promisedHeld.words, "You are told on Jan 7 if rent is still not recorded.");
+// Nothing unknown: still the first day.
+assert.equal(one("2027-01-02", { sending: true }).words, "You are told on Jan 3 if rent is still not recorded.");
+// And the day after the first day it really does wait to Jan 7.
+assert.equal(one("2027-01-03", { waiting: held, sending: true }).words, "An e-Transfer of $1,250 is waiting for you. It may be this rent. No notice is sent before Jan 7.");
+assert.deepEqual(checkPlainLanguage(promisedHeld.words as string), [], promisedHeld.words as string);
+
 console.log("test-s882d-late-rent: ok");
