@@ -774,10 +774,12 @@ export async function recordRentFromTransaction(formData: FormData) {
     redirect(`${BASE}?bank=already`);
   }
 
-  // The org's active tenancies (RLS-scoped) are the only valid split targets.
+  // This account's active tenancies are the only valid split targets. S883e:
+  // named here, because row rules allow every account the login is in.
   const { data: tenData } = await supabase
     .from("tenancies")
     .select("id, rent_cents")
+    .eq("organization_id", org.id)
     .eq("status", "active");
   const activeTenancies = ((tenData ?? []) as { id: string; rent_cents: number | null }[]).map((t) => ({
     tenancyId: t.id,

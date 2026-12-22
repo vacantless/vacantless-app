@@ -59,12 +59,14 @@ export async function sendBuildingNotice(formData: FormData) {
   const supabase = createClient();
 
   // Resolve the building's label (for the log snapshot) + all tenancies in it.
-  // RLS scopes properties + tenancies to this org. building_key is a stored
+  // Both reads name this account (S883e). building_key is a stored
   // generated column on properties (0049); the tenancies join brings the
   // tenants + the unit address for per-recipient {{tokens}}.
   const { data: propData } = await supabase
     .from("properties")
-    .select("id, address, building_key");
+    .select("id, address, building_key")
+    // S883e: this account only. Row rules allow every account the login is in.
+    .eq("organization_id", org.id);
   const buildingOptions = buildBuildingOptions(
     (propData ?? []) as { id: string; address: string; building_key: string | null }[],
   );
@@ -75,6 +77,7 @@ export async function sendBuildingNotice(formData: FormData) {
     .select(
       "id, rent_cents, property:properties!inner(address, building_key), tenants(id, name, email, phone, sms_opt_out)",
     )
+    .eq("organization_id", org.id)
     .eq("property.building_key", buildingKey)
     // S859e: tenants who live there now or are moving in, not past tenants.
     .in("status", ["active", "upcoming"]);

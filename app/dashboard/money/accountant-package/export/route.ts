@@ -105,22 +105,27 @@ export async function GET(req: NextRequest) {
     await Promise.all([
       supabase
         .from("rent_payments")
-        .select("amount_cents, paid_on, tenancy:tenancies(property_id)"),
+        .select("amount_cents, paid_on, tenancy:tenancies(property_id)")
+        .eq("organization_id", org.id),
       supabase
         .from("work_orders")
         .select(
           "property_id, building_key, category, status, cost_cents, completed_on, title, tenancy:tenancies(property_id)",
-        ),
+        )
+        .eq("organization_id", org.id),
       supabase
         .from("expenses")
-        .select("property_id, building_key, category, amount_cents, incurred_on, merchant, note"),
+        .select("property_id, building_key, category, amount_cents, incurred_on, merchant, note")
+        .eq("organization_id", org.id),
       supabase
         .from("properties")
         .select("id, address, building_key, rent_cents")
+        .eq("organization_id", org.id)
         .order("address", { ascending: true }),
       supabase
         .from("tenancies")
-        .select("status, rent_cents, start_date, end_date, property_id, tenants(name, is_primary)"),
+        .select("status, rent_cents, start_date, end_date, property_id, tenants(name, is_primary)")
+        .eq("organization_id", org.id),
     ]);
 
   const propRows = (propData ?? []) as {
