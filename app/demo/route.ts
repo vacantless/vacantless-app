@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEMO_ORG_ID, demoEmail, demoStart, isPrefetch } from "@/lib/demo-account";
+import { ensureDemoRent } from "@/lib/demo-rent-server";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,12 @@ export async function GET(request: NextRequest) {
     configured,
     wantsSwitch: request.nextUrl.searchParams.get("switch") === "1",
   });
-  if (start === "dashboard") return NextResponse.redirect(new URL("/dashboard", origin));
+  if (start === "dashboard") {
+    // S883d: a demo visitor whose sign-in outlived the 1st gets the same top-up.
+    const returningAdmin = createAdminClient();
+    if (returningAdmin) await ensureDemoRent(returningAdmin, Date.now());
+    return NextResponse.redirect(new URL("/dashboard", origin));
+  }
   if (start === "choose") return NextResponse.redirect(new URL("/demo/choose", origin));
   if (start === "switch") {
     // Local only: signs out this browser, never the landlord's other devices.
@@ -65,6 +71,11 @@ export async function GET(request: NextRequest) {
     type: "magiclink",
   });
   if (signInError) return home;
+
+  // S883d: top up the demo account's made-up rent so Who paid never reads
+  // "nobody paid" after the 1st. Demo account only, after the sign-in so it
+  // cannot spoil it, and never longer than a second and a half.
+  await ensureDemoRent(admin, Date.now());
 
   return NextResponse.redirect(new URL("/dashboard", origin));
 }
