@@ -11,6 +11,8 @@ type TenancyRow = {
   end_date: string | null;
   move_out_date: string | null;
   rent_cents: number | null;
+  deposit_cents: number | null;
+  last_rent_increase_date: string | null;
   rotessa_customer_id: string | null;
   stripe_subscription_status: string | null;
   property: { address: string | null } | null;
@@ -26,11 +28,11 @@ function railOf(t: TenancyRow): WhoPaidRail {
 
 export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month: string, today: string): Promise<WhoPaid> {
   const monthEnd = shiftMonth(month, 1);
-  const [{ data: tenancyData }, { data: paymentData }, { data: returnData }, { data: waitingData }] = await Promise.all([
+  const [tenancyRes, paymentRes, returnRes, waitingRes, outsideRes] = await Promise.all([
     supabase
       .from("tenancies")
       .select(
-        "id,status,start_date,end_date,move_out_date,rent_cents,rotessa_customer_id,stripe_subscription_status,property:properties(address),tenants(name,is_primary)",
+        "id,status,start_date,end_date,move_out_date,rent_cents,deposit_cents,last_rent_increase_date,rotessa_customer_id,stripe_subscription_status,property:properties(address),tenants(name,is_primary)",
       )
       .eq("organization_id", orgId)
       .in("status", ["active", "upcoming", "ended"])
@@ -39,7 +41,8 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
       .from("rent_payments")
       .select("id,tenancy_id,amount_cents,period_month,paid_on,source,method")
       .eq("organization_id", orgId)
-      .or(`period_month.eq.${month},and(period_month.is.null,paid_on.gte.${month},paid_on.lt.${monthEnd})`)
+      // S882d: last month's payments come too, so a returned payment can be told apart from this month's.
+      .or(`period_month.eq.${month},period_month.eq.${shiftMonth(month, -1)},and(period_month.is.null,paid_on.gte.${month},paid_on.lt.${monthEnd})`)
       .limit(5000),
     supabase
       .from("tenancy_nsf_charges")
@@ -58,11 +61,35 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
       .gte("txn_date", shiftMonth(month, -1))
       .order("txn_date", { ascending: false })
       .limit(50),
+    // S882d: leases whose rent is collected outside Vacantless. Read on its own
+    // so the page still loads before migration 0378 adds the column: an error
+    // here means no lease is marked.
+    supabase.from("tenancies").select("id").eq("organization_id", orgId).eq("rent_collected_outside", true).limit(5000),
   ]);
+  const { data: tenancyData } = tenancyRes;
+  const { data: paymentData } = paymentRes;
+  const { data: returnData } = returnRes;
+  const { data: waitingData } = waitingRes;
+  // S882d: a read that failed must never look like "nobody paid" or "no
+  // leases". The picture is marked failed; the page and the late rent sweep
+  // then say so and judge nothing. The outside read may fail only because
+  // migration 0378 is not applied yet (a missing column), which is not a fault.
+  const missingColumn = (e: { code?: string; message?: string } | null) =>
+    !!e && (e.code === "42703" || e.code === "PGRST204" || /column .*rent_collected_outside.* does not exist|rent_collected_outside.*schema cache/i.test(e.message ?? ""));
+  const failed =
+    !!tenancyRes.error || !!paymentRes.error || !!returnRes.error || !!waitingRes.error || (!!outsideRes.error && !missingColumn(outsideRes.error));
+  if (failed) {
+    console.error(
+      "[who-paid] a read failed:",
+      [tenancyRes.error, paymentRes.error, returnRes.error, waitingRes.error, outsideRes.error].map((e) => e?.message).filter(Boolean).join(" | "),
+    );
+  }
+  const outside = new Set<string>(outsideRes.error ? [] : ((outsideRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
   return buildWhoPaid({
     month,
     today,
+    failed,
     tenancies: ((tenancyData ?? []) as unknown as TenancyRow[]).map((t) => ({
       id: t.id,
       address: t.property?.address ?? null,
@@ -75,6 +102,11 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
       endDate: t.move_out_date ?? t.end_date,
       rentCents: t.rent_cents,
       rail: railOf(t),
+      collectedOutside: outside.has(t.id),
+      moveOutDate: t.move_out_date,
+      termEndDate: t.end_date,
+      rentChangedOn: t.last_rent_increase_date,
+      depositCents: t.deposit_cents,
     })),
     payments: ((paymentData ?? []) as { id: string; tenancy_id: string; amount_cents: number; period_month: string | null; paid_on: string | null; source: string | null; method: string | null }[]).map((p) => ({
       id: p.id,
@@ -102,10 +134,16 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
   });
 }
 
-/** One line for Today: "2 of 3 paid for January 2027. $1,750 outstanding." */
+/** One line for Today: "2 of 3 paid for January 2027. $1,750 not recorded as paid." */
 export function whoPaidHeadline(p: WhoPaid, monthName: string, money: (cents: number) => string): string | null {
-  const total = p.lines.length;
-  if (total === 0) return null;
-  if (p.counts.paid === total) return `Everyone has paid for ${monthName}.`;
-  return `${p.counts.paid} of ${total} paid for ${monthName}.${p.owingCents > 0 ? ` ${money(p.owingCents)} outstanding.` : ""}`;
+  // S882d: leases collected outside Vacantless are not counted either way.
+  // A lease whose move-out date has passed is a question, not a debt.
+  const total = p.lines.length - p.counts.outside - p.counts.move_out_passed;
+  // A picture whose reads failed makes no claim at all.
+  if (p.failed || total <= 0) return null;
+  // A last month covered by the deposit on file is settled.
+  const paid = p.counts.paid + p.counts.deposit;
+  const word = p.counts.deposit > 0 ? "settled" : "paid";
+  if (paid === total) return p.counts.deposit > 0 ? `Every lease is settled for ${monthName}.` : `Everyone has paid for ${monthName}.`;
+  return `${paid} of ${total} ${word} for ${monthName}.${p.owingCents > 0 ? ` ${money(p.owingCents)} not recorded as paid.` : ""}`;
 }

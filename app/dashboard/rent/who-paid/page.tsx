@@ -10,6 +10,15 @@ import { etransferAutoLeaseLimit } from "@/lib/billing";
 import { Card, EmptyState, PageHeader, StatCard, StatusChip, type ChipTone } from "@/components/ui";
 import { Icons } from "@/components/icons";
 import { markPaidFromWhoPaid } from "./actions";
+import { loadLateRentView } from "@/lib/late-rent-server";
+import {
+  LATE_RENT_FIRST_DAY_MAX,
+  LATE_RENT_FIRST_DAY_MIN,
+  LATE_RENT_SECOND_MAX,
+  LATE_RENT_SECOND_MIN,
+  type LateRentDecision,
+} from "@/lib/late-rent";
+import { saveLateRentSettings, setLateRentInHand, setRentCollectedOutside } from "./late-rent-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,9 +33,25 @@ const TONE: Record<WhoPaidStatus, ChipTone> = {
   settling: "info",
   due: "neutral",
   no_rent: "warn",
+  outside: "neutral",
+  deposit: "success",
+  move_out_passed: "warn",
+  return_unclear: "danger",
 };
 
-export default async function WhoPaidPage(props: { searchParams: Promise<{ month?: string; paid?: string }> }) {
+// S882d: what the late rent controls answer with.
+const LATE_FLASH: Record<string, { ok: boolean; text: string }> = {
+  saved: { ok: true, text: "Late rent settings saved." },
+  inhand: { ok: true, text: "Noted. No more late rent notices for that lease this month." },
+  inhandoff: { ok: true, text: "Late rent notices are back on for that lease." },
+  outside: { ok: true, text: "Noted. That lease is not checked for late rent." },
+  outsideoff: { ok: true, text: "That lease is checked for late rent again." },
+  badday: { ok: false, text: "Pick a day from 2 to 28, and 1 to 21 days after." },
+  forbidden: { ok: false, text: "Your role cannot change this." },
+  notsaved: { ok: false, text: "That did not save." },
+};
+
+export default async function WhoPaidPage(props: { searchParams: Promise<{ month?: string; paid?: string; late?: string }> }) {
   const searchParams = await props.searchParams;
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");
@@ -35,17 +60,25 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
   const month = whoPaidMonth(searchParams.month, today);
 
   const picture = await loadWhoPaid(supabase, org.id, month, today);
+  // S882d: the late rent monitoring state for each lease. Not ready means
+  // migration 0378 is not applied yet: the page then shows as it did before.
+  const late = await loadLateRentView(supabase, org.id, picture, today);
+  const lateByLease = new Map(late.decisions.map((x) => [x.tenancyId, x]));
 
   const everyLease = etransferAutoLeaseLimit(org.plan) == null;
   const c = picture.counts;
   const total = picture.lines.length;
-  const needs = picture.lines.filter((l) => ["returned", "late", "part", "no_rent"].includes(l.status));
+  // Leases collected outside Vacantless are not counted either way.
+  const counted = total - c.outside - c.move_out_passed;
+  const needs = picture.lines.filter((l) => ["returned", "return_unclear", "late", "part", "no_rent", "move_out_passed"].includes(l.status));
   const headline =
-    total === 0
+    picture.failed || counted <= 0
       ? ""
-      : c.paid === total
-        ? `Everyone has paid for ${monthWords(month)}.`
-        : `${c.paid} of ${total} paid for ${monthWords(month)}.${picture.owingCents > 0 ? ` ${formatMoneyCents(picture.owingCents)} outstanding.` : ""}`;
+      : c.paid + c.deposit === counted
+        ? c.deposit > 0
+          ? `Every lease is settled for ${monthWords(month)}.`
+          : `Everyone has paid for ${monthWords(month)}.`
+        : `${c.paid + c.deposit} of ${counted} ${c.deposit > 0 ? "settled" : "paid"} for ${monthWords(month)}.${picture.owingCents > 0 ? ` ${formatMoneyCents(picture.owingCents)} not recorded as paid.` : ""}`;
   const prev = shiftMonth(month, -1).slice(0, 7);
   const next = shiftMonth(month, 1).slice(0, 7);
   const flash =
@@ -53,7 +86,9 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
       ? { ok: true, text: "Payment recorded." }
       : searchParams.paid
         ? { ok: false, text: paymentErrorMessage(searchParams.paid) ?? "That did not save." }
-        : null;
+        : searchParams.late
+          ? (LATE_FLASH[searchParams.late] ?? null)
+          : null;
 
   return (
     <div>
@@ -80,7 +115,11 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
         </p>
       )}
 
-      {total === 0 ? (
+      {picture.failed ? (
+        <p className="mt-6 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">
+          Some records did not load. Reload the page.
+        </p>
+      ) : total === 0 ? (
         <div className="mt-6">
           <EmptyState
             icon={<Icons.check />}
@@ -93,7 +132,7 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
         <>
           <div className="mt-6 grid gap-3 sm:grid-cols-3">
             <StatCard label="Received" value={formatMoneyCents(picture.receivedCents)} hint={`of ${formatMoneyCents(picture.expectedCents)} for the month`} />
-            <StatCard label="Outstanding" value={formatMoneyCents(picture.owingCents)} hint={c.settling > 0 ? `${c.settling} bank ${c.settling === 1 ? "debit" : "debits"} not settled yet` : undefined} />
+            <StatCard label="Not recorded as paid" value={formatMoneyCents(picture.owingCents)} hint={c.settling > 0 ? `${c.settling} bank ${c.settling === 1 ? "debit" : "debits"} not settled yet` : undefined} />
             <StatCard
               label="Recorded for you"
               value={String(picture.recordedByItself)}
@@ -111,7 +150,7 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
                       {l.label}
                     </a>
                     : {WHO_PAID_STATUS_WORDS[l.status].toLowerCase()}
-                    {l.owingCents > 0 ? `, ${formatMoneyCents(l.owingCents)} owing` : ""}
+                    {l.owingCents > 0 ? `, ${formatMoneyCents(l.owingCents)} ${l.status === "returned" ? "owing" : "not recorded as paid"}` : ""}
                   </li>
                 ))}
                 {picture.waiting.map((w) => (
@@ -148,7 +187,7 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
           <Card className="mt-4" padded={false}>
             <ul className="divide-y divide-gray-100">
               {picture.lines.map((l) => (
-                <LeaseRow key={l.tenancyId} line={l} month={month} today={today} />
+                <LeaseRow key={l.tenancyId} line={l} month={month} today={today} late={lateByLease.get(l.tenancyId) ?? null} lateReady={late.ready} />
               ))}
             </ul>
           </Card>
@@ -156,14 +195,84 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
           <p className="mt-3 text-xs text-gray-500">
             Rent is counted as due on the 1st. A bank debit shows as paid when the bank settles it, and comes off again if the bank sends it back.
           </p>
+
+          {late.ready && (
+            <div id="late-rent">
+            <Card className="mt-4">
+              <h2 className="font-semibold text-gray-900">Late rent notices</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Vacantless tells you when rent is not recorded in full. It never contacts your tenants. You get one message a day at most.
+              </p>
+              {!late.sending && (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Notices are not being sent for this account yet.</p>
+              )}
+              <form action={saveLateRentSettings} className="mt-3 flex flex-wrap items-end gap-3">
+                <input type="hidden" name="month" value={month} />
+                <label className="text-xs text-gray-600">
+                  Notices
+                  <select name="enabled" defaultValue={late.settings.enabled ? "1" : "0"} className="mt-1 block rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
+                    <option value="1">On</option>
+                    <option value="0">Off</option>
+                  </select>
+                </label>
+                <label className="text-xs text-gray-600">
+                  First notice on day
+                  <input
+                    type="number"
+                    name="first_day"
+                    required
+                    min={LATE_RENT_FIRST_DAY_MIN}
+                    max={LATE_RENT_FIRST_DAY_MAX}
+                    defaultValue={late.settings.firstDay}
+                    className="mt-1 block w-24 rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+                  />
+                </label>
+                <label className="text-xs text-gray-600">
+                  Reminder after this many days
+                  <input
+                    type="number"
+                    name="second_after_days"
+                    required
+                    min={LATE_RENT_SECOND_MIN}
+                    max={LATE_RENT_SECOND_MAX}
+                    defaultValue={late.settings.secondAfterDays}
+                    className="mt-1 block w-24 rounded-lg border border-gray-300 px-2 py-1.5 text-sm"
+                  />
+                </label>
+                <button type="submit" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">
+                  Save
+                </button>
+              </form>
+              <p className="mt-2 text-xs text-gray-500">
+                The first notice is never before the 2nd. A notice waits while a bank debit is still settling. It also waits while an e-Transfer is waiting for you.
+              </p>
+            </Card>
+            </div>
+          )}
         </>
       )}
     </div>
   );
 }
 
-function LeaseRow({ line, month, today }: { line: WhoPaidLine; month: string; today: string }) {
-  const canMark = line.status !== "paid" && line.status !== "no_rent";
+function LeaseRow({
+  line,
+  month,
+  today,
+  late,
+  lateReady,
+}: {
+  line: WhoPaidLine;
+  month: string;
+  today: string;
+  late: LateRentDecision | null;
+  lateReady: boolean;
+}) {
+  // The lease switch, not the status: a paid month on an outside lease can still be switched back.
+  const isOutside = line.collectedOutside;
+  const inHand = late?.reason === "in_hand";
+  const canHand = lateReady && !inHand && ["late", "part", "returned", "return_unclear", "settling"].includes(line.status);
+  const canMark = line.status !== "paid" && line.status !== "no_rent" && line.status !== "deposit";
   const suggest = line.owingCents > 0 ? line.owingCents : Math.max(0, (line.rentCents ?? 0) - line.paidCents);
   return (
     <li id={`lease-${line.tenancyId}`} className="px-5 py-4">
@@ -182,11 +291,16 @@ function LeaseRow({ line, month, today }: { line: WhoPaidLine; month: string; to
             {formatMoneyCents(line.paidCents)}
             {line.rentCents != null ? <span className="text-gray-500"> of {formatMoneyCents(line.rentCents)}</span> : null}
           </p>
-          {line.owingCents > 0 && <p className="text-xs font-medium text-red-700">{formatMoneyCents(line.owingCents)} owing</p>}
+          {line.owingCents > 0 && (
+            <p className="text-xs font-medium text-red-700">
+              {formatMoneyCents(line.owingCents)} {line.status === "returned" ? "owing" : "not recorded as paid"}
+            </p>
+          )}
         </div>
       </div>
 
       {line.note && <p className="mt-2 text-xs text-gray-600">{line.note}</p>}
+      {late?.words && line.status !== "outside" && <p className="mt-1 text-xs text-gray-600">{late.words}</p>}
 
       {line.payments.length > 0 && (
         <ul className="mt-2 space-y-1">
@@ -239,6 +353,37 @@ function LeaseRow({ line, month, today }: { line: WhoPaidLine; month: string; to
             </button>
           </form>
         </details>
+      )}
+
+      {lateReady && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {(canHand || inHand) && (
+            <form action={setLateRentInHand}>
+              <input type="hidden" name="tenancy_id" value={line.tenancyId} />
+              <input type="hidden" name="month" value={month} />
+              <input type="hidden" name="on" value={inHand ? "0" : "1"} />
+              <button type="submit" className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                {inHand ? "Send me notices again" : "I have this in hand"}
+              </button>
+            </form>
+          )}
+          <details>
+            <summary className="cursor-pointer text-xs font-medium text-gray-600">Where this rent is collected</summary>
+            <form action={setRentCollectedOutside} className="mt-2">
+              <input type="hidden" name="tenancy_id" value={line.tenancyId} />
+              <input type="hidden" name="month" value={month} />
+              <input type="hidden" name="on" value={isOutside ? "0" : "1"} />
+              <p className="max-w-md text-xs text-gray-600">
+                {isOutside
+                  ? "You collect this rent outside Vacantless. It is never shown as unpaid. You get no late rent notices for it."
+                  : "Do you collect this rent outside Vacantless? Then it is never shown as unpaid. You get no late rent notices for it."}
+              </p>
+              <button type="submit" className="mt-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                {isOutside ? "Check this lease for late rent again" : "I collect this rent outside Vacantless"}
+              </button>
+            </form>
+          </details>
+        </div>
       )}
     </li>
   );
