@@ -143,7 +143,7 @@ ok("encoded open page still opens", demoDecision({ method: "GET", pathname: "/da
   for (const h of hrefs) ok(`demo menu link ${h} opens`, demoDecision({ method: "GET", pathname: h }).kind === "allow");
   // The three opened pages and their loaders only read.
   const WRITE = /createAdminClient|\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\(/;
-  for (const f of ["app/dashboard/open/page.tsx", "app/dashboard/dates/page.tsx", "lib/matters-server.ts", "lib/who-paid-server.ts", "lib/ontario-clock-server.ts", "lib/guideline-server.ts"]) {
+  for (const f of ["app/dashboard/open/page.tsx", "app/dashboard/dates/page.tsx", "app/dashboard/activity/page.tsx", "lib/activity-record-server.ts", "lib/matters-server.ts", "lib/who-paid-server.ts", "lib/ontario-clock-server.ts", "lib/guideline-server.ts"]) {
     ok(`${f} only reads`, !WRITE.test(readFileSync(f, "utf8")));
   }
   const late = readFileSync("lib/late-rent-server.ts", "utf8");
@@ -151,6 +151,8 @@ ok("encoded open page still opens", demoDecision({ method: "GET", pathname: "/da
   ok("loadLateRentView found", view.length > 100);
   ok("loadLateRentView only reads", !WRITE.test(view));
 }
+ok("GET /dashboard/activity opens (S884a)", demoDecision({ method: "GET", pathname: "/dashboard/activity" }).kind === "allow");
+ok("POST /dashboard/activity is refused", demoDecision({ method: "POST", pathname: "/dashboard/activity" }).kind !== "allow");
 ok("GET /api is refused", demoDecision({ method: "GET", pathname: "/api/cron/rent-stop" }).kind === "deny");
 ok("GET /apiary is not the api (public page rule)", demoDecision({ method: "GET", pathname: "/apiary" }).kind === "allow");
 

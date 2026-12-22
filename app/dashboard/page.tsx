@@ -950,6 +950,18 @@ export default async function OverviewPage(props: OverviewPageProps) {
         />
       </div>
 
+      {/* S884a: the briefing and the record of what got done (lib/activity-record). */}
+      <Link
+        href="/dashboard/activity"
+        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm shadow-sm hover:bg-gray-50"
+      >
+        <span>
+          <span className="font-semibold text-gray-900">Your briefing. </span>
+          <span className="text-gray-700">What was done for you this week, and what needs you.</span>
+        </span>
+        <span className="shrink-0 font-medium text-brand">Open it</span>
+      </Link>
+
       {/* S882a: one door to everything still open (lib/matters). */}
       <Link
         href="/dashboard/open"

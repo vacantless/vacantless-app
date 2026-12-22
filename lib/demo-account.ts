@@ -56,6 +56,8 @@ const OPEN_DASHBOARD_PAGES: readonly RegExp[] = [
   /^\/dashboard\/open\/?$/,
   /^\/dashboard\/rent\/who-paid\/?$/,
   /^\/dashboard\/dates\/?$/,
+  // S884a: the briefing. Its loader (lib/activity-record-server.ts) only reads.
+  /^\/dashboard\/activity\/?$/,
 ];
 
 /** S883c: a closed account page goes back to Today with this on the address, so the demo can say why. */
