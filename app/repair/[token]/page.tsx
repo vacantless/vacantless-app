@@ -10,7 +10,9 @@ import {
   isTenantScheduleLinkExpired,
   type DayWindow,
 } from "@/lib/repair-scheduling";
-import { submitTenantAvailability, answerVisitMove } from "./actions";
+import { submitTenantAvailability, answerVisitMove, answerFixCheck } from "./actions";
+import { loadFixCheck, torontoToday } from "@/lib/visit-outcome-server";
+import { MAX_FIX_WORDS_LEN } from "@/lib/visit-outcome";
 import { resolveScheduleToken } from "@/lib/visit-units-server";
 import { estimateLabel } from "@/lib/entry-notice";
 
@@ -73,6 +75,17 @@ export default async function TenantSchedulePage(
   const expired = isTenantScheduleLinkExpired(row.token_expires_at);
   const status = searchParams.status;
 
+  // S882c: once the job is closed, this link asks "Is it fixed?". Best-effort:
+  // if the read fails the page shows what it showed before.
+  let fixState: "ask" | "verified" | "none" = "none";
+  try {
+    const fix = await loadFixCheck(admin, params.token, torontoToday());
+    if (fix && (fix.check.state === "ask" || fix.check.state === "verified")) fixState = fix.check.state;
+  } catch {
+    fixState = "none";
+  }
+  const fixMode = fixState !== "none" || status === "fix_yes" || status === "fix_no" || status === "fix_closed";
+
   return (
     <div
       className="min-h-screen bg-gray-50"
@@ -119,7 +132,75 @@ export default async function TenantSchedulePage(
               {status === "move_yes" ? "Thanks, we've noted that the new time is OK." : "Thanks, we've noted that. The technician will only come in if you are home."}
             </p>
           ) : null}
-          {confirmed ? (
+          {fixMode ? (
+            status === "fix_no" ? (
+              <>
+                <h1 className="text-xl font-semibold text-gray-900">Thanks for telling us</h1>
+                <p className="mt-3 text-sm text-gray-600">
+                  Your note is saved and the repair is open again. Your landlord can see this.
+                </p>
+              </>
+            ) : status === "fix_yes" || fixState === "verified" ? (
+              <>
+                <h1 className="text-xl font-semibold text-gray-900">Thanks, glad it is fixed</h1>
+                <p className="mt-3 text-sm text-gray-600">
+                  We have noted that {jobTitle}
+                  {address ? ` at ${address}` : ""} is fixed. You can close this page.
+                </p>
+              </>
+            ) : fixState === "ask" ? (
+              <>
+                <h1 className="text-xl font-semibold text-gray-900">Is it fixed?</h1>
+                <p className="mt-2 text-sm text-gray-600">
+                  {orgName} marked {jobTitle}
+                  {address ? ` at ${address}` : ""} as done. Please tell us if the problem is gone.
+                </p>
+                {status === "fix_words" && (
+                  <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                    Please tell us in a few words what is still wrong.
+                  </p>
+                )}
+                {status === "error" && (
+                  <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                    Something went wrong saving your answer. Please try again.
+                  </p>
+                )}
+                <form action={answerFixCheck} className="mt-5">
+                  <input type="hidden" name="token" value={params.token} />
+                  <input type="hidden" name="answer" value="yes" />
+                  <button type="submit" className="w-full rounded-md px-4 py-2.5 text-sm font-medium text-white sm:w-auto" style={{ background: brandBg }}>
+                    Yes, it is fixed
+                  </button>
+                </form>
+                <form action={answerFixCheck} className="mt-6 space-y-2 border-t border-gray-100 pt-5">
+                  <input type="hidden" name="token" value={params.token} />
+                  <input type="hidden" name="answer" value="no" />
+                  <label className="block text-sm font-medium text-gray-800" htmlFor="fix-words">
+                    Not fixed? Tell us what is still wrong
+                  </label>
+                  <textarea
+                    id="fix-words"
+                    name="words"
+                    rows={3}
+                    required
+                    maxLength={MAX_FIX_WORDS_LEN}
+                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                  />
+                  <button type="submit" className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800">
+                    No, it is not fixed
+                  </button>
+                  <p className="text-xs text-gray-500">Your note is saved for {orgName}. Your landlord can see this.</p>
+                </form>
+              </>
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold text-gray-900">This question is closed</h1>
+                <p className="mt-3 text-sm text-gray-600">
+                  Your answer was not saved from this page. If something is still wrong, please contact {orgName}.
+                </p>
+              </>
+            )
+          ) : confirmed ? (
             <>
               <h1 className="text-xl font-semibold text-gray-900">Your visit is booked</h1>
               <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">

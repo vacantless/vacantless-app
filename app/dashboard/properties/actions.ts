@@ -6105,6 +6105,25 @@ export async function logScanExpense(formData: FormData) {
   });
   if (!check.ok) redirect(scanExpAnchor(check.code));
 
+  // S882c: check the capture BEFORE the expense is made. A stale tab could
+  // otherwise log an expense for a capture that was already filed on a repair
+  // job (its cost is the job's cost) or already logged, counting it twice.
+  // A capture row that no longer exists at all is the old best-effort case.
+  const scanDocId = normalizePendingDocId(formData.get("pending_doc_id"));
+  if (scanDocId) {
+    const { data: scanDoc, error: scanDocErr } = await supabase
+      .from("documents")
+      .select("id, expense_id, work_order_id, pending_until, appliance_id")
+      .eq("id", scanDocId)
+      .eq("organization_id", org.id)
+      .maybeSingle();
+    if (scanDocErr) redirect(scanExpAnchor("save"));
+    const sd = scanDoc as { expense_id: string | null; work_order_id: string | null; pending_until: string | null; appliance_id: string | null } | null;
+    if (sd && (sd.expense_id != null || sd.work_order_id != null || (sd.pending_until == null && sd.appliance_id == null))) {
+      redirect(scanExpAnchor("already_filed"));
+    }
+  }
+
   const { data: expense, error } = await supabase
     .from("expenses")
     .insert({
@@ -6144,6 +6163,7 @@ export async function logScanExpense(formData: FormData) {
       .eq("id", pendingDocId)
       .eq("organization_id", org.id)
       .is("expense_id", null)
+      .is("work_order_id", null)
       .or("pending_until.not.is.null,appliance_id.not.is.null");
   }
 

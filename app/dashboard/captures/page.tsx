@@ -20,7 +20,19 @@ import {
   removeIngestSender,
   resendIngestSenderConfirmation,
   discardCapture,
+  attachCaptureToJob,
 } from "./actions";
+import {
+  suggestJobsForInvoice,
+  isInvoiceCandidate,
+  costPlan,
+  costPlanLine,
+  costChoiceLabels,
+  DOUBLE_COUNT_WARNING,
+  type InvoiceJob,
+} from "@/lib/work-order-invoice-match";
+import { outcomeEntries } from "@/lib/visit-outcome";
+import { torontoToday } from "@/lib/visit-outcome-server";
 
 const APPLIANCE_TYPES = ["fridge", "stove", "dishwasher", "washer", "dryer", "microwave", "other"] as const;
 
@@ -126,6 +138,75 @@ export default async function CapturesPage(
     .eq("organization_id", org.id)
     .order("address", { ascending: true });
   const properties = (propRows ?? []) as Array<{ id: string; address: string }>;
+
+  // S882c: open and recently closed repair jobs, so a receipt or invoice can be
+  // filed on the job it belongs to (one cost, not a second expense). Read only
+  // when something is waiting. Needs manage_work_orders to act, so no jobs are
+  // read without it.
+  const today = torontoToday();
+  let invoiceJobs: InvoiceJob[] = [];
+  if (captures.length > 0 && (await currentUserCan("manage_work_orders"))) {
+    const { data: jobRows } = await supabase
+      .from("work_orders")
+      .select(
+        "id, title, status, cost_cents, quote_cents, scheduled_for, completed_on, building_key, property:properties(address), trade:trade_contacts(name)",
+      )
+      .eq("organization_id", org.id)
+      .in("status", ["open", "assigned", "in_progress", "completed"])
+      .order("created_at", { ascending: false })
+      .limit(300);
+    const rows = ((jobRows ?? []) as unknown as Array<{
+      id: string;
+      title: string | null;
+      status: string;
+      cost_cents: number | null;
+      quote_cents: number | null;
+      scheduled_for: string | null;
+      completed_on: string | null;
+      building_key: string | null;
+      property: { address: string | null } | { address: string | null }[] | null;
+      trade: { name: string | null } | { name: string | null }[] | null;
+    }>).filter((r) => isInvoiceCandidate({ status: r.status, completedOn: r.completed_on }, today));
+    const ids = rows.map((r) => r.id);
+    const offersByJob = new Map<string, { name: string | null; quote: number | null; day: string | null }[]>();
+    const visitsByJob = new Map<string, string[]>();
+    if (ids.length > 0) {
+      const [{ data: offerRows }, { data: apptRows }] = await Promise.all([
+        supabase
+          .from("work_order_dispatches")
+          .select("work_order_id, trade_name_snapshot, quote_cents, scheduled_for, dispatch_status")
+          .eq("organization_id", org.id)
+          .in("work_order_id", ids)
+          .not("dispatch_status", "in", "(declined,cancelled)"),
+        supabase.from("work_order_appointments").select("work_order_id, chosen_date, history").eq("organization_id", org.id).in("work_order_id", ids),
+      ]);
+      for (const o of (offerRows ?? []) as Array<{ work_order_id: string; trade_name_snapshot: string | null; quote_cents: number | null; scheduled_for: string | null }>) {
+        offersByJob.set(o.work_order_id, [...(offersByJob.get(o.work_order_id) ?? []), { name: o.trade_name_snapshot, quote: o.quote_cents, day: o.scheduled_for }]);
+      }
+      for (const a of (apptRows ?? []) as Array<{ work_order_id: string; chosen_date: string | null; history: unknown }>) {
+        visitsByJob.set(a.work_order_id, [...(a.chosen_date ? [a.chosen_date] : []), ...outcomeEntries(a.history).map((e) => e.visit_date)]);
+      }
+    }
+    invoiceJobs = rows.map((r) => {
+      const prop = Array.isArray(r.property) ? r.property[0] : r.property;
+      const trade = Array.isArray(r.trade) ? r.trade[0] : r.trade;
+      const offers = offersByJob.get(r.id) ?? [];
+      return {
+        id: r.id,
+        title: r.title,
+        status: r.status,
+        where: prop?.address ?? (r.building_key ? "Whole building" : null),
+        tradeNames: [trade?.name, ...offers.map((o) => o.name)],
+        quoteCents: [r.quote_cents, ...offers.map((o) => o.quote)],
+        costCents: r.cost_cents,
+        visitDates: [r.scheduled_for, r.completed_on, ...offers.map((o) => o.day), ...(visitsByJob.get(r.id) ?? [])],
+        completedOn: r.completed_on,
+      };
+    });
+  }
+  const invoiceJobById = new Map(invoiceJobs.map((j) => [j.id, j]));
+  // A job picked from the list that already has a different cost comes back here to ask add or replace.
+  const askDoc = sp.review === "job_has_cost" || sp.review === "job_cost_changed" ? (sp.doc ?? null) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 py-6">
@@ -279,6 +360,12 @@ export default async function CapturesPage(
               const ap = draft ? appliancePrefillFromQuery(q) : null;
               const exp = draft ? scanExpensePrefillFromQuery(q) : null;
               const preview = signedByPath.get(c.storage_path) ?? null;
+              const jobSuggestions = exp
+                ? suggestJobsForInvoice({ merchant: exp.merchant, totalCents: exp.total_cents, date: exp.purchase_date }, invoiceJobs, today)
+                : [];
+              const strongJobMatch = jobSuggestions.some((sg) => sg.strong);
+              const askJob = askDoc === c.id && sp.job ? (invoiceJobById.get(sp.job) ?? null) : null;
+              const askPlan = askJob && exp ? costPlan(exp.total_cents, askJob.costCents) : null;
               return (
                 <li key={c.id} className="rounded-lg border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3">
@@ -371,7 +458,113 @@ export default async function CapturesPage(
                     </button>
                   </form>
 
+                  {/* S882c: a receipt or invoice that looks like a repair job is offered that job first. */}
+                  {jobSuggestions.length > 0 && (
+                    <div className="mt-3 rounded-md border border-emerald-200 bg-emerald-50 p-3">
+                      <p className="text-xs font-semibold text-emerald-900">This looks like the bill for a repair</p>
+                      <ul className="mt-2 space-y-2">
+                        {jobSuggestions.map((sg) => {
+                          const job = invoiceJobById.get(sg.jobId);
+                          if (!job) return null;
+                          return (
+                            <li key={sg.jobId} className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="min-w-0 text-xs text-emerald-900">
+                                <p className="font-medium">
+                                  {job.title || "Repair"}
+                                  {job.where ? `, ${job.where}` : ""}
+                                </p>
+                                <p>{sg.reasons.join(". ")}.</p>
+                                <p>{costPlanLine(sg.cost)}</p>
+                              </div>
+                              {sg.cost.kind === "choose" ? (
+                                <div className="flex flex-wrap gap-2">
+                                  {(["add", "replace"] as const).map((choice) => (
+                                    <form key={choice} action={attachCaptureToJob}>
+                                      <input type="hidden" name="doc_id" value={c.id} />
+                                      <input type="hidden" name="work_order_id" value={sg.jobId} />
+                                      <input type="hidden" name="cost_choice" value={choice} />
+                                      <input type="hidden" name="shown_cost_cents" value={sg.cost.kind === "choose" ? sg.cost.wasCents : ""} />
+                                      <button className="rounded-md border border-emerald-700 bg-white px-3 py-1.5 text-sm font-medium text-emerald-800 hover:bg-emerald-100">
+                                        {sg.cost.kind === "choose" ? costChoiceLabels(sg.cost)[choice] : ""}
+                                      </button>
+                                    </form>
+                                  ))}
+                                </div>
+                              ) : (
+                                <form action={attachCaptureToJob}>
+                                  <input type="hidden" name="doc_id" value={c.id} />
+                                  <input type="hidden" name="work_order_id" value={sg.jobId} />
+                                  <button className="rounded-md bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800">
+                                    File on this job
+                                  </button>
+                                </form>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="mt-2 text-xs text-emerald-900">
+                        Filing on a job makes no separate expense. If you file it here, do not also log it below.
+                      </p>
+                    </div>
+                  )}
+                  {/* The job picked below already has a different cost: the landlord chooses. */}
+                  {askDoc === c.id && askJob && askPlan && askPlan.kind === "choose" && (
+                    <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <p className="font-medium">
+                        {askJob.title || "Repair"}
+                        {askJob.where ? `, ${askJob.where}` : ""}
+                      </p>
+                      <p>
+                        {sp.review === "job_cost_changed" ? "The job's cost changed since this page loaded. " : ""}
+                        {costPlanLine(askPlan)} Choose one.
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {(["add", "replace"] as const).map((choice) => (
+                          <form key={choice} action={attachCaptureToJob}>
+                            <input type="hidden" name="doc_id" value={c.id} />
+                            <input type="hidden" name="work_order_id" value={askJob.id} />
+                            <input type="hidden" name="cost_choice" value={choice} />
+                            <input type="hidden" name="shown_cost_cents" value={askPlan.wasCents} />
+                            <button className="rounded-md border border-amber-700 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100">
+                              {costChoiceLabels(askPlan)[choice]}
+                            </button>
+                          </form>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {exp && invoiceJobs.length > 0 && (
+                    <form action={attachCaptureToJob} className="mt-2 flex flex-wrap items-end gap-2">
+                      <input type="hidden" name="doc_id" value={c.id} />
+                      <label className="text-xs text-slate-500">
+                        {jobSuggestions.length > 0 ? "Or file it on another repair job" : "File it on a repair job"}
+                        <select
+                          name="work_order_id"
+                          required
+                          defaultValue=""
+                          className="mt-0.5 ml-2 inline-block max-w-xs rounded-md border border-slate-300 px-2 py-1 text-sm"
+                        >
+                          <option value="" disabled>
+                            Choose a job…
+                          </option>
+                          {invoiceJobs.map((j) => (
+                            <option key={j.id} value={j.id}>
+                              {(j.title || "Repair") + (j.where ? `, ${j.where}` : "")}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                        File on job
+                      </button>
+                    </form>
+                  )}
+
                   {/* If a receipt total was read, also offer logging it as an expense */}
+                  {exp && strongJobMatch && (
+                    <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">{DOUBLE_COUNT_WARNING}</p>
+                  )}
                   {exp && (
                     <form action={logScanExpense} className="mt-2 flex flex-wrap items-end gap-2">
                       <input type="hidden" name="pending_doc_id" value={c.id} />
@@ -444,6 +637,12 @@ function flash(sp: Record<string, string | undefined>): string | null {
   if (sp.sender === "invalid") return "That doesn't look like a valid email address.";
   if (sp.sender === "error") return "Sorry, that didn't work. Please try again.";
   if (sp.review === "discarded") return "Capture discarded.";
+  if (sp.review === "job_filed") return "Filed on the job. Check the job's cost there.";
+  if (sp.review === "job_has_cost") return "That job already has a cost. Choose add or replace below. Not filed yet.";
+  if (sp.review === "job_cost_changed") return "The job's cost changed. Look again and choose. Not filed yet.";
+  if (sp.review === "job_filed_doc") return "Filed on the job. No amount was read, so the cost did not change.";
+  if (sp.review === "job_filed_no_cost") return "Filed on the job, but the cost did not save. Enter it on the job.";
+  if (sp.review === "job_gone") return "That job is closed or gone. Pick another job.";
   if (sp.review === "gone") return "That capture was already filed or removed.";
   if (sp.review === "error") return "Sorry, that didn't work. Please try again.";
   if (sp.error === "provision" || sp.error === "rotate") return "Sorry, that didn't work. Please try again.";

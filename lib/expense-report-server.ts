@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { expenseCategoryLabel, isExpenseCategory } from "@/lib/expenses";
 import { workOrderCategoryLabel, workOrderScope } from "@/lib/work-orders";
 import { shortAddr } from "@/lib/rental-report";
-import type { ExpenseLine } from "@/lib/expense-report";
+import { possibleDoubleCounts, type DoubleCount, type ExpenseLine } from "@/lib/expense-report";
 
 export function costCategoryLabel(category: string): string {
   return isExpenseCategory(category) ? expenseCategoryLabel(category) : workOrderCategoryLabel(category);
@@ -15,7 +15,7 @@ export function costCategoryLabel(category: string): string {
 export async function loadExpenseLines(
   db: SupabaseClient,
   orgId: string,
-): Promise<{ lines: ExpenseLine[]; units: { id: string; label: string }[] }> {
+): Promise<{ lines: ExpenseLine[]; units: { id: string; label: string }[]; doubles: DoubleCount[] }> {
   const [expRes, woRes, propRes] = await Promise.all([
     db.from("expenses").select("property_id, building_key, category, amount_cents, incurred_on, merchant, note").eq("organization_id", orgId),
     db
@@ -81,5 +81,11 @@ export async function loadExpenseLines(
   }
   // Units that have at least one cost line, for the filter.
   const withCost = new Set(lines.map((l) => l.propertyId).filter((x): x is string => !!x));
-  return { lines, units: props.filter((p) => withCost.has(p.id)).map((p) => ({ id: p.id, label: label.get(p.id) as string })) };
+  // S882c: an expense and a repair that look like one invoice entered twice.
+  // Totals are not changed here (the income statement reads the same rows and
+  // must agree); a page can show these so the landlord removes one. A capture
+  // filed on a job (captures review, "File on this job") never makes an
+  // expense row, so that path cannot double count.
+  const doubles = possibleDoubleCounts(lines);
+  return { lines, units: props.filter((p) => withCost.has(p.id)).map((p) => ({ id: p.id, label: label.get(p.id) as string })), doubles };
 }

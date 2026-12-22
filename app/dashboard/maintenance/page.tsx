@@ -125,6 +125,8 @@ import { foldCandidates, type FoldStatus } from "@/lib/visit-fold";
 import { DEFAULT_TIME_ZONE } from "@/lib/dates";
 import { coverageForJob, coverageLine } from "@/lib/building-book";
 import { bookToday as bookTodayFor, loadBuildingNotes, loadCoveragePlans } from "@/lib/building-book-server";
+import { OUTCOME_FLASH, OUTCOME_ERROR, calledOffLine } from "@/lib/visit-outcome";
+import { VisitOutcomePanel } from "./visit-outcome-panel";
 import { factsForUnit, loadFactsFor } from "@/lib/property-facts-server";
 import { WhatWeKnow } from "@/components/what-we-know";
 import { emergencyLabel, emergencyTextTarget } from "@/lib/tenant-emergency";
@@ -219,6 +221,7 @@ type ApptRow = {
   status: string;
   tenant_access_token: string | null;
   token_expires_at: string | null;
+  history?: unknown;
 };
 
 // A directory_trades row as read from the DB (before PII minimization). Carries
@@ -767,6 +770,8 @@ export default async function MaintenancePage(
       tradeCity?: string;
       disp?: string;
       sched?: string;
+      outcome?: string;
+      told?: string;
     }>;
   }
 ) {
@@ -1125,7 +1130,7 @@ export default async function MaintenancePage(
     const { data: apptData } = await supabase
       .from("work_order_appointments")
       .select(
-        "id, work_order_id, supplier_windows, tenant_availability, chosen_date, chosen_start_minute, chosen_end_minute, status, tenant_access_token, token_expires_at",
+        "id, work_order_id, supplier_windows, tenant_availability, chosen_date, chosen_start_minute, chosen_end_minute, status, tenant_access_token, token_expires_at, history",
       )
       .eq("organization_id", org.id)
       .in(
@@ -1344,9 +1349,18 @@ export default async function MaintenancePage(
     searchParams.trade && !TRADE_SUCCESS[searchParams.trade]
       ? workOrderErrorMessage(searchParams.trade)
       : null;
-  const dispFlash = searchParams.disp ? DISP_SUCCESS[searchParams.disp] : null;
+  // S882c: a cancelled offer that had a confirmed visit says which day the tenant was told.
+  const toldDay = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.told ?? "") ? (searchParams.told as string) : null;
+  const dispFlash =
+    searchParams.disp === "cancelled_told"
+      ? `Dispatch cancelled. The visit is off. ${toldDay ? calledOffLine(toldDay) : "Let the tenant know."}`
+      : searchParams.disp
+        ? DISP_SUCCESS[searchParams.disp]
+        : null;
   const dispError =
-    searchParams.disp && !DISP_SUCCESS[searchParams.disp]
+    searchParams.disp === "completed_job_open"
+      ? "The offer is marked complete, but the job did not close. The tenant was not told. Close the job below."
+      : searchParams.disp && searchParams.disp !== "cancelled_told" && !DISP_SUCCESS[searchParams.disp]
       ? dispatchErrorMessage(searchParams.disp)
       : null;
 
@@ -1375,6 +1389,13 @@ export default async function MaintenancePage(
   const schedError =
     searchParams.sched && !SCHED_SUCCESS[searchParams.sched]
       ? (SCHED_ERROR[searchParams.sched] ?? "Couldn't update the schedule. Check the times and try again.")
+      : null;
+
+  // S882c: how a visit went.
+  const outcomeFlash = searchParams.outcome ? (OUTCOME_FLASH[searchParams.outcome] ?? null) : null;
+  const outcomeError =
+    searchParams.outcome && !OUTCOME_FLASH[searchParams.outcome]
+      ? (OUTCOME_ERROR[searchParams.outcome] ?? OUTCOME_ERROR.save_failed)
       : null;
 
   const editId = searchParams.edit ?? "";
@@ -1537,14 +1558,14 @@ export default async function MaintenancePage(
         }
       />
 
-      {(woFlash || tradeFlash || dirFlash || reportFlash || dispFlash || schedFlash) && (
+      {(woFlash || tradeFlash || dirFlash || reportFlash || dispFlash || schedFlash || outcomeFlash) && (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {woFlash ?? tradeFlash ?? dirFlash ?? reportFlash ?? dispFlash ?? schedFlash}
+          {woFlash ?? tradeFlash ?? dirFlash ?? reportFlash ?? dispFlash ?? schedFlash ?? outcomeFlash}
         </div>
       )}
-      {(woError || tradeError || dirError || reportError || dispError || schedError) && (
+      {(woError || tradeError || dirError || reportError || dispError || schedError || outcomeError) && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {woError ?? tradeError ?? dirError ?? reportError ?? dispError ?? schedError}
+          {woError ?? tradeError ?? dirError ?? reportError ?? dispError ?? schedError ?? outcomeError}
         </div>
       )}
 
@@ -2488,6 +2509,45 @@ export default async function MaintenancePage(
                   labelCls={labelCls}
                 />
                 )}
+
+                {/* S882c: how the visit went, return visits, and the tenant's "Is it fixed?". */}
+                {!o.visit_appointment_id &&
+                  (() => {
+                    const oa = appointmentByWo.get(o.id);
+                    const od = activeDispatchByWo.get(o.id);
+                    const booked =
+                      oa && oa.status === "confirmed" && oa.chosen_date
+                        ? oa.chosen_date
+                        : od && od.dispatch_status === "scheduled" && od.scheduled_for
+                          ? od.scheduled_for
+                          : isActiveStatus(o.status)
+                            ? o.scheduled_for
+                            : null;
+                    const isBuilding = !o.property_id && !!o.building_key;
+                    return (
+                      <VisitOutcomePanel
+                        workOrderId={o.id}
+                        jobStatus={o.status}
+                        completedOn={o.completed_on}
+                        history={oa?.history ?? []}
+                        bookedDay={booked}
+                        dispatchId={od?.id ?? null}
+                        unitCount={isBuilding ? (visitUnitsByWo.get(o.id) ?? []).length : 1}
+                        doneTellsTenant={!isBuilding && !!o.tenancy_id && od?.dispatch_status === "scheduled"}
+                        tenantLink={
+                          !isBuilding && oa?.tenant_access_token && !isTenantScheduleLinkExpired(oa.token_expires_at ?? null)
+                            ? `${APP_ORIGIN}${tenantScheduleLinkPath(oa.tenant_access_token)}`
+                            : null
+                        }
+                        hasTenant={!!o.tenancy_id || isBuilding}
+                        isBuilding={isBuilding}
+                        today={bookToday}
+                        inputCls={inputCls}
+                        labelCls={labelCls}
+                        buttonCls={SECONDARY_ACTION_CLASS}
+                      />
+                    );
+                  })()}
 
                 {/* Inline edit form */}
                 {isEditing && (

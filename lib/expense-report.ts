@@ -100,3 +100,40 @@ export function expenseReportToCsv(report: ExpenseReport): string {
   if (report.financingCents) rows.push(["Mortgage, for reference", "", "", "", "", "", money(report.financingCents)].map(csvCell).join(","));
   return rows.join("\n") + "\n";
 }
+
+// S882c: the same invoice counted twice. A repair's cost and an expense are
+// both operating costs here. When a landlord types an invoice as an expense
+// and also puts it on the job, both lines are real rows and both add up. This
+// finds the pairs that look like one invoice: an expense and a repair for the
+// same amount, at the same place, within 21 days. It changes no total. A page
+// can show the pairs so the landlord removes one. Each line pairs once. Pure.
+export const DOUBLE_COUNT_DAYS = 21;
+
+export type DoubleCount = { expense: ExpenseLine; repair: ExpenseLine };
+
+function reportDayNumber(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split("-").map((n) => parseInt(n, 10));
+  return Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+}
+
+export function possibleDoubleCounts(lines: readonly ExpenseLine[]): DoubleCount[] {
+  const repairs = lines.filter((l) => l.source === "repair");
+  const used = new Set<ExpenseLine>();
+  const out: DoubleCount[] = [];
+  for (const e of lines) {
+    if (e.source !== "expense" || e.amountCents <= 0) continue;
+    const hit = repairs.find(
+      (r) =>
+        !used.has(r) &&
+        r.amountCents === e.amountCents &&
+        r.propertyId === e.propertyId &&
+        r.where === e.where &&
+        Math.abs(reportDayNumber(r.day) - reportDayNumber(e.day)) <= DOUBLE_COUNT_DAYS,
+    );
+    if (hit) {
+      used.add(hit);
+      out.push({ expense: e, repair: hit });
+    }
+  }
+  return out;
+}

@@ -13,7 +13,9 @@ import {
 import type { DispatchMessage } from "@/lib/dispatch-messages";
 import { JobForm } from "./job-form";
 import { JobMessages } from "./job-messages";
-import { tradeOnTheWay } from "./actions";
+import { tradeOnTheWay, tradeRecordOutcome } from "./actions";
+import { loadTradeOutcomeView, torontoToday, type TradeOutcomeView } from "@/lib/visit-outcome-server";
+import { MAX_OUTCOME_NOTE_LEN } from "@/lib/visit-outcome";
 import { tradeHeadsUpState } from "@/lib/visit-heads-up-server";
 import { HEADS_UP_MINUTES } from "@/lib/entry-notice";
 
@@ -25,6 +27,18 @@ const ON_WAY_TEXT: Record<string, string> = {
   not_booked: "The visit is not booked yet.",
   not_found: "This link can't send that. Please call the landlord.",
   failed: "That didn't go through. Please call the landlord.",
+};
+
+const OUTCOME_TEXT: Record<string, { ok: boolean; text: string }> = {
+  saved_done: { ok: true, text: "Thanks. The landlord was told the work is done." },
+  saved_not_finished: { ok: true, text: "Thanks. The landlord was told and will confirm the return visit." },
+  outcome: { ok: false, text: "Please choose how the visit went." },
+  part_date: { ok: false, text: "The part date must be today or later." },
+  not_booked: { ok: false, text: "This visit is not booked right now. Please call the landlord." },
+  closed: { ok: false, text: "This job is already closed." },
+  not_found: { ok: false, text: "This link can't send that. Please call the landlord." },
+  failed: { ok: false, text: "That didn't go through. Please try again or call the landlord." },
+  save_failed: { ok: false, text: "That didn't go through. Please try again or call the landlord." },
 };
 
 export const dynamic = "force-dynamic";
@@ -81,11 +95,12 @@ function Detail({ label, value }: { label: string; value: string }) {
 export default async function TradeJobPage(
   props: {
     params: Promise<{ token: string }>;
-    searchParams?: Promise<{ onway?: string }>;
+    searchParams?: Promise<{ onway?: string; outcome?: string }>;
   }
 ) {
   const params = await props.params;
   const onway = (await props.searchParams)?.onway ?? null;
+  const outcomeCode = (await props.searchParams)?.outcome ?? null;
   const supabase = createClient();
   const { data } = await supabase.rpc("get_dispatch_context", {
     p_token: params.token,
@@ -151,6 +166,20 @@ export default async function TradeJobPage(
       headsUp = null;
     }
   }
+
+  // S882c: earlier visits on this job, and whether the trade can say how the
+  // booked visit went. Read with the service client from the token alone;
+  // only what a trade may see comes back (best-effort; hidden on error).
+  let visitView: TradeOutcomeView | null = null;
+  if (!isTerminal) {
+    try {
+      const adminForOutcome = createAdminClient();
+      if (adminForOutcome) visitView = await loadTradeOutcomeView(adminForOutcome, params.token, torontoToday());
+    } catch {
+      visitView = null;
+    }
+  }
+  const outcomeNote = outcomeCode ? (OUTCOME_TEXT[outcomeCode] ?? null) : null;
 
   // The tenant's photos of the problem (if the job came from an incident report).
   // Mint short-lived signed URLs from the PRIVATE incident-media bucket: the trade
@@ -296,9 +325,63 @@ export default async function TradeJobPage(
             )}
           </div>
         ) : c.dispatch_status === "scheduled" ? (
-          <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-800 shadow-sm">
-            You&apos;re booked for {formatDispatchDate(c.scheduled_for)}. {c.org_name} will see you then.
-          </div>
+          <>
+            {visitView?.saidDone ? (
+              <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-800 shadow-sm">
+                You told {c.org_name} the work is done. They will confirm and close the job.
+              </div>
+            ) : c.scheduled_for ? (
+              <div className="mt-6 rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-800 shadow-sm">
+                You&apos;re booked for {formatDispatchDate(c.scheduled_for)}. {c.org_name} will see you then.
+              </div>
+            ) : (
+              <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900 shadow-sm">
+                A new visit is needed. {c.org_name} will confirm the date with you.
+              </div>
+            )}
+            {visitView && visitView.carry.length > 0 ? (
+              <div className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Earlier visits on this job</p>
+                <ul className="mt-2 space-y-1.5 text-sm text-gray-800">
+                  {visitView.carry.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {visitView?.canReport || outcomeNote ? (
+              <div id="outcome" className="mt-6 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">How did the visit go?</p>
+                {outcomeNote ? (
+                  <p className={`mt-2 text-sm ${outcomeNote.ok ? "text-green-700" : "text-amber-700"}`}>{outcomeNote.text}</p>
+                ) : null}
+                {visitView?.canReport ? (
+                  <form action={tradeRecordOutcome} className="mt-3 space-y-3">
+                    <input type="hidden" name="token" value={c.token} />
+                    <div className="space-y-2 text-sm text-gray-800">
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="outcome" value="done" required /> The work is done
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="radio" name="outcome" value="not_finished" /> I came but it is not finished
+                      </label>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600">What is left to do</label>
+                      <textarea name="note" rows={2} maxLength={MAX_OUTCOME_NOTE_LEN} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600">Waiting on a part? When do you expect it</label>
+                      <input type="date" name="part_due_on" className="mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                    </div>
+                    <button type="submit" className="rounded-lg px-4 py-2 text-sm font-semibold text-white" style={{ background: brandBg }}>
+                      Send to {c.org_name}
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         ) : (
           <JobForm
             token={c.token}

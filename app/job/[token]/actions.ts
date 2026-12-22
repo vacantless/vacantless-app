@@ -15,6 +15,8 @@ import { validateDispatchMessage, messageExcerpt } from "@/lib/dispatch-messages
 import { redirect } from "next/navigation";
 import { headsUpMinutes } from "@/lib/entry-notice";
 import { tradePressedOnTheWay } from "@/lib/visit-heads-up-server";
+import { validateOutcomeInput } from "@/lib/visit-outcome";
+import { applyVisitOutcome, clearBookedDates, dispatchByToken, releaseVisitForEndedOffer, torontoToday } from "@/lib/visit-outcome-server";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://vacantless-app.vercel.app";
 const MAX_OPERATOR_NOTIFY = 10;
@@ -215,6 +217,22 @@ export async function declineDispatch(input: {
   });
   const result = data as { ok?: boolean; reason?: string } | null;
   if (error || !result?.ok) return { ok: false, reason: result?.reason ?? "failed" };
+  // S882c: a trade that declines after a day was set does not leave that day
+  // on the job. Re-derived from the token; the decline itself already saved.
+  try {
+    const admin = createAdminClient();
+    const ref = admin ? await dispatchByToken(admin, token) : null;
+    if (admin && ref && ref.status === "declined") {
+      const cleared = await clearBookedDates(admin, { orgId: ref.orgId, workOrderId: ref.workOrderId, nowIso: new Date().toISOString(), job: true, offer: false });
+      if (!cleared) console.error("declineDispatch: could not clear the job's booked day", ref.workOrderId);
+      // A visit confirmed with this trade is off too. Nobody is messaged: the
+      // landlord's job card shows the day the tenant was told.
+      const released = await releaseVisitForEndedOffer(admin, { orgId: ref.orgId, workOrderId: ref.workOrderId, nowIso: new Date().toISOString(), reason: "offer_declined" });
+      if (!released.ok) console.error("declineDispatch: could not release the confirmed visit", ref.workOrderId);
+    }
+  } catch (e) {
+    console.error("declineDispatch: clearing the job's booked day failed", e);
+  }
   await notifyOperatorsOfTradeUpdate(token, "declined", { declineReason: input.reason ?? null });
   return { ok: true };
 }
@@ -293,4 +311,80 @@ export async function tradeOnTheWay(formData: FormData): Promise<void> {
     code = r.ok ? "sent" : r.reason;
   }
   redirect(`/job/${encodeURIComponent(token)}?onway=${code}#on-the-way`);
+}
+
+// S882c: the trade says how a booked visit went: done, or came but not
+// finished (with a note and, if waiting on a part, the day it is expected).
+// Everything is re-derived from the token server-side. A trade's "done" is a
+// report: the landlord confirms it, and only that closes the job and tells the
+// tenant. "Not finished" keeps the job open and clears the booked time so the
+// landlord can book the return visit. The tenant is told nothing from here.
+// The landlord is told through the existing "trade responded" message.
+export async function tradeRecordOutcome(formData: FormData): Promise<void> {
+  const token = String(formData.get("token") ?? "").trim();
+  const back = (code: string) => `/job/${encodeURIComponent(token)}?outcome=${code}#outcome`;
+  const admin = createAdminClient();
+  if (!admin || !token) redirect(back("failed"));
+
+  const ref = await dispatchByToken(admin, token);
+  if (!ref || ref.expired) redirect(back("not_found"));
+  if (ref.status !== "scheduled") redirect(back("not_booked"));
+
+  const today = torontoToday();
+  const check = validateOutcomeInput(
+    {
+      outcome: String(formData.get("outcome") ?? ""),
+      note: String(formData.get("note") ?? ""),
+      partDueOn: String(formData.get("part_due_on") ?? ""),
+    },
+    "trade",
+    today,
+  );
+  if (!check.ok) redirect(back(check.code));
+
+  const result = await applyVisitOutcome(admin, {
+    orgId: ref.orgId,
+    workOrderId: ref.workOrderId,
+    value: check.value,
+    by: "trade",
+    today,
+    nowIso: new Date().toISOString(),
+    tradeDispatchId: ref.dispatchId,
+  });
+  if (!result.ok) redirect(back(result.code));
+
+  if (!result.duplicate) {
+    try {
+      const ctx = await loadDispatchOperatorContext(token);
+      if (ctx) {
+        const done = result.outcome === "done";
+        const detail = [
+          done ? "Confirm it in your dashboard to close the job. The tenant has not been told." : "The job is still open. The tenant has not been told. Book the return visit when you are ready.",
+          check.value.partDueOn ? `Waiting on a part, expected ${check.value.partDueOn}.` : "",
+          check.value.note ? `Their note: ${check.value.note}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        await sendOrgNotification({
+          client: ctx.admin,
+          org: ctx.org,
+          eventKey: "dispatch.trade_update",
+          operatorFallback: ctx.operatorFallback,
+          vars: {
+            org_name: ctx.org.name ?? "Your team",
+            property_address: ctx.propertyAddress,
+            trade_name: ctx.tradeName ?? "The trade",
+            job_title: ctx.jobTitle,
+            status_label: done ? "says the work is done" : "came but did not finish",
+            detail,
+            dashboard_url: `${APP_URL}/dashboard/maintenance`,
+          },
+          action: { label: "Open in dashboard", url: `${APP_URL}/dashboard/maintenance` },
+        });
+      }
+    } catch {
+      // best-effort: the result is saved either way
+    }
+  }
+  redirect(back(result.outcome === "done" ? "saved_done" : "saved_not_finished"));
 }

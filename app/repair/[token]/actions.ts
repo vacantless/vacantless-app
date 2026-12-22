@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveScheduleToken, recomputeCombinedAvailability } from "@/lib/visit-units-server";
 import { timeStrToMinutes } from "@/lib/booking";
+import { validateFixAnswer } from "@/lib/visit-outcome";
+import { recordFixAnswer, torontoToday } from "@/lib/visit-outcome-server";
 import {
   validateDayWindow,
   normalizeWindows,
@@ -122,4 +124,26 @@ export async function answerVisitMove(formData: FormData) {
     .eq("id", view.unitId);
   if (error) redirect(path(token, "error"));
   redirect(path(token, answer === "yes" ? "move_yes" : "move_no"));
+}
+
+// S882c: "Is it fixed?" after a job is closed. The tenant answers on the same
+// link they used to pick times. Yes stamps the job as confirmed fixed. No keeps
+// their words and reopens the job for the landlord. Nothing is sent from here
+// and no technician is told: the landlord decides what happens next.
+export async function answerFixCheck(formData: FormData) {
+  const token = String(formData.get("token") ?? "").trim();
+  if (!token) redirect("/repair/invalid?status=invalid");
+  const check = validateFixAnswer(String(formData.get("answer") ?? ""), String(formData.get("words") ?? ""));
+  if (!check.ok) redirect(path(token, check.code === "words" ? "fix_words" : "error"));
+  const admin = createAdminClient();
+  if (!admin) redirect(path(token, "error"));
+  const result = await recordFixAnswer(admin, {
+    token,
+    answer: check.value.answer,
+    words: check.value.words,
+    today: torontoToday(),
+    nowIso: new Date().toISOString(),
+  });
+  if (!result.ok) redirect(path(token, result.code === "invalid" ? "invalid" : result.code === "not_open" ? "fix_closed" : "error"));
+  redirect(path(token, result.answer === "yes" ? "fix_yes" : "fix_no"));
 }

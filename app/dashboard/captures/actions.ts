@@ -14,7 +14,8 @@ import {
   canResendSenderConfirm,
 } from "@/lib/email-ingest";
 import { sendSenderConfirmation } from "@/lib/email";
-import { normalizePendingDocId } from "@/lib/asset-capture";
+import { normalizePendingDocId, plateFieldsToQuery, scanExpensePrefillFromQuery, type AssetDraft } from "@/lib/asset-capture";
+import { costPlan, decideCost } from "@/lib/work-order-invoice-match";
 import { retentionUntil } from "@/lib/document-retention";
 import { DOCUMENTS_BUCKET } from "@/lib/documents-server";
 
@@ -255,4 +256,99 @@ export async function discardCapture(formData: FormData) {
 
   revalidatePath(BASE);
   redirect(`${BASE}?review=discarded`);
+}
+
+/** S882c: file a receipt or invoice capture on a repair job. One tap attaches
+ * the document to the job and makes the invoice total the job's cost. It does
+ * NOT create an expense: the expense report counts a job's cost already, so a
+ * second expense row for the same invoice would be counted twice. When the job
+ * already shows a different cost the landlord must choose to add or replace.
+ *
+ * The amount is read again from the stored capture, never from the form. The
+ * document update is guarded to a pending, unlinked capture in the caller's
+ * account and must change exactly one row, so a stale or repeated tap does
+ * nothing. Needs manage_work_orders as well: it changes a job's cost. */
+export async function attachCaptureToJob(formData: FormData) {
+  const org = await gateEmailCapture();
+  await requireCapability("manage_work_orders", `${BASE}?forbidden=1`);
+  const docId = normalizePendingDocId(formData.get("doc_id"));
+  const jobId = normalizePendingDocId(formData.get("work_order_id"));
+  if (!docId || !jobId) redirect(`${BASE}?review=error`);
+
+  const supabase = createClient();
+  const { data: doc, error: docErr } = await supabase
+    .from("documents")
+    .select("id, ingest_draft, property_id")
+    .eq("id", docId)
+    .eq("organization_id", org.id)
+    .not("pending_until", "is", null)
+    .is("appliance_id", null)
+    .is("expense_id", null)
+    .is("work_order_id", null)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (docErr) redirect(`${BASE}?review=error`);
+  if (!doc) redirect(`${BASE}?review=gone`);
+
+  const { data: job, error: jobErr } = await supabase
+    .from("work_orders")
+    .select("id, status, cost_cents, property_id")
+    .eq("id", jobId)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  if (jobErr) redirect(`${BASE}?review=error`);
+  const j = job as { id: string; status: string; cost_cents: number | null; property_id: string | null } | null;
+  if (!j || j.status === "cancelled") redirect(`${BASE}?review=job_gone`);
+
+  const raw = ((doc as { ingest_draft: unknown }).ingest_draft ?? null) as AssetDraft | null;
+  const draft = raw && (raw.kind === "plate" || raw.kind === "receipt") ? raw : null;
+  const read = draft ? scanExpensePrefillFromQuery(plateFieldsToQuery(draft)) : null;
+  const plan = costPlan(read?.total_cents ?? null, j.cost_cents);
+  // A job that already shows a different cost: stop BEFORE the document is
+  // linked unless the form carries the landlord's choice (add or replace) and
+  // the cost they were shown. A second invoice never replaces the first silently.
+  const shownRaw = String(formData.get("shown_cost_cents") ?? "").trim();
+  const shown = /^\d{1,12}$/.test(shownRaw) ? parseInt(shownRaw, 10) : null;
+  const decision = decideCost(plan, formData.get("cost_choice"), shown);
+  if (!decision.ok) redirect(`${BASE}?review=${decision.code}&doc=${docId}&job=${jobId}`);
+
+  // The document first: it is the guard. Exactly one row, or stop.
+  const nowIso = new Date().toISOString();
+  const { data: linked, error: linkErr } = await supabase
+    .from("documents")
+    .update({
+      work_order_id: j.id,
+      ...((doc as { property_id: string | null }).property_id == null && j.property_id ? { property_id: j.property_id } : {}),
+      doc_type: "receipt",
+      pending_until: null,
+      updated_at: nowIso,
+    })
+    .eq("id", docId)
+    .eq("organization_id", org.id)
+    .not("pending_until", "is", null)
+    .is("expense_id", null)
+    .is("work_order_id", null)
+    .select("id");
+  if (linkErr) redirect(`${BASE}?review=error`);
+  if (!linked || linked.length !== 1) redirect(`${BASE}?review=gone`);
+
+  if (decision.write) {
+    // Guarded on the cost that was read (and shown): if it changed in between,
+    // no row matches and the landlord is told to enter it on the job.
+    const base = supabase
+      .from("work_orders")
+      .update({ cost_cents: decision.write.cents, updated_at: nowIso })
+      .eq("id", j.id)
+      .eq("organization_id", org.id);
+    const guarded = decision.write.expect == null ? base.is("cost_cents", null) : base.eq("cost_cents", decision.write.expect);
+    const { data: costRows, error: costErr } = await guarded.select("id");
+    if (costErr || !costRows || costRows.length !== 1) {
+      revalidatePath(BASE);
+      redirect(`${BASE}?review=job_filed_no_cost`);
+    }
+  }
+
+  revalidatePath(BASE);
+  revalidatePath("/dashboard/maintenance");
+  redirect(`${BASE}?review=${plan.kind === "none" ? "job_filed_doc" : "job_filed"}`);
 }

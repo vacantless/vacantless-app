@@ -55,6 +55,8 @@ import {
   MAX_PHOTOS_PER_WORK_ORDER,
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
+import { fixCheckInDoneEmail, appendHistory } from "@/lib/visit-outcome";
+import { ensureFixCheckToken, clearBookedDates, releaseVisitForEndedOffer, guardedVisitWrite } from "@/lib/visit-outcome-server";
 import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
 import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, checkNotice, type VisitWindow } from "@/lib/building-visit-server";
 import { classifyMove, headsUpCheck, headsUpMinutes, isoDateInTz } from "@/lib/entry-notice";
@@ -530,9 +532,12 @@ export async function setWorkOrderStatus(formData: FormData) {
   if (!id || !to) redirect(BASE);
 
   const supabase = createClient();
+  const statusOrg = await getCurrentOrg();
+  if (!statusOrg) redirect(`${BASE}?wo=forbidden`);
   const { data: row } = await supabase
     .from("work_orders")
-    .select("status, completed_on, tenancy_id")
+    .select("status, completed_on, tenancy_id, property_id, building_key")
+    .eq("organization_id", statusOrg.id)
     .eq("id", id)
     .maybeSingle();
   if (!row) redirect(`${BASE}?wo=notfound`);
@@ -547,14 +552,28 @@ export async function setWorkOrderStatus(formData: FormData) {
   const check = validateStatusChange(row.status as string, to, completedOn);
   if (!check.ok) redirect(`${BASE}?wo=${check.code}`);
 
-  await supabase
+  const { error: statusErr } = await supabase
     .from("work_orders")
     .update({
       status: check.value.status,
       completed_on: check.value.completedOn,
       updated_at: new Date().toISOString(),
     })
+    .eq("organization_id", statusOrg.id)
     .eq("id", id);
+  if (statusErr) redirect(`${BASE}?outcome=save_failed#wo-${id}`);
+
+  // S882c: a closed job with a tenant keeps a link that lasts through the
+  // "Is it fixed?" window (best-effort; the landlord can also make one).
+  const closing = row as { tenancy_id: string | null; property_id: string | null; building_key: string | null };
+  if (check.value.status === "completed" && (closing.tenancy_id || (!closing.property_id && closing.building_key))) {
+    await ensureFixCheckToken(supabase, {
+      orgId: statusOrg.id,
+      workOrderId: id,
+      nowMs: Date.now(),
+      newToken: () => randomBytes(24).toString("base64url"),
+    });
+  }
 
   // S881w: property memory keeps up with the work.
   await refreshFactsForCurrentOrg();
@@ -1198,6 +1217,7 @@ export async function completeDispatch(formData: FormData) {
   const { data: updated } = await supabase
     .from("work_order_dispatches")
     .update({ dispatch_status: "completed", completed_at: now, updated_at: now })
+    .eq("organization_id", org.id)
     .eq("id", id)
     .eq("dispatch_status", "scheduled")
     .select("id, work_order_id, quote_cents");
@@ -1212,20 +1232,44 @@ export async function completeDispatch(formData: FormData) {
       timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
     }).format(new Date());
     const { data: woRow } = await supabase
-      .from("work_orders").select("cost_cents, status").eq("id", d.work_order_id).maybeSingle();
+      .from("work_orders").select("cost_cents, status").eq("organization_id", org.id).eq("id", d.work_order_id).maybeSingle();
     const wo = woRow as { cost_cents: number | null; status: string } | null;
+    // S882c: the tenant is told "done" only when the job really closed. A
+    // failed write stops here, before any email.
+    let jobClosed = false;
     if (wo && wo.status !== "cancelled") {
-      await supabase
+      const { error: closeErr } = await supabase
         .from("work_orders")
         .update({
           status: "completed",
           completed_on: today,
           ...(wo.cost_cents == null && d.quote_cents != null ? { cost_cents: d.quote_cents } : {}),
         })
+        .eq("organization_id", org.id)
         .eq("id", d.work_order_id);
+      if (closeErr) {
+        revalidatePath(BASE);
+        redirect(`${BASE}?disp=completed_job_open#wo-${d.work_order_id}`);
+      }
+      jobClosed = true;
     }
     const ctx = await dispatchPartyContext(supabase, d.work_order_id);
-    if (ctx.tenantEmail) {
+    if (jobClosed && ctx.tenantEmail) {
+      // S882c: the "Is it fixed?" link rides along only when switched on
+      // (FIX_CHECK_IN_DONE_EMAIL, off by default). The page behind the link
+      // works either way; the landlord can also copy the link from the job.
+      // The link is kept alive through the window either way, so the landlord
+      // can send it by hand.
+      let fixAction: { label: string; url: string } | null = null;
+      const fixToken = await ensureFixCheckToken(supabase, {
+        orgId: org.id,
+        workOrderId: d.work_order_id,
+        nowMs: Date.now(),
+        newToken: () => randomBytes(24).toString("base64url"),
+      });
+      if (fixToken && fixCheckInDoneEmail(process.env)) {
+        fixAction = { label: "Tell us if it is fixed", url: `${APP_URL}/repair/${fixToken}` };
+      }
       await sendOrgNotification({
         client: supabase,
         org: notifyOrgOf(org),
@@ -1237,6 +1281,7 @@ export async function completeDispatch(formData: FormData) {
           tenant_first_name: firstWord(ctx.tenantName),
           job_title: ctx.jobTitle,
         },
+        action: fixAction,
       });
     }
   }
@@ -1260,6 +1305,7 @@ export async function cancelDispatch(formData: FormData) {
   const { data: updated } = await supabase
     .from("work_order_dispatches")
     .update({ dispatch_status: "cancelled", updated_at: now })
+    .eq("organization_id", org.id)
     .eq("id", id)
     .in("dispatch_status", ACTIVE_DISPATCH_STATUSES as unknown as string[])
     .select("id, work_order_id, trade_email_snapshot, trade_name_snapshot");
@@ -1270,7 +1316,23 @@ export async function cancelDispatch(formData: FormData) {
     trade_email_snapshot: string | null;
     trade_name_snapshot: string | null;
   }) : null;
+  let toldDay: string | null = null;
   if (d) {
+    // S882c: a cancelled offer does not leave its booked day on the job.
+    const jobDateCleared = await clearBookedDates(supabase, {
+      orgId: org.id,
+      workOrderId: d.work_order_id,
+      nowIso: now,
+      job: true,
+      offer: false,
+    });
+    if (!jobDateCleared) console.error("cancelDispatch: could not clear the job's booked day", d.work_order_id);
+    // S882c: a visit confirmed with that trade is off too, or the tenant keeps
+    // getting reminders for a visit with no trade. Nobody is messaged here:
+    // the landlord is shown the day the tenant was told.
+    const released = await releaseVisitForEndedOffer(supabase, { orgId: org.id, workOrderId: d.work_order_id, nowIso: now, reason: "offer_cancelled" });
+    if (!released.ok) console.error("cancelDispatch: could not release the confirmed visit", d.work_order_id);
+    toldDay = released.toldDay;
     const ctx = await dispatchPartyContext(supabase, d.work_order_id);
     await sendOrgNotification({
       client: supabase,
@@ -1287,6 +1349,7 @@ export async function cancelDispatch(formData: FormData) {
   }
 
   revalidatePath(BASE);
+  if (d && toldDay) redirect(`${BASE}?disp=cancelled_told&told=${toldDay}#wo-${d.work_order_id}`);
   redirect(`${BASE}?disp=${d ? "cancelled" : "wrong_state"}`);
 }
 
@@ -1355,10 +1418,17 @@ export async function sendToStandin(formData: FormData) {
     const { data: pulled } = await supabase
       .from("work_order_dispatches")
       .update({ dispatch_status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("organization_id", org.id)
       .eq("id", latest!.id)
       .in("dispatch_status", ACTIVE_DISPATCH_STATUSES as unknown as string[])
       .select("id");
     if (!pulled || pulled.length === 0) redirect(`${BASE}?disp=wrong_state#wo-${workOrderId}`);
+    // S882c: the old trade's booked day and confirmed visit go with the offer.
+    // The landlord's job card then says which day the tenant was told.
+    const standinNow = new Date().toISOString();
+    const standinDates = await clearBookedDates(supabase, { orgId: org.id, workOrderId, nowIso: standinNow, job: true, offer: false });
+    const standinVisit = await releaseVisitForEndedOffer(supabase, { orgId: org.id, workOrderId, nowIso: standinNow, reason: "sent_to_standin" });
+    if (!standinDates || !standinVisit.ok) console.error("sendToStandin: could not clear the old booking", workOrderId);
     const ctx = await dispatchPartyContext(supabase, workOrderId);
     await sendOrgNotification({
       client: supabase,
@@ -1821,10 +1891,25 @@ export async function clearAppointment(formData: FormData) {
       chosen_start_minute: null,
       chosen_end_minute: null,
       status: "collecting",
+      trade_confirmed_at: null,
+      // S882c: a new time gets its own reminders.
+      ...REMINDER_RESET,
       updated_at: new Date().toISOString(),
     })
+    .eq("organization_id", org.id)
     .eq("id", appt.id);
   if (error) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
+
+  // S882c: the old day must not stay on the job or on the open offer, or the
+  // job still looks booked.
+  const datesCleared = await clearBookedDates(supabase, {
+    orgId: org.id,
+    workOrderId,
+    nowIso: new Date().toISOString(),
+    job: true,
+    offer: true,
+  });
+  if (!datesCleared) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
 
   revalidatePath(BASE);
   redirect(`${BASE}?sched=cleared#sched-${workOrderId}`);
@@ -2043,22 +2128,23 @@ async function applyBuildingTime(
     : "first";
   if (kind === "same") return "visit_same";
 
-  const history = Array.isArray(c?.history) ? (c!.history as unknown[]) : [];
   const nowIso = new Date(nowMs).toISOString();
-  const { error } = await supabase
-    .from("work_order_appointments")
-    .update({
+  // S882c: the history is added to on the row as it is now, under the same
+  // updated_at guard and the same cap as the visit outcome code, so this write
+  // cannot drop an outcome or a tenant's answer saved a moment earlier.
+  const moved = await guardedVisitWrite<true>(supabase, { orgId: org.id, appointmentId, nowIso }, (row) => ({
+    payload: {
       chosen_date: w.date,
       chosen_start_minute: w.start,
       chosen_end_minute: w.end,
       status: "confirmed",
       trade_confirmed_at: nowIso,
-      history: old ? [...history, { ...old, replaced_at: nowIso }].slice(-20) : history,
+      ...(old ? { history: appendHistory(row.history, { ...old, replaced_at: nowIso }) } : {}),
       ...REMINDER_RESET,
-      updated_at: nowIso,
-    })
-    .eq("id", appointmentId);
-  if (error) return "save_failed";
+    },
+    result: true,
+  }));
+  if (!moved.ok) return "save_failed";
 
   await supabase.from("work_orders").update({ scheduled_for: w.date }).eq("id", workOrderId);
   // S866: jobs added to this visit move with it.
@@ -2310,23 +2396,30 @@ export async function cancelBuildingVisit(formData: FormData) {
   const c = cur as { chosen_date: string | null; chosen_start_minute: number | null; chosen_end_minute: number | null; history: unknown } | null;
   if (!c?.chosen_date) redirect(`${BASE}?sched=visit_nothing#sched-${workOrderId}`);
   const nowIso = new Date().toISOString();
-  const history = Array.isArray(c!.history) ? (c!.history as unknown[]) : [];
-  await supabase
-    .from("work_order_appointments")
-    .update({
+  // S882c: guarded append, same cap as the outcome code (see applyBuildingTime).
+  const dropped = await guardedVisitWrite<true>(supabase, { orgId: org.id, appointmentId: appt.id, nowIso }, (row) => ({
+    payload: {
       chosen_date: null,
       chosen_start_minute: null,
       chosen_end_minute: null,
       status: "collecting",
       trade_confirmed_at: null,
-      history: [...history, { date: c!.chosen_date, start: c!.chosen_start_minute, end: c!.chosen_end_minute, cancelled_at: nowIso }].slice(-20),
+      history: appendHistory(row.history, { date: c!.chosen_date, start: c!.chosen_start_minute, end: c!.chosen_end_minute, cancelled_at: nowIso }),
       ...REMINDER_RESET,
-      updated_at: nowIso,
-    })
-    .eq("id", appt.id);
-  await supabase.from("work_orders").update({ scheduled_for: null }).eq("id", workOrderId);
+    },
+    result: true,
+  }));
+  if (!dropped.ok) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
+  // S882c: the job and the open offer lose the old day too, each write checked.
+  const visitDatesCleared = await clearBookedDates(supabase, { orgId: org.id, workOrderId, nowIso, job: true, offer: true });
+  if (!visitDatesCleared) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
   // S866: added jobs stay on the visit and are rebooked with it.
-  await supabase.from("work_orders").update({ scheduled_for: null }).eq("visit_appointment_id", appt.id);
+  const { error: foldedErr } = await supabase
+    .from("work_orders")
+    .update({ scheduled_for: null })
+    .eq("organization_id", org.id)
+    .eq("visit_appointment_id", appt.id);
+  if (foldedErr) redirect(`${BASE}?sched=save_failed#sched-${workOrderId}`);
   await supabase
     .from("work_order_appointment_units")
     .update({
@@ -2341,6 +2434,7 @@ export async function cancelBuildingVisit(formData: FormData) {
       blocker_asked_at: null,
       updated_at: nowIso,
     })
+    .eq("organization_id", org.id)
     .eq("appointment_id", appt.id);
   const units = await ensureVisitUnits(supabase as any, org.id, appt.id, wo!.building_key as string);
   const links = new Map<string, string>();
