@@ -5,6 +5,7 @@ import { buildWhoPaid, isBusinessDay, ontarioHolidays, owesFor, settleUntilFor, 
 import { whoPaidHeadline } from "../lib/who-paid-server";
 import {
   LATE_RENT_DEFAULTS,
+  LATE_RENT_MONITORING_SINCE,
   LATE_RENT_SWEEP_REGISTERED,
   carriedForward,
   cleanLateRentSettings,
@@ -48,6 +49,8 @@ type World = {
   /** No payment was ever recorded on these leases. By default each has an old one. */
   neverPaid?: boolean;
   sending?: boolean;
+  /** When every ledger row was typed in (rent_payments.created_at). */
+  enteredAt?: string;
 };
 const copySeen: string[] = [];
 function decide(today: string, w: World = {}): LateRentDecision[] {
@@ -71,7 +74,7 @@ function decide(today: string, w: World = {}): LateRentDecision[] {
   ];
   const out = decideLateRent({
     orgId: "org1",
-    history,
+    history: w.enteredAt ? history.map((x) => ({ ...x, createdAt: w.enteredAt })) : history,
     returnHistory: given.returns.map((r) => ({ tenancyId: r.tenancyId, incurredOn: r.incurredOn })),
     sending: w.sending,
     picture: buildWhoPaid({ ...base, month, waiting: w.waiting ?? [] }),
@@ -193,7 +196,7 @@ assert.equal(over.owingCents, 0);
 const off = one("2027-01-10", { settings: { enabled: false } });
 assert.equal(off.action, "none");
 assert.equal(off.reason, "off");
-assert.equal(off.words, "Late rent notices are off.");
+assert.equal(off.words, null, "the page says it once above the list");
 
 // ---- Partial payment: what came in and what is owing ------------------------
 const part = one("2027-01-03", { payments: [p({ amountCents: 50000 })] });
@@ -210,7 +213,14 @@ assert.equal(back.action, "tell");
 assert.equal(back.owingCents, 125000);
 assert.equal(back.paidCents, 0);
 const backMsg = lateRentMessage({ month: JAN, items: [back] });
-assert.ok(backMsg.body.includes("- 12 Elm St, Unit 1, Ava Lee: The bank sent a payment back. $1,250 is owing."), backMsg.body);
+// Gate round 4, item 2: a return a person typed never says "owing" and never blames the bank.
+assert.ok(backMsg.body.includes("- 12 Elm St, Unit 1, Ava Lee: A payment came back. $1,250 is not recorded as paid."), backMsg.body);
+assert.ok(!/owing/.test(backMsg.body));
+assert.equal(back.returnedByBank, false);
+// A return the bank itself reported keeps the plain statement.
+const bankBack = one("2027-01-06", { tenancies: [t({ rail: "rotessa" })], returns: [{ tenancyId: "t1", incurredOn: "2027-01-05", note: "NSF" }] });
+assert.equal(bankBack.returnedByBank, true);
+assert.equal(lateRentLine(bankBack), "12 Elm St, Unit 1, Ava Lee: The bank sent a payment back. $1,250 is owing.");
 assert.equal(back.returned, true);
 
 // ---- Wait: a bank debit is still settling -----------------------------------
@@ -251,7 +261,7 @@ const held: WhoPaidWaiting[] = [{ id: "w1", counterpartyName: "Ava Lee", amountC
 const waitHeld = one("2027-01-03", { waiting: held });
 assert.equal(waitHeld.action, "wait");
 assert.equal(waitHeld.reason, "holding");
-assert.equal(waitHeld.words, "An e-Transfer of $1,250 from Ava Lee is waiting for you. It may be this rent. No notice is sent before Jan 7.");
+assert.equal(waitHeld.words, "An e-Transfer of $1,250 is waiting for you. It may be this rent. No notice is sent before Jan 7.");
 // Gate 4: a held e-Transfer a few dollars short, or for part of the rent, may be this rent.
 assert.equal(one("2027-01-03", { waiting: [{ ...held[0], amountCents: 124700 }] }).action, "wait");
 assert.equal(one("2027-01-03", { waiting: [{ ...held[0], amountCents: 115000 }] }).action, "wait");
@@ -259,7 +269,7 @@ const big = t({ rentCents: 200000 });
 assert.equal(one("2027-01-03", { tenancies: [big], waiting: [{ ...held[0], amountCents: 199000 }] }).action, "wait");
 const halves = one("2027-01-03", { tenancies: [big], waiting: [{ ...held[0], amountCents: 100000 }, { ...held[0], id: "w2", amountCents: 100000, counterpartyName: "Sam Roy" }] });
 assert.equal(halves.action, "wait");
-assert.equal(halves.unknowns.length, 2);
+assert.equal(halves.unknowns.length, 1, "the sender is not named, so two equal halves read as one sentence");
 // A held e-Transfer far bigger than anything this lease could be paying is not this rent.
 assert.equal(one("2027-01-03", { waiting: [{ ...held[0], amountCents: 900000 }] }).action, "tell");
 // Suggested for this lease: wait whatever the amount.
@@ -270,7 +280,7 @@ assert.equal(one("2027-01-03", { waiting: [{ ...held[0], suggestedTenancyId: "t9
 const heldLate = one("2027-01-07", { waiting: held });
 assert.equal(heldLate.action, "tell");
 assert.equal(heldLate.unsure, true);
-assert.equal(lateRentLine(heldLate), "12 Elm St, Unit 1, Ava Lee: $1,250 is not recorded as paid. An e-Transfer of $1,250 from Ava Lee is waiting for you. It may be this rent.");
+assert.equal(lateRentLine(heldLate), "12 Elm St, Unit 1, Ava Lee: $1,250 is not recorded as paid. An e-Transfer of $1,250 is waiting for you. It may be this rent.");
 
 // ---- Wait: bank transactions imported and not reviewed ----------------------
 const bank = one("2027-01-03", { bankCredits: [{ amountCents: 125000, postedOn: "2027-01-02" }] });
@@ -337,10 +347,70 @@ assert.equal(noLedger([], "2027-01-10").reason, "not_recorded_here");
 assert.equal(noLedger([p({ periodMonth: DEC, paidOn: "2026-12-01" })], "2027-01-10").action, "tell");
 // One payment ever is enough for the lease to be watched.
 assert.equal(one("2027-01-10", { prevUnpaid: true }).action, "tell");
-// A lease with a bank debit set up is recorded here, payment or not.
-assert.equal(one("2027-01-14", { neverPaid: true, prevUnpaid: true, tenancies: [t({ rail: "stripe" })] }).action, "tell");
+// Gate round 4, item 3: a bank debit that is only set up is not a recorded payment. Its first debit may be next month.
+const railNew = one("2027-01-14", { neverPaid: true, prevUnpaid: true, tenancies: [t({ rail: "stripe" })] });
+assert.equal(railNew.action, "none");
+assert.equal(railNew.reason, "not_recorded_here");
+// Once one debit has been recorded, the lease is watched as before.
+assert.equal(one("2027-01-14", { prevUnpaid: true, tenancies: [t({ rail: "stripe" })] }).action, "tell");
 // A payment the bank sent back is real whatever the ledger holds.
 assert.equal(one("2027-01-10", { neverPaid: true, prevUnpaid: true, tenancies: [t({ rail: "rotessa" })], returns: [{ tenancyId: "t1", incurredOn: "2027-01-05", note: "NSF" }] }).action, "tell");
+// Gate round 4, item 2: a return a person typed does not make a never-recorded lease late.
+const typedReturn = one("2027-01-10", { neverPaid: true, prevUnpaid: true, returns: [{ tenancyId: "t1", incurredOn: "2027-01-05", note: null, byHand: true }] });
+assert.equal(typedReturn.action, "none");
+assert.equal(typedReturn.reason, "not_recorded_here");
+
+// ---- Gate round 4, item 1: a month is judged only once a payment is recorded for it or an earlier one ----
+const FEB1 = "2027-02-01";
+const big41 = t({ rentCents: 410000 });
+// The first payment ever arrives on Jan 25 and is filed to February.
+const febOnly = (amountCents: number) => [p({ id: "f1", amountCents, periodMonth: FEB1, paidOn: "2027-01-25" })];
+const jan25 = one("2027-01-25", { tenancies: [big41], payments: febOnly(410000), neverPaid: true, prevUnpaid: true });
+assert.equal(jan25.action, "none", "January is not late because February was paid early");
+assert.equal(jan25.reason, "not_recorded_here");
+assert.equal(jan25.words, "Rent is not being recorded here.");
+// A first payment that is part of February: the Feb 3 notice is about February only.
+const feb3 = one("2027-02-03", { tenancies: [big41], payments: febOnly(200000), neverPaid: true, prevUnpaid: true, month: FEB1 });
+assert.equal(feb3.action, "tell");
+assert.equal(feb3.lastMonthOwingCents, 0);
+assert.equal(lateRentLine(feb3), "12 Elm St, Unit 1, Ava Lee: $2,000 came in. $2,100 is not recorded as paid.");
+// Who paid says the same thing: January is "not recorded here", never unpaid.
+const janPic = buildWhoPaid({ month: JAN, today: "2027-01-25", tenancies: [big41], payments: febOnly(410000), returns: [], waiting: [], firstRecorded: { t1: FEB1 } });
+assert.equal(janPic.lines[0].status, "not_recorded");
+assert.equal(WHO_PAID_STATUS_WORDS.not_recorded, "Not recorded here");
+assert.equal(janPic.lines[0].note, "Rent is not being recorded here.");
+assert.equal(janPic.lines[0].owingCents, 0);
+assert.equal(janPic.owingCents, 0);
+assert.equal(janPic.expectedCents, 0);
+assert.equal(whoPaidHeadline(janPic, "January 2027", rentDollars), null);
+assert.equal(decideLateRent({ picture: janPic, previous: null, today: "2027-01-25", settings: LATE_RENT_DEFAULTS, marks: [] })[0].reason, "not_recorded_here");
+// February, the first recorded month, is judged as usual.
+const febPic = buildWhoPaid({ month: FEB1, today: "2027-02-03", tenancies: [big41], payments: febOnly(200000), returns: [], waiting: [], firstRecorded: { t1: FEB1 } });
+assert.equal(febPic.lines[0].status, "part");
+// A lease with no payment at all, and one missing from the map: not recorded. A recorded earlier month: judged.
+const firstPic = (firstRecorded: Record<string, string | null>, returns: Ret[] = []) =>
+  buildWhoPaid({ month: JAN, today: "2027-01-10", tenancies: [t()], payments: [], returns, waiting: [], firstRecorded }).lines[0].status;
+assert.equal(firstPic({ t1: null }), "not_recorded");
+assert.equal(firstPic({}), "not_recorded");
+assert.equal(firstPic({ t1: "2026-06-01" }), "late");
+assert.equal(firstPic({ t1: JAN }), "late");
+// A return a person typed does not change it; a return from the bank itself does.
+assert.equal(firstPic({}, [{ tenancyId: "t1", incurredOn: "2027-01-05", note: null, byHand: true }]), "not_recorded");
+assert.equal(firstPic({}, [{ tenancyId: "t1", incurredOn: "2027-01-05", note: "NSF" }]), "returned");
+// Without the map nothing changes.
+assert.equal(buildWhoPaid({ month: JAN, today: "2027-01-10", tenancies: [t()], payments: [], returns: [], waiting: [] }).lines[0].status, "late");
+
+// ---- Gate round 4, item 4: a first payment dated Dec 30 and filed to December ------
+const dec30Filed = one("2027-01-03", { payments: [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-30" })], neverPaid: true });
+assert.equal(dec30Filed.action, "wait");
+assert.equal(dec30Filed.reason, "holding");
+assert.equal(dec30Filed.words, "A payment dated Dec 30 is recorded for last month. It may be this rent. No notice is sent before Jan 7.");
+assert.equal(one("2027-01-07", { payments: [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-30" })], neverPaid: true }).action, "tell");
+// Paid on Dec 19 or earlier is last month's rent, plainly.
+assert.equal(one("2027-01-03", { payments: [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-19" })] }).action, "tell");
+// Something is already recorded for January: the December payment is not in question.
+assert.ok(!(one("2027-01-03", { payments: [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-30" }), p({ amountCents: 50000 })] }).words ?? "").includes("recorded for last month"));
+
 // The notice never says rent is owing or owed, unless the bank sent a payment back.
 for (const x of [jan3, part, heldLate]) assert.ok(!/\bow(ing|es|ed)\b/i.test(lateRentLine(x)), lateRentLine(x));
 
@@ -486,34 +556,59 @@ const noRent = one("2027-01-10", { tenancies: [t({ rentCents: null })] });
 assert.equal(noRent.action, "none");
 assert.equal(noRent.unsure, true);
 
-// ---- Month boundaries: Dec 31 to Jan 3 --------------------------------------
-const decMarks = [mark("first", "2026-12-03", DEC), mark("second", "2026-12-07", DEC)];
-const dec31 = one("2026-12-31", { marks: decMarks });
-assert.equal(dec31.action, "none");
-assert.equal(dec31.reason, "told_twice");
-// Jan 1 and Jan 2: January is not late yet, and December's marks do not carry over.
-assert.equal(one("2027-01-01", { marks: decMarks }).reason, "not_due");
-assert.equal(one("2027-01-02", { marks: decMarks }).reason, "before_first_day");
-// Jan 3: a new first notice for January, which names December too.
-const newYear = one("2027-01-03", { marks: decMarks, prevUnpaid: true });
-assert.equal(newYear.action, "tell");
-assert.equal(newYear.stage, "first");
-assert.equal(newYear.lastMonthOwingCents, 125000);
-assert.equal(lateRentLine(newYear), "12 Elm St, Unit 1, Ava Lee: $1,250 is not recorded as paid. Last month also shows $1,250 not recorded as paid.");
-// Looking back at December from January: no new notice for a past month.
-const lookBack = one("2027-01-03", { marks: decMarks, month: DEC });
+// ---- Month boundaries: Jan 31 to Feb 3 (two months that are both monitored) ----
+const FEB = "2027-02-01";
+const janMarks = [mark("first", "2027-01-03", JAN), mark("second", "2027-01-07", JAN)];
+const jan31 = one("2027-01-31", { marks: janMarks });
+assert.equal(jan31.action, "none");
+assert.equal(jan31.reason, "told_twice");
+// Feb 1 and Feb 2: February is not late yet, and January's marks do not carry over.
+assert.equal(one("2027-02-01", { marks: janMarks, month: FEB }).reason, "not_due");
+assert.equal(one("2027-02-02", { marks: janMarks, month: FEB }).reason, "before_first_day");
+// Feb 3: a new first notice for February, which names January too.
+const newMonth = one("2027-02-03", { marks: janMarks, month: FEB, prevUnpaid: true });
+assert.equal(newMonth.action, "tell");
+assert.equal(newMonth.stage, "first");
+assert.equal(newMonth.lastMonthOwingCents, 125000);
+assert.equal(lateRentLine(newMonth), "12 Elm St, Unit 1, Ava Lee: $1,250 is not recorded as paid. Last month also shows $1,250 not recorded as paid.");
+// Looking back at January from February: no new notice for a past month.
+const lookBack = one("2027-02-03", { marks: janMarks, month: JAN });
 assert.equal(lookBack.action, "none");
 assert.equal(lookBack.reason, "past_month");
-assert.equal(lookBack.words, "You were told on Dec 3 and Dec 7.");
+assert.equal(lookBack.words, "You were told on Jan 3 and Jan 7.");
 // A first notice late in the month has no reminder date in the next month.
 assert.equal(one("2027-01-30", { marks: [mark("first", "2027-01-29")] }).words, "You were told on Jan 29.");
-// January paid, December still owing: stop, and say so.
-const decOwing = one("2027-01-05", { payments: [p()], prevUnpaid: true });
-assert.equal(decOwing.action, "stop");
-assert.equal(decOwing.words, "Last month still shows $1,250 not recorded as paid.");
-// December in hand: it is not brought up again.
-assert.equal(one("2027-01-03", { marks: [mark("in_hand", null, DEC)], prevUnpaid: true }).lastMonthOwingCents, 0);
-assert.equal(one("2027-01-03", { prevUnpaid: true }).lastMonthOwingCents, 125000);
+// February paid, January still not recorded: stop, and say so.
+const janOpen = one("2027-02-05", { payments: [p({ periodMonth: FEB, paidOn: "2027-02-01" })], month: FEB, prevUnpaid: true });
+assert.equal(janOpen.action, "stop");
+assert.equal(janOpen.words, "Last month still shows $1,250 not recorded as paid.");
+// January in hand: it is not brought up again.
+assert.equal(one("2027-02-03", { marks: [mark("in_hand", null, JAN)], month: FEB, prevUnpaid: true }).lastMonthOwingCents, 0);
+
+// ---- Round 4: Dec 31 to Jan 3, and no notice for a month before monitoring began ----
+assert.equal(LATE_RENT_MONITORING_SINCE, "2026-12-22");
+// Dec 22, the day the sweep is registered: December is 3 weeks old. Nobody is told about it, ever.
+for (const day of ["2026-12-22", "2026-12-23", "2026-12-31"]) {
+  const dec = one(day, { month: DEC });
+  assert.equal(dec.action, "none", day);
+  assert.equal(dec.reason, "before_monitoring", day);
+  assert.equal(dec.words, null, "and the page promises nothing for December");
+  assert.equal(planLateRentRun({ decisions: [dec], marks: [], settings: LATE_RENT_DEFAULTS, today: day, hour: 10 }).why, "nothing_due");
+}
+// Also with a returned payment, a part payment or a bank debit in December.
+assert.equal(one("2026-12-22", { month: DEC, returns: [{ tenancyId: "t1", incurredOn: "2026-12-10", note: "NSF" }], tenancies: [t({ rail: "rotessa" })] }).reason, "before_monitoring");
+assert.equal(one("2026-12-22", { month: DEC, payments: [p({ periodMonth: DEC, paidOn: "2026-12-02", amountCents: 50000 })] }).reason, "before_monitoring");
+// Paid, outside and in hand still read as they are.
+assert.equal(one("2026-12-22", { month: DEC, payments: [p({ periodMonth: DEC, paidOn: "2026-12-02" })] }).reason, "paid");
+// Jan 1 and 2: nothing yet. Jan 3: the first notice ever, for January only. December is not named.
+assert.equal(one("2027-01-01", { prevUnpaid: true }).reason, "not_due");
+assert.equal(one("2027-01-02", { prevUnpaid: true }).reason, "before_first_day");
+const newYear = one("2027-01-03", { prevUnpaid: true });
+assert.equal(newYear.action, "tell");
+assert.equal(newYear.lastMonthOwingCents, 0);
+assert.equal(lateRentLine(newYear), "12 Elm St, Unit 1, Ava Lee: $1,250 is not recorded as paid.");
+// January is the first month watched; a month that begins on or after the floor is judged.
+assert.equal(one("2027-01-03").action, "tell");
 
 // ---- Rent collected outside Vacantless --------------------------------------
 const outT = [t({ collectedOutside: true }), t({ id: "t2", address: "9 Oak Ave", tenantNames: ["Sam Roy"] })];
@@ -527,7 +622,7 @@ assert.equal(outPic.owingCents, 125000, "only the other lease is owing");
 assert.equal(outPic.counts.outside, 1);
 assert.equal(outPic.counts.late, 1);
 assert.equal(outPic.lines[outPic.lines.length - 1].tenancyId, "t1", "outside leases sort last");
-assert.equal(whoPaidHeadline(outPic, "January 2027", rentDollars), "0 of 1 paid for January 2027. $1,250 not recorded as paid.");
+assert.equal(whoPaidHeadline(outPic, "January 2027", rentDollars), "0 of 1 paid for January 2027. $1,250 not recorded as paid. 1 lease is collected outside Vacantless.");
 // Every lease outside: no headline at all, so nothing reads as unpaid.
 const allOut = buildWhoPaid({ month: JAN, today: "2027-01-10", tenancies: [t({ collectedOutside: true })], payments: [], returns: [], waiting: [] });
 assert.equal(whoPaidHeadline(allOut, "January 2027", rentDollars), null);
@@ -663,12 +758,12 @@ const nsf10 = [{ tenancyId: "t1", incurredOn: "2027-01-10", note: "NSF" }];
 assert.equal(one("2027-01-11", { tenancies: [t({ rail: "rotessa" })], marks: [handOn("2027-01-04")], returns: nsf10 }).action, "tell");
 assert.equal(one("2027-01-11", { tenancies: [t({ rail: "rotessa" })], marks: [handOn("2027-01-10")], returns: nsf10 }).reason, "in_hand");
 // The page promises a notice only when one can really be sent.
-assert.equal(LATE_RENT_SWEEP_REGISTERED, false, "the lead flips this when the sweep is registered");
+assert.equal(LATE_RENT_SWEEP_REGISTERED, true, "registered in round 4");
 assert.equal(one("2027-01-02", { sending: false }).words, null);
 assert.equal(one("2027-01-03", { sending: false }).words, null);
 assert.equal(one("2027-01-03", { sending: false }).action, "tell", "the decision itself does not change");
 assert.equal(one("2027-01-04", { sending: false, marks: [mark("first", "2027-01-03")] }).words, "You were told on Jan 3.");
-assert.equal(one("2027-01-03", { sending: false, waiting: held }).words, "An e-Transfer of $1,250 from Ava Lee is waiting for you. It may be this rent.");
+assert.equal(one("2027-01-03", { sending: false, waiting: held }).words, "An e-Transfer of $1,250 is waiting for you. It may be this rent.");
 // A send that began and was never confirmed is not sent again, and the page says so.
 const unconfirmed = one("2027-01-04", { marks: [{ ...mark("first", "2027-01-03"), unconfirmed: true }] });
 assert.equal(unconfirmed.action, "none");
@@ -703,6 +798,12 @@ assert.ok(msg.body.includes("- 12 Elm St, Unit 1, Ava Lee: $1,250 is not recorde
 assert.ok(msg.body.includes("- 9 Oak Ave, Sam Roy and Jo Roy: $500 came in. $750 is not recorded as paid."));
 assert.ok(!msg.body.includes("4 Pine Rd"), "the outside lease is never in the message");
 assert.ok(msg.body.includes("Vacantless has not contacted your tenants."));
+// Gate round 4, item 10: one short sentence about leases collected outside Vacantless.
+assert.ok(msg.body.includes("Do you collect a rent outside Vacantless? Mark that lease on Who paid."));
+// Item 9: an e-Transfer's sender is never named: they may be nobody on the lease.
+const strangerHeld = one("2027-01-07", { waiting: [{ ...held[0], counterpartyName: "Zed Stranger" }] });
+assert.ok(!lateRentMessage({ month: JAN, items: [strangerHeld] }).body.includes("Stranger"));
+assert.ok(!(strangerHeld.words ?? "").includes("Stranger"));
 assert.ok(msg.body.includes("To stop notices for a lease, press I have this in hand. That stops them for this month only."));
 const single = lateRentMessage({ month: JAN, items: [jan3] });
 assert.equal(single.subject, "Rent not recorded in full: 12 Elm St, Unit 1, Ava Lee");
@@ -775,5 +876,109 @@ assert.ok(/add column if not exists rent_collected_outside boolean not null defa
 assert.ok(migration.includes("primary key (organization_id, tenancy_id, period_month, stage)"));
 assert.ok(migration.includes("enable row level security") && migration.includes("revoke all on public.late_rent_notices from anon"));
 assert.ok(!/\bdrop (table|column)\b|alter policy|to anon|grant .* to anon/i.test(migration), "additive, and nothing widened");
+
+// ---- Final gate A: never a false all-clear -----------------------------------------
+const head = (tenancies: WhoPaidTenancy[], payments: WhoPaidPayment[], firstRecorded: Record<string, string | null>) =>
+  whoPaidHeadline(buildWhoPaid({ month: JAN, today: "2027-01-10", tenancies, payments, returns: [], waiting: [], firstRecorded }), "January 2027", rentDollars);
+const tA = t();
+const tB = t({ id: "t2", address: "9 Oak Ave" });
+const tC = t({ id: "t3", address: "4 Pine Rd" });
+// One paid lease and one with nothing recorded: not "Everyone has paid".
+assert.equal(head([tA, tB], [p()], { t1: JAN }), "1 of 1 paid for January 2027. 1 lease is not recorded here.");
+assert.equal(head([tA, tB, tC], [p()], { t1: JAN }), "1 of 1 paid for January 2027. 2 leases are not recorded here.");
+// The same care for a lease collected outside Vacantless.
+assert.equal(head([tA, { ...tB, collectedOutside: true }], [p()], { t1: JAN, t2: JAN }), "1 of 1 paid for January 2027. 1 lease is collected outside Vacantless.");
+assert.equal(head([tA, { ...tB, collectedOutside: true }, { ...tC, collectedOutside: true }], [p()], { t1: JAN }), "1 of 1 paid for January 2027. 2 leases are collected outside Vacantless.");
+// And for a return that is unclear, and a move-out date that passed.
+assert.ok(!/Every/.test(whoPaidHeadline(tied, "January 2027", rentDollars) ?? ""));
+assert.equal(head([tA, { ...tB, moveOutDate: "2026-12-20" }], [p()], { t1: JAN, t2: "2026-06-01" }), "1 of 1 paid for January 2027. 1 lease has a move-out date that passed.");
+// "Everyone" only when every lease in view is paid.
+assert.equal(head([tA, tB], [p(), p({ id: "p2", tenancyId: "t2" })], { t1: JAN, t2: JAN }), "Everyone has paid for January 2027.");
+assert.equal(head([tA, tB], [p()], { t1: JAN, t2: JAN }), "1 of 2 paid for January 2027. $1,250 not recorded as paid.");
+// The page uses the same words as Today.
+const pageHead = readFileSync("app/dashboard/rent/who-paid/page.tsx", "utf8");
+assert.ok(pageHead.includes('const headline = whoPaidHeadline(picture, monthWords(month), formatMoneyCents) ?? "";') && !pageHead.includes("Everyone has paid"));
+// Final gate, item 6: the page says "owing" only for a return the bank reported.
+assert.equal((pageHead.match(/=== "returned" && l(ine)?\.returns\.some\(\(r\) => !r\.byHand\) \? "owing" : "not recorded as paid"/g) ?? []).length, 2);
+assert.ok(!/=== "returned" \? "owing"/.test(pageHead));
+
+// ---- Final gate B: a payment saved with no month set proves nothing about any month ----
+const noMonthRow = { tenancyId: "t1", periodMonth: null, amountCents: 200000 };
+const undated = decideLateRent({
+  picture: buildWhoPaid({ month: JAN, today: "2027-01-25", tenancies: [t({ rentCents: 200000 })], payments: [p({ periodMonth: null, paidOn: "2027-01-25", amountCents: 200000 })], returns: [], waiting: [] }),
+  previous: buildWhoPaid({ month: DEC, today: "2027-01-25", tenancies: [t({ rentCents: 200000 })], payments: [], returns: [], waiting: [] }),
+  today: "2027-01-25",
+  settings: LATE_RENT_DEFAULTS,
+  marks: [],
+  history: [noMonthRow],
+})[0];
+assert.equal(undated.action, "none", "the first payment, saved with no month, does not make January late");
+assert.equal(undated.reason, "not_recorded_here");
+// With a dated row as well, the lease is judged, and the undated money is an unknown.
+assert.equal(one("2027-01-03", { payments: [p({ periodMonth: null })] }).action, "wait");
+
+// ---- Final gate, item 3: money paid ahead that covered last month is not named as unpaid ----
+const extraDec = [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-01", amountCents: 250000 })];
+assert.equal(one("2027-01-10", { payments: extraDec }).reason, "carried");
+const febAfter = one("2027-02-03", { payments: extraDec, month: "2027-02-01", prevUnpaid: true });
+assert.equal(febAfter.action, "tell");
+assert.equal(febAfter.lastMonthOwingCents, 0);
+assert.ok(!lateRentLine(febAfter).includes("Last month"), lateRentLine(febAfter));
+// Half a month paid ahead: last month is short by the other half.
+assert.equal(one("2027-02-03", { payments: [p({ id: "pd", periodMonth: DEC, paidOn: "2026-12-01", amountCents: 187500 })], month: "2027-02-01", prevUnpaid: true }).lastMonthOwingCents, 62500);
+
+// ---- Final gate, item 5: one day of grace after a lease's first ledger row is typed in ----
+const typedIn: World = { payments: [p({ id: "h1", periodMonth: "2026-11-01", paidOn: "2026-11-01" })], enteredAt: "2027-01-20T15:00:00Z", neverPaid: true };
+const day20 = one("2027-01-20", typedIn);
+assert.equal(day20.action, "wait");
+assert.equal(day20.reason, "new_records");
+assert.equal(day20.words, "Rent records for this lease are new. No notice is sent before Jan 22.");
+assert.equal(one("2027-01-21", typedIn).action, "wait");
+assert.equal(one("2027-01-22", typedIn).action, "tell");
+// Rows typed in long ago: no grace.
+assert.equal(one("2027-01-20", { ...typedIn, enteredAt: "2026-11-01T15:00:00Z" }).action, "tell");
+// A return the bank itself reported does not wait.
+assert.equal(one("2027-01-20", { ...typedIn, tenancies: [t({ rail: "rotessa" })], returns: [{ tenancyId: "t1", incurredOn: "2027-01-19", note: "NSF" }] }).action, "tell");
+
+// ---- Round 4 source pins --------------------------------------------------------
+const sweeps = readFileSync("lib/cron-sweeps.ts", "utf8");
+assert.equal((sweeps.match(/"\/api\/cron\/late-rent"/g) ?? []).length, 2, "in SWEEP_PATHS and in HOURLY_SWEEPS");
+assert.ok(readFileSync(".github/workflows/reminders.yml", "utf8").includes("/api/cron/late-rent"), "in the workflow list");
+// A quiet account is skipped before anything is read or claimed, and so is a month before monitoring.
+const runSrc = server.slice(server.indexOf("export async function runLateRentForOrg"));
+assert.ok(runSrc.indexOf("isQuietNotificationOrg(org.id)") > 0 && runSrc.indexOf("isQuietNotificationOrg(org.id)") < runSrc.indexOf("loadLateRentMarks("), "quiet before any read");
+assert.ok(runSrc.indexOf("month < LATE_RENT_MONITORING_SINCE") < runSrc.indexOf("loadLateRentMarks("), "the floor before any read");
+assert.ok(runSrc.indexOf("await deps.canSend(org)") < runSrc.indexOf("await claim("), "the message switch before any claim");
+// The page promises a notice only when all of these are true.
+const viewSrc = server.slice(server.indexOf("export async function loadLateRentView"), server.indexOf("export type LateRentSendResult"));
+assert.ok(viewSrc.includes("const settings = { ...stored, enabled: stored.enabled && messageOn };"), "on means the column AND the message row");
+assert.ok(viewSrc.includes("const sending = ready && LATE_RENT_SWEEP_REGISTERED && settings.enabled && !isQuietNotificationOrg(orgId);"), "migration present, sweep registered, turned on, account not quiet");
+// Opt-in: with no settings row the message is off (isDripEnqueueEnabled, not isEventEnabled).
+const onSrc = server.slice(server.indexOf("export async function lateRentMessageOn"), server.indexOf("/** Everything the Who paid page needs"));
+assert.ok(onSrc.includes("if (!event || !event.active) return false;") && onSrc.includes("return isDripEnqueueEnabled("), "registered event, and a row that says on");
+assert.ok(onSrc.includes("if (isQuietNotificationOrg(orgId)) return false;"), "a quiet account can never send");
+assert.ok(!server.includes("isEventEnabled"), "no path treats a missing row as on");
+// The message switch is read before any ledger read.
+assert.ok(runSrc.indexOf("await deps.canSend(org)") < runSrc.indexOf("loadLateRentMarks("), "opt-in is checked before any read");
+// The card writes the same switch the sweep reads.
+const cardSrc = actions.slice(actions.indexOf("export async function saveLateRentSettings"), actions.indexOf("export async function setReturnPeriod"));
+assert.ok(cardSrc.includes('.from("notification_settings")') && cardSrc.includes("event_key: LATE_RENT_EVENT_KEY, enabled: on"), "one switch: the message row");
+assert.ok(cardSrc.includes("if (sw.error || (sw.data ?? []).length !== 1)"), "the switch write is checked");
+assert.ok(!/late_rent_enabled: (false|s\()/.test(cardSrc), "the card never turns the account column off");
+// The owners' addresses: a failed read sends to nobody.
+assert.ok(server.includes("if (error) return null;") && server.includes('if (owners == null) return { delivered: false, attempted: 1, skipped: "owners_not_read" };'));
+// The route comment tells the truth.
+assert.ok(!route.includes("NOT registered"));
+// The Who paid page says when the emails are off and where to turn them on.
+assert.ok(pageSrc.includes("Late-rent emails are off.") && pageSrc.includes("Turn them on here.") && pageSrc.includes('href="#late-rent"'));
+copySeen.push("Late-rent emails are off. Choose On below, then Save.");
+// The lease page edit box never shows the marker, and saving puts it back.
+assert.ok(readFileSync("components/tenancy-nsf-charges.tsx", "utf8").includes("defaultValue={returnNoteForEdit(r.note)}"));
+const nsfActions = readFileSync("app/dashboard/tenancies/nsf-actions.ts", "utf8");
+assert.ok(nsfActions.includes("note: returnNoteAfterEdit(check.value.note, (before as { note: string | null; updated_at: string }).note)"));
+// A marker typed into a NEW return's note is dropped, and an edit is guarded on the row as read.
+assert.ok(nsfActions.includes("note: returnNoteAfterEdit(check.value.note, null),"));
+assert.ok(nsfActions.includes('.eq("updated_at", (before as { note: string | null; updated_at: string }).updated_at)'));
+assert.ok(nsfActions.includes("if (beforeErr || !before) redirect(back(tenancyId, \"fail\"));"), "the read is checked");
 
 console.log("test-s882d-late-rent: ok");

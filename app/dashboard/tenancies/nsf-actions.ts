@@ -1,5 +1,6 @@
 "use server";
 
+import { returnNoteAfterEdit } from "@/lib/who-paid";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -44,7 +45,8 @@ export async function addNsfCharge(formData: FormData) {
     incurred_on: check.value.incurredOn,
     bank_charge_cents: check.value.bankChargeCents,
     admin_charge_cents: check.value.adminChargeCents,
-    note: check.value.note,
+    // S882d: a "which month" marker typed into the box is dropped. Only Who paid writes one.
+    note: returnNoteAfterEdit(check.value.note, null),
     source: "manual",
   });
   if (error) redirect(back(tenancyId, "fail"));
@@ -65,18 +67,30 @@ export async function updateNsfCharge(formData: FormData) {
   });
   if (!check.ok) redirect(back(tenancyId, check.code));
   const supabase = createClient();
+  // S882d: the edit box never shows the "which month" marker a return's note
+  // may carry (lib/who-paid). It is read here and put back on save.
+  const { data: before, error: beforeErr } = await supabase
+    .from("tenancy_nsf_charges")
+    .select("note,updated_at")
+    .eq("id", id)
+    .eq("tenancy_id", tenancyId)
+    .eq("organization_id", org.id)
+    .maybeSingle();
+  if (beforeErr || !before) redirect(back(tenancyId, "fail"));
   const { data, error } = await supabase
     .from("tenancy_nsf_charges")
     .update({
       incurred_on: check.value.incurredOn,
       bank_charge_cents: check.value.bankChargeCents,
       admin_charge_cents: check.value.adminChargeCents,
-      note: check.value.note,
+      note: returnNoteAfterEdit(check.value.note, (before as { note: string | null; updated_at: string }).note),
       updated_at: new Date().toISOString(),
     })
     .eq("id", id)
     .eq("tenancy_id", tenancyId)
     .eq("organization_id", org.id)
+    // Guarded on the row as it was read: an answer saved on Who paid in between is never overwritten.
+    .eq("updated_at", (before as { note: string | null; updated_at: string }).updated_at)
     .select("id");
   if (error || !data || data.length === 0) redirect(back(tenancyId, "fail"));
   revalidatePath(`/dashboard/tenancies/${tenancyId}`);

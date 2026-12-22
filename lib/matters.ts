@@ -536,6 +536,31 @@ export function rentMattersBoth(
   // The Who paid label is "address · tenant names"; the folded line names the addresses.
   const labelOf = (id: string) => (current.lines.find((l) => l.tenancyId === id)?.label ?? last.lines.find((l) => l.tenancyId === id)?.label ?? "A lease").split(" · ")[0].trim() || "A lease";
   if (foldNow.length > 0) out.push(foldMatter("rent:unrecorded", foldNow.map(labelOf), lastName, currentName, current));
+  // S882j: a lease with no payment ever recorded is not judged at all. One calm line says so.
+  const never = current.lines.filter((l) => (l.status as string) === "not_recorded" && !collectedElsewhere(l) && !loose.has(l.tenancyId));
+  if (never.length > 0) {
+    const places = never.map((l) => l.label.split(" · ")[0].trim() || "A lease");
+    const shown = places.slice(0, 3).join(", ") + (places.length > 3 ? ` and ${places.length - 3} more` : "");
+    out.push({
+      key: "rent:not_recorded",
+      kind: "rent",
+      lane: "coming_up",
+      owner: "you",
+      propertyId: null,
+      tenancyId: null,
+      where: shown,
+      what: "Rent is not being recorded here",
+      status: never.length === 1 ? "No payment is recorded for this month or earlier on this lease." : "No payment is recorded for this month or earlier on these leases.",
+      next: { label: "Open Who paid", href: `/dashboard/rent/who-paid?month=${current.month.slice(0, 7)}` },
+      due: null,
+      needsYes: false,
+      followUp: null,
+      doneWhen: "A payment is recorded, or the lease is marked as collected elsewhere.",
+      urgent: false,
+      ageDays: 0,
+    });
+  }
+
   if (foldEarlier.length > 0 && prior) out.push(foldMatter("rent:unrecorded:earlier", foldEarlier.map(labelOf), prior.name, lastName, last));
 
   for (const [tenancyId, u] of loose) {

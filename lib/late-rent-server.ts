@@ -15,7 +15,7 @@ import { getUserByIdCached } from "@/lib/auth-email-cache";
 import type { NotifyMember } from "@/lib/incident-reports";
 import { resolveLeadNotifyEmails } from "@/lib/leads-notify";
 import { shouldRetrySend } from "@/lib/notify-retry";
-import { getNotificationEvent, isEventEnabled, type NotificationSettingRow } from "@/lib/notifications";
+import { getNotificationEvent, isDripEnqueueEnabled, type NotificationSettingRow } from "@/lib/notifications";
 import { sendOrgNotification } from "@/lib/notifications-server";
 import { isQuietNotificationOrg } from "@/lib/quiet-orgs";
 import { shiftMonth, type WhoPaid } from "@/lib/who-paid";
@@ -24,6 +24,8 @@ import {
   LATE_RENT_DEFAULTS,
   LATE_RENT_EVENT_KEY,
   LATE_RENT_FIRST_DAY_MIN,
+  LATE_RENT_LOOK_HOURS,
+  LATE_RENT_MONITORING_SINCE,
   LATE_RENT_STALE_CLAIM_MINUTES,
   LATE_RENT_SWEEP_REGISTERED,
   cleanLateRentSettings,
@@ -81,7 +83,15 @@ export async function loadLateRentMarks(
   const stale = nowMs - LATE_RENT_STALE_CLAIM_MINUTES * 60_000;
   return {
     ready: true,
-    needsLook: rows.filter((r) => r.stage !== "in_hand" && !r.sent_at && !!r.send_started_at && Date.parse(r.send_started_at) < stale).length,
+    // Reported for a day, then it no longer fails the sweep: the page keeps saying "not confirmed".
+    needsLook: rows.filter(
+      (r) =>
+        r.stage !== "in_hand" &&
+        !r.sent_at &&
+        !!r.send_started_at &&
+        Date.parse(r.send_started_at) < stale &&
+        Date.parse(r.send_started_at) >= nowMs - LATE_RENT_LOOK_HOURS * 3_600_000,
+    ).length,
     marks: rows.map((r) => ({
       tenancyId: r.tenancy_id,
       month: String(r.period_month).slice(0, 10),
@@ -106,14 +116,14 @@ export async function loadRentHistory(client: SupabaseClient, orgId: string): Pr
   for (let page = 0; page < HISTORY_MAX_PAGES; page++) {
     const { data, error } = await client
       .from("rent_payments")
-      .select("id,tenancy_id,period_month,amount_cents,paid_on")
+      .select("id,tenancy_id,period_month,amount_cents,paid_on,created_at")
       .eq("organization_id", orgId)
       .order("paid_on", { ascending: false })
       .order("id", { ascending: false })
       .range(page * HISTORY_PAGE, (page + 1) * HISTORY_PAGE - 1);
     if (error) return null;
-    const rows = (data ?? []) as { tenancy_id: string; period_month: string | null; amount_cents: number }[];
-    for (const r of rows) out.push({ tenancyId: r.tenancy_id, periodMonth: r.period_month, amountCents: r.amount_cents });
+    const rows = (data ?? []) as { tenancy_id: string; period_month: string | null; amount_cents: number; created_at?: string | null }[];
+    for (const r of rows) out.push({ tenancyId: r.tenancy_id, periodMonth: r.period_month, amountCents: r.amount_cents, createdAt: r.created_at ?? null });
     if (rows.length < HISTORY_PAGE) break;
   }
   return out;
@@ -131,9 +141,13 @@ export async function loadReturnHistory(client: SupabaseClient, orgId: string, m
   return ((data ?? []) as { tenancy_id: string; incurred_on: string | null }[]).map((r) => ({ tenancyId: r.tenancy_id, incurredOn: r.incurred_on }));
 }
 
-/** Can a late rent notice really go out for this account right now? Reads only. */
-export async function lateRentCanSend(client: SupabaseClient, orgId: string): Promise<boolean> {
-  if (isQuietNotificationOrg(orgId)) return false;
+/**
+ * Has the account turned late rent emails on? OPT-IN: with no settings row the
+ * answer is no (isDripEnqueueEnabled), and nothing is sent. This row is the
+ * one switch: "Every message we send" and the Who paid card both write it.
+ * Reads only.
+ */
+export async function lateRentMessageOn(client: SupabaseClient, orgId: string): Promise<boolean> {
   const event = getNotificationEvent(LATE_RENT_EVENT_KEY);
   if (!event || !event.active) return false;
   const { data, error } = await client
@@ -143,7 +157,13 @@ export async function lateRentCanSend(client: SupabaseClient, orgId: string): Pr
     .eq("event_key", LATE_RENT_EVENT_KEY)
     .maybeSingle();
   if (error) return false;
-  return isEventEnabled((data as NotificationSettingRow | null) ?? null);
+  return isDripEnqueueEnabled((data as NotificationSettingRow | null) ?? null);
+}
+
+/** Can a late rent notice really go out for this account right now? Not for a quiet account, and only when the message is on. */
+export async function lateRentCanSend(client: SupabaseClient, orgId: string): Promise<boolean> {
+  if (isQuietNotificationOrg(orgId)) return false;
+  return lateRentMessageOn(client, orgId);
 }
 
 /** Money into the bank that nobody has reviewed yet. Null when the read failed: the caller then sends nothing. */
@@ -168,19 +188,22 @@ export async function loadLateRentView(
   today: string,
 ): Promise<{ ready: boolean; sending: boolean; settings: LateRentSettings; decisions: LateRentDecision[] }> {
   const lastMonth = shiftMonth(picture.month, -1);
-  const [{ settings, ready: settingsReady }, { marks, ready: marksReady }, credits, previous, history, messageOn, returnHistory] = await Promise.all([
+  const [{ settings: stored, ready: settingsReady }, { marks, ready: marksReady }, credits, previous, history, messageOn, returnHistory] = await Promise.all([
     loadLateRentSettings(client, orgId),
     loadLateRentMarks(client, orgId, lastMonth),
     loadUnreviewedBankCredits(client, orgId, lastMonth),
     loadWhoPaid(client, orgId, lastMonth, today),
     loadRentHistory(client, orgId),
-    lateRentCanSend(client, orgId),
+    lateRentMessageOn(client, orgId),
     loadReturnHistory(client, orgId, picture.month),
   ]);
+  // On means the account turned the message on AND the account column is not
+  // switched off. The page shows exactly what the sweep requires.
+  const settings = { ...stored, enabled: stored.enabled && messageOn };
   const ready = settingsReady && marksReady;
   // The page promises a notice only when one can really go out: the table is
   // there, the sweep is registered, the message is on, the account is not quiet.
-  const sending = ready && LATE_RENT_SWEEP_REGISTERED && messageOn;
+  const sending = ready && LATE_RENT_SWEEP_REGISTERED && settings.enabled && !isQuietNotificationOrg(orgId);
   // An unread bank feed or ledger could hide a payment, so it counts as a failed read.
   const prev = credits == null || history == null || returnHistory == null ? { ...previous, failed: true } : previous;
   return {
@@ -212,8 +235,10 @@ export type LateRentDeps = {
   canSend: (org: LateRentOrg) => Promise<boolean>;
 };
 
-async function ownerFallback(admin: SupabaseClient, org: LateRentOrg): Promise<string[]> {
-  const { data } = await admin.from("memberships").select("user_id, role").eq("organization_id", org.id);
+/** The account owners' addresses. Null when the member list could not be read: then nobody is written to. */
+export async function ownerFallback(admin: SupabaseClient, org: LateRentOrg): Promise<string[] | null> {
+  const { data, error } = await admin.from("memberships").select("user_id, role").eq("organization_id", org.id);
+  if (error) return null;
   const members: NotifyMember[] = [];
   for (const m of (data ?? []) as { user_id: string; role: string }[]) {
     // Rent is the owner's business: account owners only, as with a failed debit.
@@ -230,12 +255,16 @@ export function realLateRentDeps(admin: SupabaseClient): LateRentDeps {
     now: () => Date.now(),
     canSend: (org) => lateRentCanSend(admin, org.id),
     send: async (org, message) => {
+      // The owners could not be read: do not fall back to any other address.
+      // Reported as a failed send, so the claims go back and the run is not ok.
+      const owners = await ownerFallback(admin, org);
+      if (owners == null) return { delivered: false, attempted: 1, skipped: "owners_not_read" };
       const res = await sendOrgNotification({
         client: admin,
         org: { id: org.id, name: org.name, brand_color: org.brand_color, logo_url: org.logo_url, reply_to_email: org.reply_to_email },
         eventKey: LATE_RENT_EVENT_KEY,
         vars: { org_name: org.name ?? "" },
-        operatorFallback: await ownerFallback(admin, org),
+        operatorFallback: owners,
         action: { label: message.actionLabel, url: `${APP_URL}${message.path}` },
         renderedOverride: { subject: message.subject, body: message.body },
       });
@@ -298,6 +327,14 @@ export async function runLateRentForOrg(admin: SupabaseClient, org: LateRentOrg,
   const lastMonth = shiftMonth(month, -1);
   // Cheap exits before any read of the ledger.
   if (!settings.enabled) return { ...out, why: "off" };
+  // A quiet account (lib/quiet-orgs) is skipped before anything is read or claimed.
+  if (isQuietNotificationOrg(org.id)) return { ...out, why: "quiet_account" };
+  // A month that began before monitoring did is never judged.
+  if (month < LATE_RENT_MONITORING_SINCE) return { ...out, why: "before_monitoring" };
+  // Opt-in: the account must have turned the message on. Read before any
+  // ledger read and before any claim, so an account with it off is never
+  // marked as told.
+  if (!(await deps.canSend(org))) return { ...out, why: "message_off" };
   if (!inLateRentSendWindow(hour)) return { ...out, why: "quiet_hours" };
   if (Number(today.slice(8, 10)) < Math.max(LATE_RENT_FIRST_DAY_MIN, settings.firstDay)) return { ...out, why: "before_first_day" };
 
@@ -318,10 +355,6 @@ export async function runLateRentForOrg(admin: SupabaseClient, org: LateRentOrg,
   const decisions = decideLateRent({ orgId: org.id, picture, previous, today, settings, marks, bankCredits, history, returnHistory });
   const plan = planLateRentRun({ decisions, marks, settings, today, hour });
   if (plan.why !== "send") return { ...out, why: plan.why };
-  // The message switch is read before any claim, so an account with the
-  // message off is never marked as told.
-  if (!(await deps.canSend(org))) return { ...out, why: "message_off" };
-
   // Claim in a fixed order. The first claim is the lock for this account: a
   // run that cannot take it stops, so two runs at once never send two messages.
   const token = randomUUID();
@@ -409,6 +442,8 @@ export type LateRentSummary = {
   needsLook: number;
   /** True when the run stopped starting new accounts to stay inside its time. */
   stoppedEarly: boolean;
+  /** Accounts this run did not get to. The start rotates by the hour, so they come first later. */
+  notReached: number;
   details: LateRentOrgResult[];
 };
 
@@ -418,7 +453,7 @@ const ORG_PAGE = 1000;
 
 /** Every account with a lease. Never throws. */
 export async function runLateRentSweep(admin: SupabaseClient, deps: LateRentDeps = realLateRentDeps(admin), onlyOrg?: string | null): Promise<LateRentSummary> {
-  const out: LateRentSummary = { ok: true, accounts: 0, sent: 0, leases: 0, released: 0, errors: 0, needsLook: 0, stoppedEarly: false, details: [] };
+  const out: LateRentSummary = { ok: true, accounts: 0, sent: 0, leases: 0, released: 0, errors: 0, needsLook: 0, stoppedEarly: false, notReached: 0, details: [] };
   const startedAt = deps.now();
   const { hour } = torontoNow(startedAt);
   if (!inLateRentSendWindow(hour)) return { ...out, reason: "quiet_hours" };
@@ -447,10 +482,16 @@ export async function runLateRentSweep(admin: SupabaseClient, deps: LateRentDeps
     .in("id", orgIds);
   if (orgs.error) return { ...out, ok: false, reason: `org_query_error:${orgs.error.message}`, errors: 1 };
 
-  for (const row of (orgs.data ?? []) as (LateRentOrg & { closed_at: string | null; late_rent_enabled?: unknown; late_rent_first_day?: unknown; late_rent_second_after_days?: unknown })[]) {
-    if (row.closed_at) continue;
+  type OrgRow = LateRentOrg & { closed_at: string | null; late_rent_enabled?: unknown; late_rent_first_day?: unknown; late_rent_second_after_days?: unknown };
+  // A fixed order, started at a different account each hour, so a run that
+  // runs out of time does not always leave the same accounts out.
+  const open = ((orgs.data ?? []) as OrgRow[]).filter((r) => !r.closed_at).sort((a, b) => a.id.localeCompare(b.id));
+  const from = open.length > 0 ? Math.floor(startedAt / 3_600_000) % open.length : 0;
+  const ordered = [...open.slice(from), ...open.slice(0, from)];
+  for (const [i, row] of ordered.entries()) {
     if (deps.now() - startedAt > LATE_RENT_BUDGET_MS) {
       out.stoppedEarly = true;
+      out.notReached = ordered.length - i;
       break;
     }
     out.accounts++;
@@ -467,6 +508,7 @@ export async function runLateRentSweep(admin: SupabaseClient, deps: LateRentDeps
       out.details.push({ org: row.id, why: `threw:${e instanceof Error ? e.message : "error"}`, sent: 0, claimed: 0, released: 0, errors: 1, needsLook: 0 });
     }
   }
-  if (out.errors > 0 || out.needsLook > 0) out.ok = false;
+  if (out.errors > 0 || out.needsLook > 0 || out.stoppedEarly) out.ok = false;
+  if (out.stoppedEarly) out.reason = "out_of_time";
   return out;
 }

@@ -4,7 +4,7 @@
 // Run: npx tsx scripts/test-s882d-late-rent-sweep.ts
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { LATE_RENT_BUDGET_MS, loadRentHistory, runLateRentForOrg, runLateRentSweep, loadLateRentSettings, loadLateRentView, type LateRentDeps, type LateRentOrg, type LateRentSendResult } from "../lib/late-rent-server";
+import { LATE_RENT_BUDGET_MS, lateRentCanSend, lateRentMessageOn, loadRentHistory, ownerFallback, realLateRentDeps, runLateRentForOrg, runLateRentSweep, loadLateRentSettings, loadLateRentView, type LateRentDeps, type LateRentOrg, type LateRentSendResult } from "../lib/late-rent-server";
 import { LATE_RENT_DEFAULTS, lateRentMessage } from "../lib/late-rent";
 import { loadWhoPaid } from "../lib/who-paid-server";
 
@@ -152,6 +152,8 @@ function world(): FakeDb {
   db.tables.etransfer_captures = [];
   db.tables.bank_transactions = [];
   db.tables.late_rent_notices = [];
+  // This account turned late rent emails on. Without this row nothing is ever sent (opt-in).
+  db.tables.notification_settings = [{ organization_id: "org1", event_key: "leasing.landlord_rent_late", enabled: true }];
   return db;
 }
 type Sent = { subject: string; body: string; path: string };
@@ -353,19 +355,36 @@ async function main() {
     assert.equal(r5.errors, 1);
     assert.equal(w.sent.length, 1);
     assert.ok(notices(db5).every((n) => n.sent_at === null && typeof n.send_started_at === "string"));
-    for (const at of ["2027-01-03T15:45:00Z", "2027-01-04T15:00:00Z", "2027-01-06T15:00:00Z"]) {
+    for (const at of ["2027-01-03T15:45:00Z", "2027-01-04T14:00:00Z"]) {
       const later = deps(at);
       const rl = await runLateRentForOrg(admin(db5), ORG, LATE_RENT_DEFAULTS, later.d);
       assert.equal(later.sent.length, 0, `${at}: a claim whose send began is not sent again`);
       assert.equal(rl.needsLook, 2, `${at}: it is counted as needing a look`);
     }
-    const sweepLook = await runLateRentSweep(admin(db5), deps("2027-01-04T15:00:00Z").d);
+    const sweepLook = await runLateRentSweep(admin(db5), deps("2027-01-04T14:00:00Z").d);
     assert.equal(sweepLook.needsLook, 2);
     assert.equal(sweepLook.ok, false, "the sweep says a person must look");
+    // Gate round 4, item 8: after 24 hours it no longer fails the sweep, and it is still never sent again.
+    for (const at of ["2027-01-04T16:00:00Z", "2027-01-05T15:00:00Z", "2027-01-06T15:00:00Z"]) {
+      const later = deps(at);
+      const sw = await runLateRentSweep(admin(db5), later.d);
+      assert.equal(sw.needsLook, 0, at);
+      assert.equal(sw.ok, true, `${at}: one unconfirmed send does not keep the sweep failed`);
+      assert.equal(later.sent.length, 0, `${at}: and it is not sent again`);
+    }
     // The page says the notice went out and was not confirmed.
     const view5 = await loadLateRentView(admin(db5), "org1", await loadWhoPaid(admin(db5), "org1", "2027-01-01", "2027-01-04"), "2027-01-04");
-    assert.equal(view5.decisions.find((x) => x.tenancyId === "t1")?.words, "A notice went out on Jan 3. It was not confirmed.");
-    assert.equal(view5.sending, false, "no promise while the sweep is not registered");
+    assert.equal(view5.decisions.find((x) => x.tenancyId === "t1")?.words, "A notice went out on Jan 3. It was not confirmed. A reminder follows on Jan 7 if rent is still not recorded.");
+    assert.equal(view5.sending, true, "registered, table present, turned on, account not quiet");
+    assert.equal(view5.settings.enabled, true);
+    // The message switched off for the account: no promise on the page.
+    db5.tables.notification_settings = [{ organization_id: "org1", event_key: "leasing.landlord_rent_late", enabled: false }];
+    const viewOff = await loadLateRentView(admin(db5), "org1", await loadWhoPaid(admin(db5), "org1", "2027-01-01", "2027-01-04"), "2027-01-04");
+    assert.equal(viewOff.sending, false);
+    assert.equal(viewOff.decisions.find((x) => x.tenancyId === "t1")?.words, "A notice went out on Jan 3. It was not confirmed.");
+    // A quiet account: no promise either.
+    const quietId = "9315e41e-1c03-43e3-9c8f-78563512f302";
+    assert.equal((await loadLateRentView(admin(db5), quietId, await loadWhoPaid(admin(db5), quietId, "2027-01-01", "2027-01-04"), "2027-01-04")).sending, false);
     // The give-back fails after a bad send: reported too.
     const db3 = world();
     db3.fails.push({ table: "late_rent_notices", op: "delete" });
@@ -384,7 +403,27 @@ async function main() {
     // 10:00 Toronto on the 2nd: before the first day.
     assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, deps("2027-01-02T15:00:00Z").d)).why, "before_first_day");
     // Dec 31 and Jan 1: nothing, with December paid.
-    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, deps("2026-12-31T15:00:00Z").d)).why, "nothing_due");
+    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, deps("2026-12-31T15:00:00Z").d)).why, "before_monitoring");
+    // Round 4: the day the sweep is registered, Dec 22, with December unpaid by everyone: nothing is read, claimed or sent.
+    const dbDec = world();
+    dbDec.tables.rent_payments = [paidRow("t1", "2026-11-01"), paidRow("t2", "2026-11-01")];
+    const firstRun = deps("2026-12-22T15:00:00Z");
+    const fr = await runLateRentSweep(admin(dbDec), firstRun.d);
+    assert.equal(firstRun.sent.length, 0, "no December notice on first registration");
+    assert.equal(fr.sent, 0);
+    assert.equal(fr.ok, true);
+    assert.equal(dbDec.writes.length, 0);
+    // A quiet account is skipped before anything is read or claimed.
+    const dbQ = world();
+    const quiet = { ...ORG, id: "9315e41e-1c03-43e3-9c8f-78563512f302" };
+    for (const table of ["tenancies", "rent_payments"]) for (const r of dbQ.tables[table]) r.organization_id = quiet.id;
+    const q = deps(JAN3_10AM);
+    let asked = 0;
+    const rq = await runLateRentForOrg(admin(dbQ), quiet, LATE_RENT_DEFAULTS, { ...q.d, canSend: async () => { asked++; return true; } });
+    assert.equal(rq.why, "quiet_account");
+    assert.equal(q.sent.length, 0);
+    assert.equal(asked, 0, "not even the message switch is read");
+    assert.equal(dbQ.writes.length, 0);
     assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, deps("2027-01-01T15:00:00Z").d)).why, "before_first_day");
     assert.equal(db.writes.length, 0);
     // An account that chose the 5th hears on the 5th.
@@ -419,7 +458,7 @@ async function main() {
     assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, x.d)).why, "nothing_due");
     const y = deps("2027-01-07T15:00:00Z");
     assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, y.d)).why, "sent");
-    assert.ok(y.sent[0].body.includes("$1,250 is not recorded as paid. An e-Transfer of $1,250 from Ava Lee is waiting for you."));
+    assert.ok(y.sent[0].body.includes("$1,250 is not recorded as paid. An e-Transfer of $1,250 is waiting for you."));
   }
 
   // ---- The whole sweep ------------------------------------------------------------
@@ -470,7 +509,8 @@ async function main() {
     const picture = await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-03");
     assert.equal(picture.lines.length, 4);
     assert.equal(picture.counts.outside, 0);
-    assert.equal(picture.counts.late, 3);
+    assert.equal(picture.counts.late, 2);
+    assert.equal(picture.counts.not_recorded, 1, "the lease with nothing ever recorded is not called unpaid");
     assert.equal(picture.failed, false, "a missing column is not a failed read");
     // The page gets defaults and "not ready", so it hides the new controls.
     const set = await loadLateRentSettings(admin(db), "org1");
@@ -588,6 +628,27 @@ async function main() {
     const slowDeps = { ...slow.d, now: () => base + sends * (LATE_RENT_BUDGET_MS + 1000), send: async (o: LateRentOrg, m: Parameters<LateRentDeps["send"]>[1]) => { sends++; return slow.d.send(o, m); } };
     const sb = await runLateRentSweep(admin(db3), slowDeps);
     assert.equal(sb.stoppedEarly, true);
+    // Gate round 4, item 7: out of time is not ok, and it says how many accounts were not reached.
+    assert.equal(sb.ok, false);
+    assert.equal(sb.reason, "out_of_time");
+    assert.equal(sb.notReached, 2);
+    // The start rotates by the hour, so the same accounts are not always the ones left out.
+    const firstOf = async (at: string) => {
+      const dbR = world();
+      for (const id of ["org2", "org3"]) {
+        dbR.tables.organizations.push({ ...ORG, id, closed_at: null, late_rent_enabled: true, late_rent_first_day: 3, late_rent_second_after_days: 4 });
+        dbR.tables.tenancies.push({ ...lease(`${id}-a`, "5 Slow St"), organization_id: id });
+      }
+      const seen: string[] = [];
+      const dr = deps(at);
+      await runLateRentSweep(admin(dbR), { ...dr.d, canSend: async (o) => { seen.push(o.id); return false; } });
+      return seen;
+    };
+    const h1 = await firstOf("2027-01-03T15:00:00Z");
+    const h2 = await firstOf("2027-01-03T16:00:00Z");
+    const h3 = await firstOf("2027-01-03T17:00:00Z");
+    assert.deepEqual([...h1].sort(), ["org1", "org2", "org3"]);
+    assert.equal(new Set([h1[0], h2[0], h3[0]]).size, 3, "a different account goes first each hour");
     assert.equal(sends, 1, "one account was done, then the run stopped starting new ones");
     assert.equal(sb.accounts, 1);
   }
@@ -622,6 +683,122 @@ async function main() {
     assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, x.d)).why, "sent");
     assert.ok(x.sent[0].body.includes("A payment came back. Was it this month's or last month's?"));
     assert.ok(!/is not recorded as paid\.|is owing/.test(x.sent[0].body.split("\n\n")[1]));
+  }
+
+  // ---- Gate round 4, item 5: late rent emails are OPT-IN ---------------------------
+  {
+    const db = world();
+    db.tables.notification_settings = [];
+    // No settings row: off. Nothing is read from the ledger, claimed or sent, on any day.
+    assert.equal(await lateRentMessageOn(admin(db), "org1"), false);
+    assert.equal(await lateRentCanSend(admin(db), "org1"), false);
+    for (const at of [JAN3_10AM, "2027-01-07T15:00:00Z", "2027-01-14T15:00:00Z", "2027-02-03T15:00:00Z"]) {
+      const sent: unknown[] = [];
+      const real = realLateRentDeps(admin(db));
+      const r = await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, { ...real, now: () => Date.parse(at), send: async (_o, m) => { sent.push(m); return { delivered: true, attempted: 1 }; } });
+      assert.equal(r.why, "message_off", at);
+      assert.equal(sent.length, 0, at);
+    }
+    assert.equal(db.writes.length, 0);
+    // The page says it is off and promises nothing.
+    const offView = await loadLateRentView(admin(db), "org1", await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-02"), "2027-01-02");
+    assert.equal(offView.ready, true);
+    assert.equal(offView.settings.enabled, false);
+    assert.equal(offView.sending, false);
+    assert.ok(offView.decisions.every((x) => x.words == null || !/You are told|on its way|follows on/.test(x.words)));
+    assert.equal(offView.decisions.find((x) => x.tenancyId === "t1")?.reason, "off");
+    // A row that says off is off. A row that says on is on.
+    db.tables.notification_settings = [{ organization_id: "org1", event_key: "leasing.landlord_rent_late", enabled: false }];
+    assert.equal(await lateRentMessageOn(admin(db), "org1"), false);
+    db.tables.notification_settings = [{ organization_id: "org1", event_key: "leasing.landlord_rent_late", enabled: true }];
+    assert.equal(await lateRentMessageOn(admin(db), "org1"), true);
+    const onView = await loadLateRentView(admin(db), "org1", await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-02"), "2027-01-02");
+    assert.equal(onView.sending, true);
+    assert.equal(onView.decisions.find((x) => x.tenancyId === "t1")?.words, "You are told on Jan 3 if rent is still not recorded.");
+    // Another account's row does not turn this one on.
+    db.tables.notification_settings = [{ organization_id: "org9", event_key: "leasing.landlord_rent_late", enabled: true }];
+    assert.equal(await lateRentMessageOn(admin(db), "org1"), false);
+    // Both are needed: the message on, and the account column not switched off.
+    db.tables.notification_settings = [{ organization_id: "org1", event_key: "leasing.landlord_rent_late", enabled: true }];
+    Object.assign(db.tables.organizations[0], { late_rent_enabled: false });
+    const colOff = await loadLateRentView(admin(db), "org1", await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-02"), "2027-01-02");
+    assert.equal(colOff.settings.enabled, false);
+    assert.equal(colOff.sending, false);
+    const sweepOff = deps(JAN3_10AM);
+    assert.equal((await runLateRentSweep(admin(db), sweepOff.d)).sent, 0);
+    assert.equal(sweepOff.sent.length, 0);
+    // A failed read of the switch is off, never on.
+    const db2 = world();
+    db2.fails.push({ table: "notification_settings", op: "select" });
+    assert.equal(await lateRentMessageOn(admin(db2), "org1"), false);
+  }
+
+  // ---- Gate round 4, item 6: the owners could not be read ---------------------------
+  {
+    const db = world();
+    db.tables.memberships = [];
+    db.fails.push({ table: "memberships", op: "select" });
+    assert.equal(await ownerFallback(admin(db), ORG), null, "no fallback to any other address");
+    db.fails.push({ table: "memberships", op: "select" });
+    const real = realLateRentDeps(admin(db));
+    const r = await runLateRentForOrg(admin(db), { ...ORG, public_contact_email: "public@example.com" }, LATE_RENT_DEFAULTS, { ...real, now: () => Date.parse(JAN3_10AM) });
+    assert.equal(r.why, "send_failed");
+    assert.equal(r.errors, 1, "the account is counted as failed");
+    assert.equal(notices(db).length, 0, "and nothing reads as told");
+  }
+
+  // ---- Gate round 4, item 1 through the real read: the first payment is for a later month ----
+  {
+    const db = world();
+    db.tables.tenancies = [lease("t1", "12 Elm St, Unit 1", { rent_cents: 410000 })];
+    db.tables.rent_payments = [{ ...paidRow("t1", "2027-02-01", 410000), paid_on: "2027-01-25", source: "etransfer" }];
+    const jan = await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-25");
+    assert.equal(jan.lines[0].status, "not_recorded");
+    assert.equal(jan.owingCents, 0);
+    const x = deps("2027-01-25T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, x.d)).why, "nothing_due");
+    assert.equal(x.sent.length, 0, "January is not called late on the day February is paid");
+    // Feb 3, with February only part paid: one notice, about February only.
+    db.tables.rent_payments[0].amount_cents = 200000;
+    const y = deps("2027-02-03T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, y.d)).why, "sent");
+    assert.ok(y.sent[0].body.includes("$2,000 came in. $2,100 is not recorded as paid."));
+    assert.ok(!y.sent[0].body.includes("Last month"), y.sent[0].body);
+    // Item 3: a bank debit set up in January, first debit in February: nothing on Jan 14.
+    const db2 = world();
+    db2.tables.tenancies = [lease("t1", "12 Elm St, Unit 1", { rotessa_customer_id: "cus_1" })];
+    db2.tables.rent_payments = [];
+    const z = deps("2027-01-14T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db2), ORG, LATE_RENT_DEFAULTS, z.d)).why, "nothing_due");
+    assert.equal(z.sent.length, 0);
+    // Item 2: a return a person typed on a lease with no payments: nothing, and never "owing".
+    db2.tables.tenancies = [lease("t1", "12 Elm St, Unit 1")];
+    db2.tables.tenancy_nsf_charges = [{ id: "r1", organization_id: "org1", tenancy_id: "t1", incurred_on: "2027-01-05", note: null, source: "manual", external_ref: null }];
+    const w = deps("2027-01-14T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db2), ORG, LATE_RENT_DEFAULTS, w.d)).why, "nothing_due");
+    assert.equal(w.sent.length, 0);
+  }
+
+  // ---- Final gate B through the real read: the first payment has no month set ------
+  {
+    const db = world();
+    db.tables.tenancies = [lease("t1", "12 Elm St, Unit 1", { rent_cents: 200000 })];
+    db.tables.rent_payments = [{ ...paidRow("t1", "2027-01-01", 200000), period_month: null, paid_on: "2027-01-25", created_at: "2027-01-10T15:00:00Z" }];
+    const jan = await loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-25");
+    assert.equal(jan.lines[0].status, "not_recorded", "money with no month set proves nothing about January");
+    assert.deepEqual(jan.unassigned.map((u) => u.amountCents), [200000], "and it is still shown as money with no month set");
+    const x = deps("2027-01-25T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, x.d)).why, "nothing_due");
+    assert.equal(x.sent.length, 0);
+    // Final gate, item 5 through the real read: history typed in today holds the notice for a day.
+    const db2 = world();
+    db2.tables.tenancies = [lease("t1", "12 Elm St, Unit 1")];
+    db2.tables.rent_payments = ["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"].map((m) => ({ ...paidRow("t1", m), created_at: "2027-01-20T15:30:00Z" }));
+    const typed = deps("2027-01-20T16:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db2), ORG, LATE_RENT_DEFAULTS, typed.d)).why, "nothing_due");
+    assert.equal(typed.sent.length, 0, "no January notice on the day the history is typed in");
+    const next = deps("2027-01-22T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db2), ORG, LATE_RENT_DEFAULTS, next.d)).why, "sent");
   }
 
   // ---- Stored settings are read and cleaned ---------------------------------------

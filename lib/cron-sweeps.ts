@@ -78,6 +78,9 @@ export const SWEEP_PATHS = [
   // S882c: tells the landlord when a repair is waiting on them (lib/visit-outcome-followup).
   // Every 15 minutes: a tenant's "not fixed" goes at once, inside the account's own hours.
   "/api/cron/visit-outcome-followups",
+  // S882d: tells the landlord when rent is not recorded in full (lib/late-rent).
+  // Hourly: one message per account per day, sent between 9:00 and 20:00 Toronto.
+  "/api/cron/late-rent",
 ] as const;
 
 /**
@@ -91,6 +94,10 @@ export const SWEEP_PATHS = [
  * takedown alerts, quiet replies) stays on every 15 minutes.
  */
 export const HOURLY_SWEEPS: ReadonlySet<string> = new Set<string>([
+  // S882d: a day-based notice, at most one a day per account. An hourly run
+  // lands in its 9:00 to 20:00 window eleven times, so a failed send is tried
+  // again within the hour. Not twice daily: that would leave one retry a day.
+  "/api/cron/late-rent",
   "/api/cron/property-facts",
   "/api/cron/tool-followups",
   "/api/cron/detector-eol",

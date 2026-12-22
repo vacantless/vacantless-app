@@ -1,4 +1,5 @@
 import { SubmitButton } from "@/components/submit-button";
+import { returnNoteForEdit } from "@/lib/who-paid";
 import {
   addNsfCharge,
   removeNsfCharge,
@@ -93,7 +94,7 @@ export default function TenancyNsfCharges({
                 </label>
                 <label className="block min-w-[12rem] flex-1 text-xs font-medium text-gray-600">
                   Note
-                  <input type="text" name="note" maxLength={200} defaultValue={r.note ?? ""} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                  <input type="text" name="note" maxLength={200} defaultValue={returnNoteForEdit(r.note)} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                 </label>
                 <SubmitButton pendingLabel="Saving…" className={SMALL_BTN}>
                   Save

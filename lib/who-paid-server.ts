@@ -67,6 +67,33 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
     // here means no lease is marked.
     supabase.from("tenancies").select("id").eq("organization_id", orgId).eq("rent_collected_outside", true).limit(5000),
   ]);
+  // S882d: the first month each lease ever had a payment recorded for, read
+  // in pages. A month before it is "not recorded here", never unpaid.
+  const firstRecorded: Record<string, string | null> = {};
+  let ledgerFailed = false;
+  for (let page = 0; page < 10; page++) {
+    const ledger = await supabase
+      .from("rent_payments")
+      .select("id,tenancy_id,period_month,amount_cents")
+      .eq("organization_id", orgId)
+      .order("id", { ascending: true })
+      .range(page * 1000, page * 1000 + 999);
+    if (ledger.error) {
+      ledgerFailed = true;
+      break;
+    }
+    const rows = (ledger.data ?? []) as { tenancy_id: string; period_month: string | null; amount_cents: number }[];
+    for (const r of rows) {
+      // Only a payment that carries a month counts. Money saved with no month
+      // set proves nothing about any month (it is shown as "no month set").
+      const m = (r.period_month ?? "").slice(0, 7);
+      if (!(r.amount_cents > 0) || !/^\d{4}-\d{2}$/.test(m)) continue;
+      const first = `${m}-01`;
+      const seen = firstRecorded[r.tenancy_id];
+      if (seen == null || first < seen) firstRecorded[r.tenancy_id] = first;
+    }
+    if (rows.length < 1000) break;
+  }
   const { data: tenancyData } = tenancyRes;
   const { data: paymentData } = paymentRes;
   const { data: returnData } = returnRes;
@@ -78,6 +105,7 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
   const missingColumn = (e: { code?: string; message?: string } | null) =>
     !!e && (e.code === "42703" || e.code === "PGRST204" || /column .*rent_collected_outside.* does not exist|rent_collected_outside.*schema cache/i.test(e.message ?? ""));
   const failed =
+    ledgerFailed ||
     !!tenancyRes.error || !!paymentRes.error || !!returnRes.error || !!waitingRes.error || (!!outsideRes.error && !missingColumn(outsideRes.error));
   if (failed) {
     console.error(
@@ -91,6 +119,7 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
     month,
     today,
     failed,
+    firstRecorded,
     tenancies: ((tenancyData ?? []) as unknown as TenancyRow[]).map((t) => ({
       id: t.id,
       address: t.property?.address ?? null,
@@ -138,16 +167,29 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
   });
 }
 
-/** One line for Today: "2 of 3 paid for January 2027. $1,750 not recorded as paid." */
+/**
+ * One line for Today and for Who paid: "2 of 3 paid for January 2027. $1,750
+ * not recorded as paid." It says "Everyone" or "Every lease" ONLY when every
+ * lease in view is paid or settled by its deposit. A lease that is not
+ * recorded here, or collected outside Vacantless, is named in its own
+ * sentence, never folded into an all-clear.
+ */
 export function whoPaidHeadline(p: WhoPaid, monthName: string, money: (cents: number) => string): string | null {
-  // S882d: leases collected outside Vacantless are not counted either way.
-  // A lease whose move-out date has passed is a question, not a debt.
-  const total = p.lines.length - p.counts.outside - p.counts.move_out_passed;
+  // Leases collected outside Vacantless, not recorded here, or past their
+  // move-out date are not counted as paid or unpaid.
+  const total = p.lines.length - p.counts.outside - p.counts.move_out_passed - p.counts.not_recorded;
   // A picture whose reads failed makes no claim at all.
   if (p.failed || total <= 0) return null;
   // A last month covered by the deposit on file is settled.
   const paid = p.counts.paid + p.counts.deposit;
   const word = p.counts.deposit > 0 ? "settled" : "paid";
-  if (paid === total) return p.counts.deposit > 0 ? `Every lease is settled for ${monthName}.` : `Everyone has paid for ${monthName}.`;
-  return `${paid} of ${total} ${word} for ${monthName}.${p.owingCents > 0 ? ` ${money(p.owingCents)} not recorded as paid.` : ""}`;
+  if (paid === p.lines.length) return p.counts.deposit > 0 ? `Every lease is settled for ${monthName}.` : `Everyone has paid for ${monthName}.`;
+  const some = (n: number, one: string, many: string) => (n === 1 ? ` 1 lease ${one}` : n > 1 ? ` ${n} leases ${many}` : "");
+  return (
+    `${paid} of ${total} ${word} for ${monthName}.` +
+    (p.owingCents > 0 ? ` ${money(p.owingCents)} not recorded as paid.` : "") +
+    some(p.counts.not_recorded, "is not recorded here.", "are not recorded here.") +
+    some(p.counts.outside, "is collected outside Vacantless.", "are collected outside Vacantless.") +
+    some(p.counts.move_out_passed, "has a move-out date that passed.", "have a move-out date that passed.")
+  );
 }

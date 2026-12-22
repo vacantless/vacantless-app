@@ -5,7 +5,7 @@ import { getCurrentOrg } from "@/lib/org";
 import { longDate } from "@/lib/keep-fresh";
 import { formatMoneyCents, paymentErrorMessage, PAYMENT_METHODS, paymentMethodLabel } from "@/lib/payments";
 import { WHO_PAID_STATUS_WORDS, monthWords, shiftMonth, whoPaidMonth, type WhoPaidLine, type WhoPaidStatus } from "@/lib/who-paid";
-import { loadWhoPaid } from "@/lib/who-paid-server";
+import { loadWhoPaid, whoPaidHeadline } from "@/lib/who-paid-server";
 import { etransferAutoLeaseLimit } from "@/lib/billing";
 import { Card, EmptyState, PageHeader, StatCard, StatusChip, type ChipTone } from "@/components/ui";
 import { Icons } from "@/components/icons";
@@ -37,6 +37,7 @@ const TONE: Record<WhoPaidStatus, ChipTone> = {
   deposit: "success",
   move_out_passed: "warn",
   return_unclear: "danger",
+  not_recorded: "neutral",
 };
 
 // S882d: what the late rent controls answer with.
@@ -71,16 +72,10 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
   const c = picture.counts;
   const total = picture.lines.length;
   // Leases collected outside Vacantless are not counted either way.
-  const counted = total - c.outside - c.move_out_passed;
+  const counted = total - c.outside - c.move_out_passed - c.not_recorded;
   const needs = picture.lines.filter((l) => ["returned", "return_unclear", "late", "part", "no_rent", "move_out_passed"].includes(l.status));
-  const headline =
-    picture.failed || counted <= 0
-      ? ""
-      : c.paid + c.deposit === counted
-        ? c.deposit > 0
-          ? `Every lease is settled for ${monthWords(month)}.`
-          : `Everyone has paid for ${monthWords(month)}.`
-        : `${c.paid + c.deposit} of ${counted} ${c.deposit > 0 ? "settled" : "paid"} for ${monthWords(month)}.${picture.owingCents > 0 ? ` ${formatMoneyCents(picture.owingCents)} not recorded as paid.` : ""}`;
+  // One wording for Today and for this page (lib/who-paid-server whoPaidHeadline).
+  const headline = whoPaidHeadline(picture, monthWords(month), formatMoneyCents) ?? "";
   const prev = shiftMonth(month, -1).slice(0, 7);
   const next = shiftMonth(month, 1).slice(0, 7);
   const flash =
@@ -110,6 +105,15 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
           Later
         </Link>
       </div>
+
+      {late.ready && !late.settings.enabled && total > 0 && !picture.failed && (
+        <p className="mt-4 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-700">
+          Late-rent emails are off.{" "}
+          <a href="#late-rent" className="font-medium text-brand hover:underline">
+            Turn them on here.
+          </a>
+        </p>
+      )}
 
       {flash && (
         <p className={`mt-4 rounded-lg px-3 py-2 text-sm ${flash.ok ? "bg-emerald-50 text-emerald-900" : "bg-red-50 text-red-800"}`} role="status">
@@ -155,7 +159,7 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
                     {l.owingMaxCents > l.owingCents
                       ? `, ${formatMoneyCents(l.owingCents)} to ${formatMoneyCents(l.owingMaxCents)} may be unpaid`
                       : l.owingCents > 0
-                        ? `, ${formatMoneyCents(l.owingCents)} ${l.status === "returned" ? "owing" : "not recorded as paid"}`
+                        ? `, ${formatMoneyCents(l.owingCents)} ${l.status === "returned" && l.returns.some((r) => !r.byHand) ? "owing" : "not recorded as paid"}`
                         : ""}
                   </li>
                 ))}
@@ -207,11 +211,13 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
             <Card className="mt-4">
               <h2 className="font-semibold text-gray-900">Late rent notices</h2>
               <p className="mt-1 text-sm text-gray-600">
-                Vacantless tells you when rent is not recorded in full. It never contacts your tenants. You get one message a day at most.
+                When on, Vacantless emails you when rent is not recorded in full. It never contacts your tenants. You get one message a day at most.
               </p>
-              {!late.sending && (
+              {!late.settings.enabled ? (
+                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Late-rent emails are off. Choose On below, then Save.</p>
+              ) : !late.sending ? (
                 <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Notices are not being sent for this account yet.</p>
-              )}
+              ) : null}
               <form action={saveLateRentSettings} className="mt-3 flex flex-wrap items-end gap-3">
                 <input type="hidden" name="month" value={month} />
                 <label className="text-xs text-gray-600">
@@ -303,7 +309,7 @@ function LeaseRow({
             </p>
           ) : line.owingCents > 0 ? (
             <p className="text-xs font-medium text-red-700">
-              {formatMoneyCents(line.owingCents)} {line.status === "returned" ? "owing" : "not recorded as paid"}
+              {formatMoneyCents(line.owingCents)} {line.status === "returned" && line.returns.some((r) => !r.byHand) ? "owing" : "not recorded as paid"}
             </p>
           ) : null}
         </div>

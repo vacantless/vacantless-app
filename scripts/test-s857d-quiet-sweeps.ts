@@ -106,6 +106,8 @@ async function main() {
     "tool-followups",
     // S881m: property memory, a rewrite of rule-read facts with no sends.
     "property-facts",
+    // S882d: late rent, one landlord message a day per account, sent 9:00 to 20:00 Toronto.
+    "late-rent",
   ].map((s) => `/api/cron/${s}`).sort();
   ok("hourly group is exactly the calendar sweeps", JSON.stringify([...HOURLY_SWEEPS].sort()) === JSON.stringify(expectedHourly), [...HOURLY_SWEEPS]);
   const mustStay15 = [

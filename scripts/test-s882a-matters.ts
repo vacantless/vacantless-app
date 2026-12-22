@@ -477,4 +477,21 @@ for (const f of ["app/api/cron/appointment-reminder/route.ts", "lib/visit-units-
   assert.ok(src.includes("work_order:work_orders!work_order_appointments_work_order_id_fkey"), f);
 }
 
+// S882j: leases with no payment ever recorded get one calm line, never a debt claim, and not one per lease.
+{
+  const nr = { ...who, lines: who.lines.map((l) => ({ ...l, status: "not_recorded", paidCents: 0, owingCents: 0 })), waiting: [], unassigned: [] } as unknown as typeof who;
+  const list = rentMattersBoth(nr, nr, today, "January 2027", "December 2026");
+  assert.equal(list.filter((m) => m.kind === "rent").length, 1);
+  assert.equal(list[0].key, "rent:not_recorded");
+  assert.equal(list[0].lane, "coming_up");
+  assert.ok(!/owing|unpaid|late/i.test(`${list[0].what} ${list[0].status}`));
+  // S882d round 4: a later month may hold a payment, so the line never says "ever".
+  assert.equal(list[0].status, nr.lines.length === 1 ? "No payment is recorded for this month or earlier on this lease." : "No payment is recorded for this month or earlier on these leases.");
+  const oneLease = { ...nr, lines: nr.lines.slice(0, 1) } as unknown as typeof who;
+  assert.equal(rentMattersBoth(oneLease, oneLease, today, "January 2027", "December 2026")[0].status, "No payment is recorded for this month or earlier on this lease.");
+  assert.ok(!/\bever\b/.test(readFileSync("lib/matters.ts", "utf8").split("rent:not_recorded")[1].slice(0, 600)));
+  const outside = { ...nr, lines: nr.lines.map((l) => ({ ...l, collectedOutside: true })) } as unknown as typeof who;
+  assert.equal(rentMattersBoth(outside, outside, today, "January 2027", "December 2026").length, 0);
+}
+
 console.log("test-s882a-matters: ok");

@@ -181,12 +181,14 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
   },
   {
     // S882d: late rent monitoring (lib/late-rent). The copy is built in code.
+    // OFF until the account turns it on (lib/message-catalog OPT_IN_EVENT_KEYS;
+    // lib/late-rent-server lateRentMessageOn reads the row first).
     key: "leasing.landlord_rent_late",
     family: "leasing",
     audience: "operator",
     label: "Rent not recorded in full",
     description:
-      "Tells you when a lease shows rent not recorded in full. One message a day at most, to you only. Your tenants are never contacted. Set the days on Who paid.",
+      "Tells you when a lease shows rent not recorded in full. One message a day at most, to you only. Your tenants are never contacted. Off until you turn it on. Set the days on Who paid.",
     tokens: [...COMMON_TOKENS],
     defaultSubject: "Rent not recorded in full",
     defaultBody: "Open Who paid to see which leases show rent owing.",

@@ -62,7 +62,7 @@ export type WhoPaidWaiting = {
   suggestedTenancyId: string | null;
 };
 
-export type WhoPaidStatus = "paid" | "part" | "late" | "returned" | "settling" | "due" | "no_rent" | "outside" | "deposit" | "move_out_passed" | "return_unclear";
+export type WhoPaidStatus = "paid" | "part" | "late" | "returned" | "settling" | "due" | "no_rent" | "outside" | "deposit" | "move_out_passed" | "return_unclear" | "not_recorded";
 
 export type WhoPaidLine = {
   tenancyId: string;
@@ -178,6 +178,24 @@ export function returnNoteWithPeriod(note: string | null | undefined, month: str
   const base = (note ?? "").replace(RETURN_PERIOD, "").trim();
   const marker = `[period: ${month.slice(0, 7)}]`;
   return base ? `${base} ${marker}` : marker;
+}
+
+/** S882d: the note for an edit box: the marker is taken off, so the landlord never sees or edits it. Pure. */
+export function returnNoteForEdit(note: string | null | undefined): string {
+  return (note ?? "").replace(RETURN_PERIOD, "").trim();
+}
+
+/**
+ * S882d: the note to save after the landlord edited it. Whatever marker the
+ * stored note carried is put back at the end, and a marker typed into the box
+ * is dropped, so an edit never loses or forges the answer. Pure.
+ */
+export function returnNoteAfterEdit(edited: string | null | undefined, stored: string | null | undefined): string | null {
+  let text = (edited ?? "").trim();
+  while (RETURN_PERIOD.test(text)) text = text.replace(RETURN_PERIOD, "").trim();
+  const kept = RETURN_PERIOD.exec(stored ?? "");
+  const marker = kept ? `[period: ${kept[1]}-${kept[2]}]` : "";
+  return [text, marker].filter(Boolean).join(" ") || null;
 }
 
 /** S882d: the note as the landlord reads it: the marker becomes "Counted for December 2026." Pure. */
@@ -340,10 +358,18 @@ export function buildWhoPaid(input: {
   waiting: readonly WhoPaidWaiting[];
   /** S882d: a read behind this input failed. Carried through as `failed`. */
   failed?: boolean;
+  /**
+   * S882d: for each lease, the first month a payment was ever recorded FOR
+   * (YYYY-MM-01), or null when none was. When given, a month before a
+   * lease's first recorded month is "Rent is not being recorded here", never
+   * unpaid: a lease the landlord does not record here is not late. A lease
+   * missing from the map has no payment. Left out, nothing changes.
+   */
+  firstRecorded?: Readonly<Record<string, string | null>>;
 }): WhoPaid {
   const { month, today } = input;
   const mk = month.slice(0, 7);
-  const counts: Record<WhoPaidStatus, number> = { paid: 0, part: 0, late: 0, returned: 0, settling: 0, due: 0, no_rent: 0, outside: 0, deposit: 0, move_out_passed: 0, return_unclear: 0 };
+  const counts: Record<WhoPaidStatus, number> = { paid: 0, part: 0, late: 0, returned: 0, settling: 0, due: 0, no_rent: 0, outside: 0, deposit: 0, move_out_passed: 0, return_unclear: 0, not_recorded: 0 };
   const lines: WhoPaidLine[] = [];
   const unassigned: WhoPaid["unassigned"] = [];
   let expectedCents = 0;
@@ -448,6 +474,11 @@ export function buildWhoPaid(input: {
       note = "A payment came back. Was it this month's or last month's?";
     } else if (paidCents >= rent) {
       status = "paid";
+    } else if (input.firstRecorded && !((input.firstRecorded[t.id] ?? null) != null && (input.firstRecorded[t.id] as string).slice(0, 7) <= mk) && !returns.some((r) => !r.byHand)) {
+      // Nothing was ever recorded for this month or an earlier one. Only a
+      // return that came from the bank itself (Rotessa, Stripe) says otherwise.
+      status = "not_recorded";
+      note = "Rent is not being recorded here.";
     } else if (moveOutPassed) {
       status = "move_out_passed";
       note = "Move-out date passed. Is the tenant still there?";
@@ -485,8 +516,8 @@ export function buildWhoPaid(input: {
     if (unknownReturns.length > 0 && status !== "return_unclear") {
       note = [note, "The bank sent a payment back. It may be for last month."].filter(Boolean).join(" ");
     }
-    const owing = status !== "outside" && status !== "move_out_passed" && rent != null && rent > 0 && today >= month ? Math.max(0, rent - depositCents - paidCents) : 0;
-    const countsUnpaid = status !== "outside" && status !== "move_out_passed" && status !== "paid" && status !== "deposit";
+    const owing = status !== "outside" && status !== "move_out_passed" && status !== "not_recorded" && rent != null && rent > 0 && today >= month ? Math.max(0, rent - depositCents - paidCents) : 0;
+    const countsUnpaid = status !== "outside" && status !== "move_out_passed" && status !== "not_recorded" && status !== "paid" && status !== "deposit";
     const owingMax =
       countsUnpaid && rent != null && rent > 0 && today >= month && suspectCents > 0
         ? Math.max(owing, Math.min(rent - depositCents, rent - depositCents - (paidCents - suspectCents)))
@@ -496,7 +527,7 @@ export function buildWhoPaid(input: {
       note = [note, `${dollarsWords(owing)} to ${dollarsWords(owingMax)} may be unpaid.`].filter(Boolean).join(" ");
     }
     counts[status]++;
-    if (status !== "outside" && status !== "move_out_passed" && rent != null && rent > 0) expectedCents += rent - (status === "paid" ? 0 : depositCents);
+    if (status !== "outside" && status !== "move_out_passed" && status !== "not_recorded" && rent != null && rent > 0) expectedCents += rent - (status === "paid" ? 0 : depositCents);
     receivedCents += paidCents;
     owingCents += owing;
     lines.push({
@@ -531,7 +562,7 @@ export function buildWhoPaid(input: {
     });
   }
 
-  const order: Record<WhoPaidStatus, number> = { returned: 0, return_unclear: 0, late: 1, part: 2, no_rent: 3, settling: 4, due: 5, move_out_passed: 3, deposit: 6, paid: 7, outside: 8 };
+  const order: Record<WhoPaidStatus, number> = { returned: 0, return_unclear: 0, late: 1, part: 2, no_rent: 3, settling: 4, due: 5, move_out_passed: 3, deposit: 6, paid: 7, outside: 8, not_recorded: 8 };
   lines.sort((a, b) => order[a.status] - order[b.status] || a.label.localeCompare(b.label));
   return { month, lines, expectedCents, receivedCents, owingCents, counts, recordedByItself, waiting: [...input.waiting], unassigned, failed: input.failed === true };
 }
@@ -548,6 +579,7 @@ export const WHO_PAID_STATUS_WORDS: Record<WhoPaidStatus, string> = {
   deposit: "Covered by the deposit",
   move_out_passed: "Move-out date passed",
   return_unclear: "A payment came back",
+  not_recorded: "Not recorded here",
 };
 
 /** "2027-01-01" for a ?month=2027-01 value, else the month of `today`. Never more than a year ahead. Pure. */

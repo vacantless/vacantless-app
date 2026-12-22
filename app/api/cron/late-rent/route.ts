@@ -7,7 +7,8 @@ import { runLateRentSweep } from "@/lib/late-rent-server";
 // month and stage. Never writes to a tenant. Never starts or changes a payment.
 // Safe to run every 15 minutes, twice at once, or after a restart: each notice
 // is claimed in late_rent_notices before it is sent (lib/late-rent-server).
-// Needs migration 0378. NOT registered in lib/cron-sweeps yet.
+// Needs migration 0378 (applied 2026-12-22). Registered in lib/cron-sweeps as an
+// hourly sweep. Off for every account until the account turns the message on.
 //
 // Auth: CRON_SECRET in the Authorization header only. ?org=<id> limits the run
 // to one account.

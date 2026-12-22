@@ -40,12 +40,25 @@ export const LATE_RENT_AMOUNT_SLACK_CENTS = 500;
 export const LATE_RENT_STALE_CLAIM_MINUTES = 30;
 /**
  * Is /api/cron/late-rent in the sweep list (lib/cron-sweeps)? The lead flips
- * this to true when it is registered. While false the Who paid page promises
- * no notice, because none can be sent.
+ * this when it is registered (S882 round 4: registered, hourly). While false
+ * the Who paid page promises no notice, because none can be sent.
  */
-export const LATE_RENT_SWEEP_REGISTERED = false;
+export const LATE_RENT_SWEEP_REGISTERED = true;
+/**
+ * The day late rent monitoring began (migration 0378 was applied). No notice
+ * is ever sent for a month that began before it: the first month watched is
+ * January 2027. Nobody is told about a month that was already weeks old when
+ * monitoring started.
+ */
+export const LATE_RENT_MONITORING_SINCE = "2026-12-22";
 /** A returned payment that may be last month's holds a notice back this many days at most. */
 export const LATE_RENT_RETURN_WAIT_DAYS = 7;
+/** Days of grace after a lease's first ledger row is entered. */
+export const LATE_RENT_NEW_LEDGER_GRACE_DAYS = 1;
+/** A payment dated this day of last month or later may be this month's rent. */
+export const LATE_RENT_MONTH_END_FROM_DAY = 20;
+/** An unconfirmed send is reported for this long, then no longer fails the sweep. */
+export const LATE_RENT_LOOK_HOURS = 24;
 /** Months of ledger read back to carry a prepayment forward. */
 export const LATE_RENT_CARRY_MONTHS = 12;
 
@@ -93,6 +106,7 @@ export type LateRentReason =
   | "move_out_passed"
   | "in_hand"
   | "off"
+  | "before_monitoring"
   | "no_rent"
   | "not_due"
   | "before_first_day"
@@ -101,6 +115,7 @@ export type LateRentReason =
   | "started"
   | "not_recorded_here"
   | "carried"
+  | "new_records"
   | "return_unclear"
   | "settling"
   | "holding"
@@ -129,6 +144,8 @@ export type LateRentDecision = {
   lastMonthOwingCents: number;
   /** The bank sent a payment for this month back. Only then does the notice say "owing". */
   returned: boolean;
+  /** The return came from the bank itself (Rotessa or Stripe), not typed by a person. Only then is "owing" said. */
+  returnedByBank: boolean;
   /** The month reads as paid, but a payment came back and it may be this month's. */
   returnUnclear: boolean;
   /** True when the amount may be wrong. */
@@ -195,7 +212,7 @@ const near = (a: number, b: number) => a > 0 && b > 0 && Math.abs(a - b) <= LATE
 
 export type LateRentBankCredit = { amountCents: number; postedOn: string | null };
 /** One ledger row, any month, for the carry forward and the "ever recorded here" check. */
-export type LateRentHistoryRow = { tenancyId: string; periodMonth: string | null; amountCents: number };
+export type LateRentHistoryRow = { tenancyId: string; periodMonth: string | null; amountCents: number; /** When the row was entered (rent_payments.created_at). */ createdAt?: string | null };
 /** One returned payment a person entered, any month. */
 export type LateRentReturnRow = { tenancyId: string; incurredOn: string | null };
 
@@ -276,7 +293,8 @@ function unknownsFor(
       (other
         ? pairWith(w.suggestedTenancyId).some((t) => near(w.amountCents, t))
         : (fits && (w.amountCents * 2 + LATE_RENT_AMOUNT_SLACK_CENTS >= owing || near(heldTotal, owing))) || [...alone, ...pairWith(null)].some((t) => near(w.amountCents, t)));
-    if (hit) out.push(`An e-Transfer of ${rentDollars(w.amountCents)} from ${w.counterpartyName} is waiting for you. It may be this rent.`);
+    // The sender is not named: they may be nobody on this lease.
+    if (hit) out.push(`An e-Transfer of ${rentDollars(w.amountCents)} is waiting for you. It may be this rent.`);
   }
   for (const c of bankCredits) {
     if ([...alone, ...pairWith(null)].some((t) => near(c.amountCents, t))) {
@@ -285,6 +303,17 @@ function unknownsFor(
   }
   const loose = picture.unassigned.find((u) => u.tenancyId === line.tenancyId);
   if (loose) out.push(`${rentDollars(loose.amountCents)} came in this month with no month set. It may be this rent.`);
+  // A payment received in the last days of last month and filed to last
+  // month may be this month's rent (a bank match files by the posting month).
+  if (line.paidCents === 0) {
+    const lateDay = `${shiftMonth(picture.month, -1).slice(0, 8)}${LATE_RENT_MONTH_END_FROM_DAY}`;
+    const beforeLine = previous?.lines.find((l) => l.tenancyId === line.tenancyId);
+    for (const p of beforeLine?.payments ?? []) {
+      if (p.paidOn && p.paidOn >= lateDay && p.paidOn < picture.month) {
+        out.push(`A payment dated ${shortDay(p.paidOn)} is recorded for last month. It may be this rent.`);
+      }
+    }
+  }
   const looseBefore = previous?.unassigned.find((u) => u.tenancyId === line.tenancyId);
   if (looseBefore) out.push(`${rentDollars(looseBefore.amountCents)} came in last month with no month set. It may be this rent.`);
   if (carried != null) {
@@ -359,7 +388,19 @@ export function decideLateRent(input: {
     const inHand = !!hand && !allReturns.some((r) => !!r.incurredOn && !!hand.markedOn && r.incurredOn > hand.markedOn);
     const before = previous?.lines.find((l) => l.tenancyId === line.tenancyId) ?? null;
     const beforeInHand = input.marks.some((m) => m.tenancyId === line.tenancyId && m.month === lastMonth && m.stage === "in_hand");
-    const lastMonthOwingCents = before && ["late", "part", "returned"].includes(before.status) && !beforeInHand ? before.owingCents : 0;
+    // A month before monitoring began is not brought up in a notice either.
+    // A month is judged for a lease only when a payment was recorded FOR that
+    // month or an earlier one. A first payment filed to February says nothing
+    // about January.
+    const recordedBy = (m: string) =>
+      !history || history.some((h) => h.tenancyId === line.tenancyId && h.amountCents > 0 && !!h.periodMonth && h.periodMonth.slice(0, 7) <= m.slice(0, 7));
+    // Only a row that carries a month counts. A lease whose payments never
+    // carry one is never judged; its money shows as "came in with no month set".
+    // Money paid ahead that covered last month is taken off before last month is named.
+    const lastMonthShort =
+      before && recordedBy(lastMonth) && lastMonth >= LATE_RENT_MONITORING_SINCE && ["late", "part", "returned"].includes(before.status) && !beforeInHand ? before.owingCents : 0;
+    const lastMonthOwingCents =
+      lastMonthShort > 0 && history ? Math.max(0, lastMonthShort - carriedForward(line, lastMonth, history, input.returnHistory ?? [])) : lastMonthShort;
     const toldOne = (m: LateRentMark) => (m.unconfirmed ? `A notice went out on ${shortDay(m.sentOn as string)}. It was not confirmed.` : null);
     const told =
       first && second && !first.unconfirmed && !second.unconfirmed
@@ -370,6 +411,8 @@ export function decideLateRent(input: {
     const lastWords = lastMonthOwingCents > 0 ? `Last month still shows ${rentDollars(lastMonthOwingCents)} not recorded as paid.` : null;
     const join = (...parts: (string | null)[]) => parts.filter(Boolean).join(" ") || null;
     const returned = line.status === "returned";
+    // Only a return the bank itself reported (Rotessa, Stripe) is certain. One a person typed is not.
+    const returnedByBank = line.returns.some((r) => !r.byHand);
 
     const d = (action: LateRentAction, reason: LateRentReason, words: string | null, more: Partial<LateRentDecision> = {}): LateRentDecision => ({
       tenancyId: line.tenancyId,
@@ -385,6 +428,7 @@ export function decideLateRent(input: {
       owingMaxCents: line.owingMaxCents,
       lastMonthOwingCents,
       returned,
+      returnedByBank: returned && returnedByBank,
       returnUnclear: line.status === "return_unclear",
       unsure: false,
       unknowns: [],
@@ -414,6 +458,11 @@ export function decideLateRent(input: {
     }
     // An active lease whose move-out date has passed: a question for the
     // landlord (the line asks it), never a notice.
+    // Who paid already found nothing recorded for this month or any earlier one.
+    if (line.status === "not_recorded") {
+      out.push(d("none", "not_recorded_here", "Rent is not being recorded here.", { lastMonthOwingCents: 0, unsure: true, unknowns: ["No rent has been recorded for this lease."] }));
+      continue;
+    }
     if (line.status === "move_out_passed") {
       out.push(d("none", "move_out_passed", null, { unsure: true, unknowns: ["The move-out date on this lease has passed."] }));
       continue;
@@ -423,7 +472,13 @@ export function decideLateRent(input: {
       continue;
     }
     if (!settings.enabled) {
-      out.push(d("none", "off", join(told, "Late rent notices are off.")));
+      // The page says once, above the list, that notices are off and how to turn them on.
+      out.push(d("none", "off", told));
+      continue;
+    }
+    // A month that began before monitoring did is never judged.
+    if (month < LATE_RENT_MONITORING_SINCE) {
+      out.push(d("none", "before_monitoring", told, { lastMonthOwingCents: 0 }));
       continue;
     }
     if (line.status === "no_rent") {
@@ -460,20 +515,37 @@ export function decideLateRent(input: {
     }
 
     // Rent that is not being recorded here at all is not late rent. With the
-    // ledger to hand: no payment was ever recorded on this lease. Without it:
-    // this month and last month are both empty. A lease with a bank debit set
-    // up IS recorded here, and a payment the bank sent back is always real.
+    // ledger to hand: no payment was ever recorded FOR this month or an earlier
+    // one. Without it: this month and last month are both empty. Only a return
+    // the bank itself reported bypasses this. A bank debit that is merely set
+    // up does not (its first debit may be next month), and neither does a
+    // return a person typed. Tradeoff, accepted: a first bank debit that never
+    // arrives is not reported.
     const unclear = line.status === "return_unclear";
     const carried = history ? carriedForward(line, month, history, input.returnHistory ?? []) : null;
     const unknowns = unknownsFor(line, picture, previous, lastMonthOwingCents, input.bankCredits ?? [], carried);
-    if (line.rail === "none" && allReturns.length === 0) {
+    if (!allReturns.some((r) => !r.byHand)) {
       const never = history
-        ? !history.some((h) => h.tenancyId === line.tenancyId && h.amountCents > 0)
+        ? !recordedBy(month)
         : line.paidCents === 0 && (!before || before.paidCents === 0) && unknowns.length === 0;
       if (never) {
         out.push(d("none", "not_recorded_here", "Rent is not being recorded here.", { unsure: true, unknowns: ["No rent has been recorded for this lease."] }));
         continue;
       }
+    }
+    // The lease's first ledger row was entered today or yesterday: the
+    // landlord is likely still typing its history in. One day of grace.
+    const firstEntered = history
+      ? history
+          .filter((h) => h.tenancyId === line.tenancyId && !!h.createdAt)
+          .map((h) => torontoDay(h.createdAt) ?? "")
+          .filter(Boolean)
+          .sort()[0]
+      : undefined;
+    if (firstEntered && today <= addDays(firstEntered, LATE_RENT_NEW_LEDGER_GRACE_DAYS) && !allReturns.some((r) => !r.byHand)) {
+      const until = cap(addDays(firstEntered, LATE_RENT_NEW_LEDGER_GRACE_DAYS + 1));
+      out.push(d("wait", "new_records", join("Rent records for this lease are new.", sending ? `No notice is sent before ${shortDay(until)}.` : null), { unsure: true }));
+      continue;
     }
     // Paid ahead: earlier months hold enough to cover this one.
     if (carried != null && carried > 0 && carried + LATE_RENT_AMOUNT_SLACK_CENTS >= line.owingCents && !returned && !unclear) {
@@ -579,8 +651,10 @@ export function lateRentLine(x: LateRentDecision): string {
   const parts: string[] = [];
   if (x.returnUnclear) {
     parts.push("A payment came back. Was it this month's or last month's?");
-  } else if (x.returned) {
+  } else if (x.returned && x.returnedByBank) {
     parts.push(`The bank sent a payment back. ${amount} is owing.`);
+  } else if (x.returned) {
+    parts.push(`A payment came back. ${amount} is not recorded as paid.`);
   } else if (x.owingMaxCents > x.owingCents) {
     // A returned payment is unclear: a range, never one figure stated as fact.
     parts.push(`${rentDollars(x.paidCents)} is recorded. ${amount} to ${rentDollars(x.owingMaxCents)} may be unpaid.`);
@@ -613,6 +687,7 @@ export function lateRentMessage(input: { month: string; items: readonly LateRent
   if (second.length > 0) blocks.push(["Still not recorded in full after your first notice:", ...second.map(line)].join("\n"));
   blocks.push("Vacantless only counts payments recorded in your account. Were you paid another way? Record it on Who paid.");
   blocks.push("To stop notices for a lease, press I have this in hand. That stops them for this month only.");
+  blocks.push("Do you collect a rent outside Vacantless? Mark that lease on Who paid.");
   blocks.push("Vacantless has not contacted your tenants.");
   return { subject, body: blocks.join("\n\n"), actionLabel: "Open Who paid", path: `/dashboard/rent/who-paid?month=${input.month.slice(0, 7)}` };
 }

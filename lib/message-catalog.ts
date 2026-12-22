@@ -875,11 +875,46 @@ export function catalogProblems(list: CatalogMessage[] = CATALOG_MESSAGES): stri
 }
 
 /** Events that stay off until the account turns them on (no row means off). */
+/**
+ * S882c round 4: this list was traced against every event's send path, not
+ * assumed. Each key below is sent only when its settings row says enabled
+ * true (the sender asks isDripEnqueueEnabled, or fixCheckEmailOn). With no row
+ * NOTHING is sent, so the pages must show it off. Every other event is sent
+ * with no row (sendOrgNotification, isEventEnabled), except drafts
+ * (approve_to_send), which eventIsOn handles by their send mode.
+ * This changes what is SHOWN only. No sender reads this list.
+ * scripts/test-s882c-event-defaults.ts pins every event to its kind and its
+ * send path, so a new event cannot be added without saying which it is.
+ */
 export const OPT_IN_EVENT_KEYS = new Set<string>([
-  "leasing.listing_health",
+  "leasing.listing_health", // cron/leasing-snapshot
   // S882c: the tenant's "Is it fixed?" email. Off until the owner turns it on.
-  "dispatch.fix_check.tenant",
+  "dispatch.fix_check.tenant", // maintenance/actions completeDispatch
+  "leasing.showing_unconfirmed_nudge", // cron/showing-confirmation-nudge
+  // The landlord tier of the compliance calendar (cron/compliance-calendar).
+  "leasing.landlord_furnace_service",
+  "leasing.landlord_fire_safety",
+  "leasing.landlord_vacant_home_tax_60d",
+  "leasing.landlord_vacant_home_tax_30d",
+  "leasing.landlord_vacant_home_tax_open",
+  "leasing.landlord_winter_water_shutoff",
+  // Asset and tenancy reminders, each "ship dark" in its own sweep.
+  "leasing.landlord_detector_eol", // cron/detector-eol
+  "leasing.landlord_equipment_eol", // cron/equipment-eol
+  "leasing.landlord_smart_lock_battery", // lib/smart-lock-battery-sweep
+  "leasing.landlord_appliance_warranty", // cron/appliance-care
+  "leasing.landlord_appliance_consumable", // cron/appliance-care
+  "leasing.landlord_insurance_lapse", // cron/tenancy-insurance
+  "leasing.landlord_violation_followup", // cron/violation-followup
+  "leasing.landlord_inspection_due", // cron/inspection-reminder
+  // S882d: late rent. Off until the account turns it on (lib/late-rent-server lateRentMessageOn).
+  "leasing.landlord_rent_late",
 ]);
+
+/** What happens to an event with no settings row: it is sent, or nothing goes. */
+export function eventNoRowBehaviour(e: { key: string; sendMode?: string }): "sends" | "off" {
+  return eventIsOn(e, null) ? "sends" : "off";
+}
 
 /**
  * Is this notification event on for the account? Same rules as the senders:

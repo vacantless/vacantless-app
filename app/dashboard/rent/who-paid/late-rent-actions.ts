@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { returnNoteWithPeriod, returnPeriodFromNote, shiftMonth } from "@/lib/who-paid";
-import { LATE_RENT_FIRST_DAY_MAX, LATE_RENT_FIRST_DAY_MIN, LATE_RENT_SECOND_MAX, LATE_RENT_SECOND_MIN } from "@/lib/late-rent";
+import { LATE_RENT_EVENT_KEY, LATE_RENT_FIRST_DAY_MAX, LATE_RENT_FIRST_DAY_MIN, LATE_RENT_SECOND_MAX, LATE_RENT_SECOND_MIN } from "@/lib/late-rent";
 
 // S882d: the landlord's controls for late rent monitoring (lib/late-rent), on
 // the Who paid page. Nothing here sends a message or touches a payment. Every
@@ -117,15 +117,30 @@ export async function saveLateRentSettings(formData: FormData) {
     redirect(back("badday"));
   }
   const supabase = createClient();
+  const on = s(formData, "enabled") === "1";
+  // The days live on the account. Turning notices ON also clears the account
+  // column, so the switch below is the only thing left to decide.
   const { data, error } = await supabase
     .from("organizations")
-    .update({ late_rent_enabled: s(formData, "enabled") === "1", late_rent_first_day: first, late_rent_second_after_days: second })
+    .update({ late_rent_first_day: first, late_rent_second_after_days: second, ...(on ? { late_rent_enabled: true } : {}) })
     .eq("id", org.id)
     .select("id");
   if (error || (data ?? []).length !== 1) {
     console.error("[late-rent] settings not saved:", error?.message ?? "no row");
     redirect(back("notsaved"));
   }
+  // On or off is ONE switch: the message row that "Every message we send"
+  // shows and the sweep reads (lib/late-rent-server lateRentMessageOn). With
+  // no row the message is off. Only the switch is written, never the wording.
+  const sw = await supabase
+    .from("notification_settings")
+    .upsert({ organization_id: org.id, event_key: LATE_RENT_EVENT_KEY, enabled: on, updated_at: new Date().toISOString() }, { onConflict: "organization_id,event_key" })
+    .select("event_key");
+  if (sw.error || (sw.data ?? []).length !== 1) {
+    console.error("[late-rent] switch not saved:", sw.error?.message ?? "no row");
+    redirect(back("notsaved"));
+  }
+  revalidatePath("/dashboard/automations");
   revalidatePath(BASE);
   redirect(back("saved"));
 }

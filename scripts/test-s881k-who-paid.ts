@@ -1,7 +1,7 @@
 // S881k: who paid this month. Run: npx tsx scripts/test-s881k-who-paid.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { returnNoteWithPeriod, returnNoteWords, returnPeriodFromNote } from "../lib/who-paid";
+import { returnNoteAfterEdit, returnNoteForEdit, returnNoteWithPeriod, returnNoteWords, returnPeriodFromNote } from "../lib/who-paid";
 import { buildWhoPaid, monthWords, owesFor, paymentHow, shiftMonth, whoPaidMonth, type WhoPaidPayment, type WhoPaidTenancy } from "../lib/who-paid";
 
 const month = "2027-01-01";
@@ -112,6 +112,18 @@ assert.equal(returnPeriodFromNote("[period: 2026-12] Called the tenant.", "2027-
 assert.equal(returnNoteWithPeriod("NSF cheque", "2026-12-01"), "NSF cheque [period: 2026-12]");
 assert.equal(returnNoteWithPeriod(null, "2027-01-01"), "[period: 2027-01]");
 assert.equal(returnNoteWithPeriod("NSF cheque [period: 2026-12]", "2027-01-01"), "NSF cheque [period: 2027-01]", "a new answer replaces the old one");
+// Round 4: the lease page edit box. The marker is taken off for display and put back on save.
+assert.equal(returnNoteForEdit("NSF cheque [period: 2026-12]"), "NSF cheque");
+assert.equal(returnNoteForEdit("[period: 2026-12]"), "");
+assert.equal(returnNoteForEdit("NSF cheque"), "NSF cheque");
+assert.equal(returnNoteForEdit(null), "");
+assert.equal(returnNoteAfterEdit("Bounced, tenant called", "NSF cheque [period: 2026-12]"), "Bounced, tenant called [period: 2026-12]");
+assert.equal(returnNoteAfterEdit("", "NSF cheque [period: 2026-12]"), "[period: 2026-12]", "clearing the box keeps the answer");
+assert.equal(returnNoteAfterEdit("Bounced", "NSF cheque"), "Bounced", "no marker stored, none added");
+assert.equal(returnNoteAfterEdit("", null), null);
+assert.equal(returnNoteAfterEdit("Bounced [period: 2025-03]", "NSF cheque"), "Bounced", "a marker typed into the box is dropped");
+assert.equal(returnNoteAfterEdit("Bounced [period: 2025-03]", "NSF [period: 2026-12]"), "Bounced [period: 2026-12]");
+assert.equal(returnPeriodFromNote(returnNoteAfterEdit(returnNoteForEdit("NSF [period: 2026-12]"), "NSF [period: 2026-12]"), "2027-01-06"), "2026-12-01", "an untouched edit keeps the answer");
 // The landlord reads plain words, never the marker.
 assert.equal(returnNoteWords("NSF cheque [period: 2026-12]"), "NSF cheque. Counted for December 2026.");
 assert.equal(returnNoteWords("[period: 2027-01]"), "Counted for January 2027.");
@@ -168,7 +180,7 @@ assert.equal(all.expectedCents, 450000);
 assert.equal(all.receivedCents, 240000);
 assert.equal(all.owingCents, 210000);
 assert.equal(all.recordedByItself, 1);
-assert.deepEqual(all.counts, { paid: 1, part: 1, late: 1, returned: 0, settling: 0, due: 0, no_rent: 0, outside: 0, deposit: 0, move_out_passed: 0, return_unclear: 0 });
+assert.deepEqual(all.counts, { paid: 1, part: 1, late: 1, returned: 0, settling: 0, due: 0, no_rent: 0, outside: 0, deposit: 0, move_out_passed: 0, return_unclear: 0, not_recorded: 0 });
 
 assert.equal(paymentHow({ source: "rotessa", method: "pad" }), "Bank debit through Rotessa");
 assert.equal(paymentHow({ source: "stripe", method: "pad" }), "Bank debit through Stripe");
