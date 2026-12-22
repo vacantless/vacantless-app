@@ -4,8 +4,14 @@ import { appendHistory, buildFixEntry, buildOutcomeEntry, promptedKeys } from ".
 import {
   bookedDay,
   contractorFollowUps,
+  followUpMessage,
+  followUpsForSweep,
   followUpsToRaise,
+  localHour,
   stampPrompted,
+  sweepHourOk,
+  SWEEP_KINDS,
+  SWEEP_MAX_AGE_DAYS,
   OFFER_QUIET_HOURS,
   OFFER_QUIET_HOURS_URGENT,
   type FollowAppointment,
@@ -126,5 +132,35 @@ for (const f of [...next, ...conf, ...due, ...ret, ...nf, ...quiet]) {
   assert.deepEqual(checkPlainLanguage(f.line), [], f.line);
   assert.ok(!/[—()&/]/.test(f.line), f.line);
 }
+
+// --- Round 3: what the sweep emails, and when ----------------------------------------
+assert.deepEqual([...SWEEP_KINDS], ["visit_no_outcome", "part_due", "not_fixed"]);
+// A booked day with no result and a late part: 8 am to 8 pm. "Not fixed": to 9 pm. Never overnight.
+for (const k of ["visit_no_outcome", "part_due"] as const) {
+  assert.deepEqual([7, 8, 19, 20, 23, 2].map((h) => sweepHourOk(k, h)), [false, true, true, false, false, false], k);
+}
+assert.deepEqual([7, 8, 20, 21, 23, 2].map((h) => sweepHourOk("not_fixed", h)), [false, true, true, false, false, false]);
+for (const k of ["offer_no_answer", "trade_says_done", "return_unbooked"] as const) assert.equal(sweepHourOk(k, 10), false, `${k} stays on What's open`);
+const mixed = [...next, ...conf, ...due, ...ret, ...nf, ...quiet];
+assert.deepEqual(followUpsForSweep(mixed, 10, today).map((f) => f.kind), ["visit_no_outcome", "part_due", "not_fixed"]);
+assert.deepEqual(followUpsForSweep(mixed, 20, today).map((f) => f.kind), ["not_fixed"]);
+assert.deepEqual(followUpsForSweep(mixed, 3, today), []);
+// Already raised: not sent again.
+assert.deepEqual(followUpsForSweep(again, 10, today), []);
+// An old one is left to What's open, so a first run does not mail about old jobs.
+assert.equal(followUpsForSweep(next, 10, "2027-01-03").length, 1); // day 14
+assert.equal(followUpsForSweep(next, 10, "2027-01-04").length, 0);
+assert.equal(SWEEP_MAX_AGE_DAYS, 14);
+assert.equal(localHour(new Date("2026-12-21T14:00:00.000Z"), "America/Toronto"), 9);
+assert.equal(localHour(new Date("2026-12-21T05:30:00.000Z"), "America/Toronto"), 0);
+assert.equal(localHour(new Date("2026-12-21T14:00:00.000Z"), null), 9);
+// One message per account, listing each job.
+const one = followUpMessage(next);
+assert.deepEqual(one, { subject: "A repair needs you: No heat in basement", itemsText: "No heat in basement. The visit on Dec 20 has no result yet. Was the work done?", count: "1 repair" });
+const three = followUpMessage(followUpsForSweep(mixed, 10, today));
+assert.equal(three.subject, "3 repairs need you");
+assert.equal(three.count, "3 repairs");
+assert.equal(three.itemsText.split("\n").length, 3);
+assert.ok(!/[—()&/]/.test(`${one.subject} ${three.subject} ${three.itemsText}`));
 
 console.log("test-s882c-followup: ok");

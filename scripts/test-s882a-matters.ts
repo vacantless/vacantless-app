@@ -5,6 +5,7 @@ import { awayCheck, awayDays, buildMatters, clockMatters, daysFrom, draftMatter,
 import { buildWhoPaid, type WhoPaid } from "../lib/who-paid";
 import { appendHistory, buildFixEntry, buildOfferEndedEntry, buildOutcomeEntry } from "../lib/visit-outcome";
 import { checkPlainLanguage } from "../lib/i18n/plain-words";
+import { contractorFollowUps } from "../lib/visit-outcome-followup";
 import type { ClockDate } from "../lib/ontario-clock";
 
 const today = "2027-01-12";
@@ -235,6 +236,33 @@ for (const m of [saysDone, back, waitPart, latePart, noTrade]) {
   }
 }
 void buildOfferEndedEntry;
+
+// Round 3, B4: the contractor follow-ups are NOT added as separate matters. Every kind the
+// follow-up rules raise is already one needs-you line from jobMatter, so adding them would
+// list the same job twice. This holds the two in step: same rows, each kind, one matter.
+{
+  const fJob = { id: "j1", title: "Not enough heat", status: "in_progress", priority: "normal" };
+  const fOffer = (over: Record<string, unknown> = {}) => ({ id: "d1", work_order_id: "j1", dispatch_status: "scheduled", scheduled_for: null as string | null, offered_at: hoursAgo(200), trade_name: "Keystone Heating", ...over });
+  const cases: { kind: string; history: unknown[]; appt: { status: string; chosen_date: string | null }; offer: ReturnType<typeof fOffer> | null; mj: Partial<MatterJob> }[] = [
+    { kind: "visit_no_outcome", history: [], appt: { status: "confirmed", chosen_date: "2027-01-10" }, offer: fOffer({ scheduled_for: "2027-01-10" }), mj: { latest: offer({ status: "scheduled", scheduledFor: "2027-01-10" }), visit: vis({ status: "confirmed", date: "2027-01-10", unitsAsked: 0, unitsAnswered: 0 }) } },
+    { kind: "trade_says_done", history: tradeDone, appt: { status: "confirmed", chosen_date: "2027-01-10" }, offer: fOffer({ scheduled_for: "2027-01-10" }), mj: { latest: offer({ status: "scheduled", scheduledFor: "2027-01-10" }), visit: vis({ status: "confirmed", date: "2027-01-10", unitsAsked: 0, unitsAnswered: 0 }) } },
+    { kind: "part_due", history: appendHistory([], oc("not_finished", "2027-01-05", { partDueOn: "2027-01-09" })), appt: { status: "collecting", chosen_date: null }, offer: fOffer(), mj: { latest: open, visit: cleared } },
+    { kind: "return_unbooked", history: appendHistory([], oc("not_finished", "2027-01-08")), appt: { status: "collecting", chosen_date: null }, offer: fOffer(), mj: { latest: open, visit: cleared } },
+    { kind: "not_fixed", history: notFixed, appt: { status: "collecting", chosen_date: null }, offer: null, mj: { latest: offer({ status: "completed", scheduledFor: "2027-01-10" }) } },
+    { kind: "offer_no_answer", history: [], appt: { status: "collecting", chosen_date: null }, offer: fOffer({ dispatch_status: "offered" }), mj: { latest: offer({ offeredAt: hoursAgo(200) }) } },
+  ];
+  for (const c of cases) {
+    const raised = contractorFollowUps({ jobs: [fJob], appointments: [{ work_order_id: "j1", ...c.appt, history: c.history }], dispatches: c.offer ? [c.offer] : [], today, nowMs: now });
+    assert.ok(raised.some((f) => f.kind === c.kind), `the follow-up rules raise ${c.kind}`);
+    const booked = c.appt.chosen_date ?? c.offer?.scheduled_for ?? null;
+    const record = jobRecord(c.history, "in_progress", { dispatchId: c.offer?.id ?? null, bookedDay: booked });
+    const m = jobMatter(job({ status: "in_progress", ...c.mj, record }), today, now);
+    assert.equal(m.lane, "needs_you", `${c.kind} is already a needs-you matter: ${m.status}`);
+    assert.equal(m.key, "job:j1");
+  }
+  const loader = readFileSync(new URL("../lib/matters-server.ts", import.meta.url), "utf8");
+  assert.ok(!loader.includes("loadContractorFollowUps") && !loader.includes("contractorFollowUps("), "the list does not also add the follow-ups");
+}
 
 // No sentence promises a reminder the account may have switched off.
 for (const m of [collecting, booked, byHand]) assert.ok(!/remind/i.test(`${m.status} ${m.followUp}`));

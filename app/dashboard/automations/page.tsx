@@ -25,6 +25,7 @@ import {
 import { AccentColorField } from "@/components/accent-color-field";
 import { orgShowsPostLease } from "@/lib/post-lease-surface";
 import { saveNotificationSetting, saveNotificationLane } from "./actions";
+import { eventIsOn } from "@/lib/message-catalog";
 
 // The operator lanes (S554), in display order. Each label names WHO handles that
 // kind of alert; the helper copy on the card explains how the fallback works.
@@ -403,7 +404,9 @@ export default async function AutomationsPage(
             const a = complianceApplicabilityForEventKey(e.key);
             if (a != null && !complianceItemEligibleForProperties(e.key, complianceProperties)) return false;
             const r = byKey.get(e.key) ?? null;
-            return r ? r.enabled : true;
+            // S882c: the same rule the senders and Every message use. An opt-in
+            // message with no row is off, not on.
+            return eventIsOn(e, r);
           }).length;
           const holdsSaved = inFamily.some((e) => e.key === savedKey);
           return (
@@ -429,7 +432,9 @@ export default async function AutomationsPage(
                       ? complianceItemEligibleForProperties(event.key, complianceProperties)
                       : true;
                     const calendarUnavailable = calendarApplicability != null && !calendarEligible;
-                    const enabled = calendarUnavailable ? false : row ? row.enabled : true;
+                    // S882c: eventIsOn, not "no row means on". An opt-in message shown
+                    // as on here would be switched on by Save when only its wording was edited.
+                    const enabled = calendarUnavailable ? false : eventIsOn(event, row);
                     const recipients = (row?.recipients ?? []).join("\n");
                     const highlight = savedKey === event.key;
                     // Basic mode (S602): the wording / recipients / colour fields

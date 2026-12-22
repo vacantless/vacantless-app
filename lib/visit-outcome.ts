@@ -580,14 +580,17 @@ export function buildFixEntry(p: {
   };
 }
 
+/** The message switch for the tenant's "Is it fixed?" email (lib/notifications.ts). */
+export const FIX_CHECK_EVENT_KEY = "dispatch.fix_check.tenant";
+
 /**
- * Whether the "Is it fixed?" link rides along in the tenant's "work is done"
- * email. OFF unless FIX_CHECK_IN_DONE_EMAIL is "1" or "true". The page behind
- * the link works either way; this only decides the automatic mention.
+ * Whether the tenant gets the "Is it fixed?" email when a job closes. OFF
+ * until the account turns it on: it needs an explicit row with enabled true
+ * (no row means off). This replaced the FIX_CHECK_IN_DONE_EMAIL env flag. The
+ * page behind the link works either way, and the landlord can copy the link.
  */
-export function fixCheckInDoneEmail(env: Record<string, string | undefined>): boolean {
-  const v = (env.FIX_CHECK_IN_DONE_EMAIL ?? "").trim().toLowerCase();
-  return v === "1" || v === "true";
+export function fixCheckEmailOn(row: { enabled?: boolean | null } | null | undefined): boolean {
+  return row?.enabled === true;
 }
 
 /** What the "done" choice on the landlord's card truly does about the tenant. */

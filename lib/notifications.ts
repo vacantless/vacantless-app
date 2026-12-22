@@ -151,6 +151,48 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
     active: true,
   },
   {
+    // S882c: asked when a repair closes. OFF until the account turns it on
+    // (lib/message-catalog OPT_IN_EVENT_KEYS; the sender reads the row first).
+    key: "dispatch.fix_check.tenant",
+    family: "dispatch",
+    audience: "tenant",
+    label: "Is it fixed? Ask the tenant",
+    description:
+      "When you mark a dispatched job complete, the tenant gets a link to say if it is fixed. A no reopens the job for you. Off until you turn it on.",
+    tokens: [...COMMON_TOKENS, "tenant_first_name", "job_title", "fix_url"],
+    defaultSubject: "Is it fixed?",
+    defaultBody:
+      "Hi {{tenant_first_name}},\n\nThe work for \"{{job_title}}\" at {{property_address}} is marked done. Is the problem gone?\n\nTell us here: {{fix_url}}\n\nThank you,\n{{org_name}}",
+    active: true,
+  },
+  {
+    // S882c: the contractor follow-up sweep (app/api/cron/visit-outcome-followups).
+    // To the landlord only. Trades and tenants are never contacted by it.
+    key: "dispatch.followup.operator",
+    family: "dispatch",
+    audience: "operator",
+    label: "A repair needs you",
+    description:
+      "Tells you when a repair visit has no result the next morning, when a part is overdue, or when a tenant says it is not fixed. To you only.",
+    tokens: [...COMMON_TOKENS, "repair_count", "items", "dashboard_url"],
+    defaultSubject: "{{repair_count}} to look at",
+    defaultBody: "These need you:\n\n{{items}}\n\nOpen Repairs to act: {{dashboard_url}}",
+    active: true,
+  },
+  {
+    // S882d: late rent monitoring (lib/late-rent). The copy is built in code.
+    key: "leasing.landlord_rent_late",
+    family: "leasing",
+    audience: "operator",
+    label: "Rent not recorded in full",
+    description:
+      "Tells you when a lease shows rent not recorded in full. One message a day at most, to you only. Your tenants are never contacted. Set the days on Who paid.",
+    tokens: [...COMMON_TOKENS],
+    defaultSubject: "Rent not recorded in full",
+    defaultBody: "Open Who paid to see which leases show rent owing.",
+    active: true,
+  },
+  {
     key: "dispatch.cancelled.trade",
     family: "dispatch",
     audience: "trade",
@@ -1357,6 +1399,8 @@ const NOTIFICATION_EVENTS_BASE: readonly NotificationEvent[] = [
 // funnel; listing = ad / syndication / distribution / done-for-you posting;
 // owner = landlord / property-owner compliance, assets, rent increases.
 const LEASING_OPERATOR_LANE: Readonly<Record<string, NotificationLane>> = {
+  // S882d: late rent goes to the owner lane.
+  "leasing.landlord_rent_late": "owner",
   // showing — the inquiry-to-lease funnel
   "leasing.new_lead": "showing",
   "leasing.renter_text_reply": "showing",

@@ -13,7 +13,8 @@ import {
   visitCalledOff,
   canRecordOutcome,
   fixAnswerEffects,
-  fixCheckInDoneEmail,
+  fixCheckEmailOn,
+  FIX_CHECK_EVENT_KEY,
   fixCheckState,
   fixEntries,
   landlordOutcomeBanner,
@@ -37,6 +38,9 @@ import {
   type ValidOutcome,
 } from "../lib/visit-outcome";
 import { checkPlainLanguage } from "../lib/i18n/plain-words";
+import { getNotificationEvent, NOTIFICATION_EVENTS } from "../lib/notifications";
+import { eventIsOn, eventNotStartedNote, OPT_IN_EVENT_KEYS } from "../lib/message-catalog";
+import { LATE_RENT_SWEEP_REGISTERED } from "../lib/late-rent";
 
 const today = "2026-12-21";
 const v = (over: Partial<ValidOutcome>): ValidOutcome => ({ outcome: "not_finished", note: null, tradeNote: null, partDueOn: null, ...over });
@@ -256,10 +260,30 @@ assert.equal(doneChoiceHint(true), "Closes the job. The tenant gets the usual do
 assert.equal(doneChoiceHint(false), "Closes the job. No message goes to the tenant.");
 
 // The automatic mention is OFF unless switched on.
-assert.equal(fixCheckInDoneEmail({}), false);
-assert.equal(fixCheckInDoneEmail({ FIX_CHECK_IN_DONE_EMAIL: "0" }), false);
-assert.equal(fixCheckInDoneEmail({ FIX_CHECK_IN_DONE_EMAIL: "true" }), true);
-assert.equal(fixCheckInDoneEmail({ FIX_CHECK_IN_DONE_EMAIL: "1" }), true);
+// Round 3: the env flag is gone. The switch is the message's own row, and no row means off.
+assert.equal(fixCheckEmailOn(null), false);
+assert.equal(fixCheckEmailOn(undefined), false);
+assert.equal(fixCheckEmailOn({ enabled: false }), false);
+assert.equal(fixCheckEmailOn({ enabled: null }), false);
+assert.equal(fixCheckEmailOn({ enabled: true }), true);
+assert.equal(FIX_CHECK_EVENT_KEY, "dispatch.fix_check.tenant");
+{
+  const fixEvent = getNotificationEvent(FIX_CHECK_EVENT_KEY)!;
+  assert.equal(fixEvent.audience, "tenant");
+  assert.ok(fixEvent.tokens.includes("fix_url") && fixEvent.defaultBody.includes("{{fix_url}}"));
+  // "Every message we send" shows it off until a row turns it on.
+  assert.ok(OPT_IN_EVENT_KEYS.has(FIX_CHECK_EVENT_KEY));
+  assert.equal(eventIsOn(fixEvent, null), false);
+  assert.equal(eventIsOn(fixEvent, { enabled: true }), true);
+  const done = readFileSync("app/dashboard/maintenance/actions.ts", "utf8");
+  assert.ok(!/FIX_CHECK_IN_DONE_EMAIL|process\.env\.FIX_CHECK/.test(done), "no env flag left");
+  // The row is read, scoped to the account, before the email is sent.
+  const readAt = done.indexOf('.eq("event_key", FIX_CHECK_EVENT_KEY)');
+  const sendAt = done.indexOf("eventKey: FIX_CHECK_EVENT_KEY");
+  assert.ok(readAt > 0 && sendAt > readAt);
+  assert.match(done.slice(readAt - 200, sendAt), /\.eq\("organization_id", org\.id\)[\s\S]*fixCheckEmailOn\(fixSwitch/);
+  for (const text of [fixEvent.label, fixEvent.description]) assert.ok(!/[\u2014()&/]/.test(text), text);
+}
 
 assert.equal(promptedKeys([{ kind: "prompted", key: "a", at: "x" }, { kind: "outcome" }]).has("a"), true);
 
@@ -307,6 +331,51 @@ assert.ok(!/tradeRecordOutcome[\s\S]*dispatch\.completed\.tenant/.test(tradeActi
 const repair = readFileSync("app/repair/[token]/actions.ts", "utf8");
 assert.match(repair, /recordFixAnswer/);
 assert.ok(!/sendTradeDispatchInvite|dispatch\./.test(repair), "the tenant's answer never contacts a trade");
+
+// Round 3 gate, blocker 3: the Automations page must not show an opt-in message as on, or Save
+// (pressed after editing the wording) writes enabled true and starts tenant emails.
+{
+  const auto = readFileSync("app/dashboard/automations/page.tsx", "utf8");
+  assert.ok(!/row \? row\.enabled : true|r \? r\.enabled : true/.test(auto), "no 'no row means on' left on the Automations page");
+  assert.match(auto, /return eventIsOn\(e, r\);/);
+  assert.match(auto, /const enabled = calendarUnavailable \? false : eventIsOn\(event, row\);/);
+  assert.match(auto, /defaultChecked=\{enabled\}/);
+  // Every default-off event reads off with no row, here and on Every message.
+  const optIn = NOTIFICATION_EVENTS.filter((e) => OPT_IN_EVENT_KEYS.has(e.key) || e.sendMode === "approve_to_send");
+  assert.deepEqual(optIn.map((e) => e.key).sort(), [
+    "dispatch.fix_check.tenant",
+    "leasing.listing_health",
+    "leasing.rent_increase_tenant_notice",
+    "leasing.seasonal_ac_startup",
+    "leasing.seasonal_dryer_vent",
+    "leasing.seasonal_eavestrough",
+    "leasing.seasonal_furnace_filter",
+    "leasing.seasonal_heat_on",
+    "leasing.seasonal_smoke_co_test",
+    "leasing.seasonal_water_shutoff",
+    "leasing.seasonal_water_turnon",
+    "leasing.seasonal_winter_walkways",
+  ]);
+  for (const e of optIn) {
+    assert.equal(eventIsOn(e, null), false, `${e.key} is off with no row`);
+    assert.equal(eventIsOn(e, { enabled: true }), true);
+  }
+  // A plain event is still on with no row.
+  assert.equal(eventIsOn(getNotificationEvent("dispatch.completed.tenant")!, null), true);
+}
+// Round 3 gate, item 6: the late-rent message does not read "On" before its sweep is registered.
+{
+  assert.equal(LATE_RENT_SWEEP_REGISTERED, false);
+  assert.equal(eventNotStartedNote("leasing.landlord_rent_late"), "Begins once late-rent checks are switched on.");
+  assert.equal(eventNotStartedNote("leasing.landlord_rent_late", true), null);
+  assert.equal(eventNotStartedNote("dispatch.followup.operator"), null);
+  assert.deepEqual(checkPlainLanguage("Begins once late-rent checks are switched on."), []);
+  const every = readFileSync("app/dashboard/automations/every-message/page.tsx", "utf8");
+  assert.match(every, /state: notStarted \? "later" : !on \? "off"/);
+  assert.match(every, /later: "Not active yet",/);
+  const cat = readFileSync("lib/message-catalog.ts", "utf8");
+  assert.ok(!/from "\.\/[a-z-]*server"|supabase/.test(cat), "the catalog stays pure");
+}
 
 // Gate copy fixes: each line now says only what is true.
 const panel = readFileSync("app/dashboard/maintenance/visit-outcome-panel.tsx", "utf8");

@@ -163,3 +163,49 @@ export function stampPrompted(history: unknown, keys: readonly string[], nowIso:
   const fresh = [...new Set(keys)].filter((k) => !have.has(k));
   return fresh.length === 0 ? appendHistory(history) : appendHistory(history, ...fresh.map((key) => ({ kind: "prompted", key, at: nowIso })));
 }
+
+// --- The landlord's follow-up message (the sweep) --------------------------------
+
+/**
+ * What the sweep emails the landlord about, and no more: a booked day that
+ * passed with no result, a part date that passed, and a tenant who said "not
+ * fixed". The other follow-ups stay on What's open (a quiet offer already has
+ * its own alert, and a trade's "done" already emails the landlord).
+ */
+export const SWEEP_KINDS: readonly FollowUpKind[] = ["visit_no_outcome", "part_due", "not_fixed"];
+
+/** Local hours the sweep may send in. "Not fixed" goes at once, a little later into the evening. */
+export const SWEEP_START_HOUR = 8;
+export const SWEEP_END_HOUR = 20;
+export const SWEEP_END_HOUR_NOT_FIXED = 21;
+
+/** May this kind be sent at this local hour (0 to 23)? Never overnight. */
+export function sweepHourOk(kind: FollowUpKind, hour: number): boolean {
+  if (!SWEEP_KINDS.includes(kind)) return false;
+  return hour >= SWEEP_START_HOUR && hour < (kind === "not_fixed" ? SWEEP_END_HOUR_NOT_FIXED : SWEEP_END_HOUR);
+}
+
+/** A follow-up older than this is not emailed: it stays on What's open. Keeps a first run from mailing about old jobs. */
+export const SWEEP_MAX_AGE_DAYS = 14;
+
+/** The ones to send now: the sweep's kinds, not raised before, inside their hours, and recent. */
+export function followUpsForSweep(list: readonly FollowUp[], localHourNow: number, today: string): FollowUp[] {
+  return followUpsToRaise(list).filter((f) => sweepHourOk(f.kind, localHourNow) && (!f.due || dayNumber(today) - dayNumber(f.due) <= SWEEP_MAX_AGE_DAYS));
+}
+
+/** The local clock hour (0 to 23) in a time zone. */
+export function localHour(now: Date, tz: string | null | undefined): number {
+  const h = new Intl.DateTimeFormat("en-CA", { timeZone: tz || "America/Toronto", hour: "numeric", hourCycle: "h23" }).format(now);
+  const n = parseInt(h, 10);
+  return Number.isFinite(n) ? n % 24 : 0;
+}
+
+/** One message for the account: a subject, and one line per job. To the landlord only. */
+export function followUpMessage(items: readonly FollowUp[]): { subject: string; itemsText: string; count: string } {
+  const n = items.length;
+  return {
+    subject: n === 1 ? `A repair needs you: ${items[0].title}` : `${n} repairs need you`,
+    itemsText: items.map((f) => `${f.title}. ${f.line}`).join("\n"),
+    count: n === 1 ? "1 repair" : `${n} repairs`,
+  };
+}

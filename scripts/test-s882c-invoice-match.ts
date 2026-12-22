@@ -179,4 +179,16 @@ assert.match(page, /strongJobMatch[\s\S]{0,200}DOUBLE_COUNT_WARNING/);
 const server = readFileSync("lib/expense-report-server.ts", "utf8");
 assert.match(server, /const doubles = possibleDoubleCounts\(lines\)/);
 
+// Round 3, B5: the expense report shows the pairs, in the dates and filters on screen, with links.
+const report = readFileSync("app/dashboard/money/expense-report/page.tsx", "utf8");
+assert.match(report, /const \{ lines, units, doubles \} = await loadExpenseLines\(/);
+assert.match(report, /These may be counted twice/);
+assert.match(report, /shownDoubles\.length > 0 &&/);
+assert.ok(report.includes('href="/dashboard/expenses"') && report.includes('href="/dashboard/maintenance?status=all"'));
+for (const line of ["These may be counted twice", "Each pair is an expense and a repair cost.", "Same amount, same place.", "If it is one bill, remove one."]) {
+  assert.ok(report.includes(line), line);
+  assert.deepEqual(checkPlainLanguage(line), [], line);
+  assert.ok(!/[—()&/]/.test(line), line);
+}
+
 console.log("test-s882c-invoice-match: ok");

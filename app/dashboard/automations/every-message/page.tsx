@@ -15,6 +15,7 @@ import {
   eventGoesTo,
   eventGroup,
   eventIsOn,
+  eventNotStartedNote,
   EXTRA_RECIPIENT_MESSAGE_IDS,
   isDraftOnlyEvent,
   PHONE_LINKS,
@@ -39,7 +40,7 @@ type OrgSwitchRow = Record<MessageOrgSwitch, boolean | null> & {
   feedback_delay_hours: number | null;
 };
 
-type State = "on" | "off" | "button" | "draft";
+type State = "on" | "off" | "button" | "draft" | "later";
 
 type Row = {
   id: string;
@@ -61,12 +62,14 @@ const STATE_LABEL: Record<State, string> = {
   off: "Off",
   button: "When you press it",
   draft: "Drafted for you to send",
+  later: "Not active yet",
 };
 const STATE_CLASS: Record<State, string> = {
   on: "bg-emerald-50 text-emerald-800",
   off: "bg-gray-100 text-gray-600",
   button: "bg-blue-50 text-blue-800",
   draft: "bg-amber-50 text-amber-800",
+  later: "bg-gray-100 text-gray-600",
 };
 
 export default async function EveryMessagePage(
@@ -151,14 +154,16 @@ export default async function EveryMessagePage(
   for (const e of activeNotificationEvents()) {
     const draft = isDraftOnlyEvent(e.key);
     const on = eventIsOn(e, settingByKey.get(e.key));
+    // S882c: a message whose sender is not running yet never reads "On".
+    const notStarted = eventNotStartedNote(e.key);
     push(eventGroup(e), {
       id: `event-${e.key}`,
       title: e.label,
-      when: e.description,
+      when: notStarted ? `${notStarted} ${e.description}` : e.description,
       goesTo: eventGoesTo(e),
       includes: EVENT_INCLUDES[e.key],
       channels: ["email"],
-      state: !on ? "off" : draft ? "draft" : "on",
+      state: notStarted ? "later" : !on ? "off" : draft ? "draft" : "on",
       textOff: false,
       action: { kind: "link", href: `/dashboard/automations#event-${e.key}`, label: "Change or edit wording" },
     });

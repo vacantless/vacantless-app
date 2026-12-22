@@ -7,6 +7,8 @@
 // straight from their registry, with their own on/off switch and wording, so
 // they are not repeated here. Everything else is below.
 
+import { LATE_RENT_EVENT_KEY, LATE_RENT_SWEEP_REGISTERED } from "./late-rent";
+
 export type MessageGroup =
   | "renters"
   | "tenants"
@@ -873,7 +875,11 @@ export function catalogProblems(list: CatalogMessage[] = CATALOG_MESSAGES): stri
 }
 
 /** Events that stay off until the account turns them on (no row means off). */
-export const OPT_IN_EVENT_KEYS = new Set<string>(["leasing.listing_health"]);
+export const OPT_IN_EVENT_KEYS = new Set<string>([
+  "leasing.listing_health",
+  // S882c: the tenant's "Is it fixed?" email. Off until the owner turns it on.
+  "dispatch.fix_check.tenant",
+]);
 
 /**
  * Is this notification event on for the account? Same rules as the senders:
@@ -886,6 +892,17 @@ export function eventIsOn(
 ): boolean {
   if (OPT_IN_EVENT_KEYS.has(e.key) || e.sendMode === "approve_to_send") return row?.enabled === true;
   return row ? row.enabled : true;
+}
+
+/**
+ * S882c: an event whose sender is not running yet. Its row must not read "On"
+ * while nothing can send it. Returns the plain line to show, or null. Late
+ * rent: its sweep is registered only after the owner's go
+ * (LATE_RENT_SWEEP_REGISTERED in lib/late-rent.ts, a pure file).
+ */
+export function eventNotStartedNote(key: string, lateRentRegistered: boolean = LATE_RENT_SWEEP_REGISTERED): string | null {
+  if (key === LATE_RENT_EVENT_KEY && !lateRentRegistered) return "Begins once late-rent checks are switched on.";
+  return null;
 }
 
 /** S824f: who gets a notification event, by its audience. */

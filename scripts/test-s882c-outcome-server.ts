@@ -5,12 +5,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { noticedUnitIds, type NoticeLogRow } from "../lib/entry-notice";
+import { followUpsForSweep, stampPrompted } from "../lib/visit-outcome-followup";
+import { getNotificationEvent } from "../lib/notifications";
+import { eventIsOn } from "../lib/message-catalog";
+import { isQuietNotificationOrg, QUIET_NOTIFICATION_ORGANIZATION_IDS } from "../lib/quiet-orgs";
 import { HISTORY_CAP, fixCheckState, fixSummary, latestOutcome, outcomeEntries, promptedKeys, tradeCarryForward, validateOutcomeInput, visitCalledOff } from "../lib/visit-outcome";
 import {
   applyVisitOutcome,
   clearBookedDates,
   dispatchByToken,
   ensureFixCheckToken,
+  claimFollowUps,
+  releaseFollowUps,
   loadContractorFollowUps,
   loadFixCheck,
   loadTradeOutcomeView,
@@ -26,6 +32,8 @@ type Filter = (r: Row) => boolean;
 class FakeDb {
   tables: Record<string, Row[]> = {};
   failNext: { table: string; op: "update" | "insert" } | null = null;
+  /** Every read of this table fails while set. */
+  failRead: string | null = null;
   /** Runs once, just before the next update to this table lands: another writer getting in first. */
   raceBefore: { table: string; change: (rows: Row[]) => void } | null = null;
   writes: { table: string; op: string; payload: Row; hadOrgFilter: boolean }[] = [];
@@ -85,6 +93,7 @@ class Query implements PromiseLike<{ data: unknown; error: { message: string } |
   }
   private run(): { data: Row[]; error: { message: string } | null } {
     const rows = this.db.rows(this.table);
+    if (this.op === "select" && this.db.failRead === this.table) return { data: [], error: { message: "forced read failure" } };
     if (this.op !== "select") {
       this.db.writes.push({ table: this.table, op: this.op, payload: this.payload, hadOrgFilter: this.orgFilter || (Array.isArray(this.payload) ? (this.payload as Row[]).every((r) => "organization_id" in r) : "organization_id" in this.payload) });
       const f = this.db.failNext;
@@ -486,7 +495,7 @@ async function main() {
     assert.ok(db.writes.every((w) => w.hadOrgFilter));
     // Nothing confirmed: nothing to release, nothing written.
     db.writes = [];
-    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: now, reason: "offer_declined" }), { ok: true, toldDay: null });
+    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: "2026-12-21T19:00:00.000Z", reason: "offer_declined" }), { ok: true, toldDay: null });
     assert.deepEqual(db.writes, []);
     const { client: c3 } = seed({ appt: null });
     assert.deepEqual(await releaseVisitForEndedOffer(c3, { orgId: ORG, workOrderId: "j1", nowIso: now, reason: "offer_declined" }), { ok: true, toldDay: null });
@@ -568,6 +577,188 @@ async function main() {
     assert.match(part("applyBuildingTime"), /guardedVisitWrite<true>\(supabase, \{ orgId: org\.id, appointmentId, nowIso \}[\s\S]*appendHistory\(row\.history, \{ \.\.\.old, replaced_at: nowIso \}\)[\s\S]*if \(!moved\.ok\) return "save_failed"/);
     assert.match(part("cancelBuildingVisit", "export async function"), /guardedVisitWrite<true>\(supabase, \{ orgId: org\.id, appointmentId: appt\.id, nowIso \}[\s\S]*appendHistory\(row\.history, \{ date: c!\.chosen_date[\s\S]*if \(!dropped\.ok\) redirect/);
     assert.equal(HISTORY_CAP, 40);
+  }
+
+  // --- Round 3, fix 1: a retry after a failed unit update or void still voids the notice ----------
+  {
+    const notice = (unit: string): Row => ({ id: `n-${unit}`, organization_id: ORG, appointment_id: "a1", unit_id: unit, property_id: `p-${unit}`, kind: "notice", valid_notice: true, method: "email", sent_to: 1, entry_date: "2026-12-20", window_start_minute: 540, window_end_minute: 720, created_at: "2026-12-18T10:00:00.000Z" });
+    const later = { date: "2026-12-20", start: 600, end: 660 };
+    const args = { orgId: ORG, workOrderId: "j1", value: valid({ outcome: "not_finished" }), by: "landlord" as const, today, nowIso: now };
+    for (const failing of ["entry_notices", "work_order_appointment_units"] as const) {
+      const { db, client } = seed();
+      db.tables.entry_notices = [notice("u1"), notice("u2")];
+      db.failNext = { table: failing, op: failing === "entry_notices" ? "insert" : "update" };
+      assert.deepEqual(await applyVisitOutcome(client, args), { ok: false, code: "save_failed" });
+      assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later).sort(), ["u1", "u2"], "the first try left the old notice counting");
+      // The retry is a duplicate (the visit is already on record). It must still void.
+      const retry = await applyVisitOutcome(client, args);
+      assert.ok(retry.ok && retry.duplicate);
+      assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later), [], `after the retry the old notice no longer counts (${failing} failed first)`);
+      assert.equal(outcomeEntries(appt(db).history).length, 1);
+      for (const u of db.rows("work_order_appointment_units")) assert.equal(u.link_sent_at, null);
+      // Voiding twice is harmless: a third press adds cancel rows and changes nothing else.
+      await applyVisitOutcome(client, args);
+      assert.ok(db.rows("entry_notices").filter((n) => n.kind === "cancel").length >= 4);
+      assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later), []);
+      // And a fresh notice after them counts.
+      db.rows("entry_notices").push({ ...notice("u1"), id: "fresh", window_start_minute: 600, window_end_minute: 660, created_at: "2026-12-22T10:00:00.000Z" });
+      assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later), ["u1"]);
+    }
+  }
+  // --- Round 3, fix 2: a retry of the release reaches the void -------------------------------------
+  {
+    const notice = (unit: string): Row => ({ id: `n-${unit}`, organization_id: ORG, appointment_id: "a1", unit_id: unit, property_id: `p-${unit}`, kind: "notice", valid_notice: true, method: "email", sent_to: 1, entry_date: "2026-12-20", window_start_minute: 540, window_end_minute: 720, created_at: "2026-12-18T10:00:00.000Z" });
+    const later = { date: "2026-12-20", start: 600, end: 660 };
+    const { db, client } = seed();
+    db.tables.entry_notices = [notice("u1"), notice("u2")];
+    db.failNext = { table: "entry_notices", op: "insert" };
+    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: now, reason: "offer_cancelled" }), { ok: false, toldDay: "2026-12-20" });
+    assert.equal(appt(db).status, "collecting"); // the visit is already released
+    assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later).sort(), ["u1", "u2"], "the failed void left the notice counting");
+    // The retry: nothing is confirmed any more, but it still reaches the void.
+    const retry = await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: "2026-12-21T15:02:00.000Z", reason: "offer_cancelled" });
+    assert.deepEqual(retry, { ok: true, toldDay: "2026-12-20" });
+    assert.deepEqual(noticedUnitIds(db.rows("entry_notices") as unknown as NoticeLogRow[], later), [], "the retry voided the old notice");
+    assert.equal((appt(db).history as Row[]).filter((e) => e.reason === "offer_cancelled").length, 1, "no second called-off entry");
+    // Hours later it is not a retry: a later release with nothing confirmed touches nothing
+    // (so units asked again in between keep their answers).
+    db.rows("work_order_appointment_units")[0].answered_at = "new answer";
+    db.writes = [];
+    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: "2026-12-21T19:00:00.000Z", reason: "offer_declined" }), { ok: true, toldDay: null });
+    assert.deepEqual(db.writes, []);
+    assert.equal(db.rows("work_order_appointment_units")[0].answered_at, "new answer");
+  }
+
+  // --- Round 3: the sweep claims before it sends, and gives a claim back -----------------------------
+  {
+    const { db, client } = seed();
+    const nowMs = Date.parse(now);
+    const due = followUpsForSweep(await loadContractorFollowUps(client, ORG, today, nowMs), 10, today);
+    assert.deepEqual(due.map((f) => f.key), ["visit-outcome:j1:2026-12-20"]);
+    // Two runs at once: both read "not raised", the first claim wins, the second gets none.
+    const first = await claimFollowUps(client, ORG, due, now);
+    const second = await claimFollowUps(client, ORG, due, now);
+    assert.deepEqual([first.length, second.length], [1, 0], "one run sends, the other does not");
+    assert.ok(promptedKeys(appt(db).history).has("visit-outcome:j1:2026-12-20"));
+    assert.deepEqual(followUpsForSweep(await loadContractorFollowUps(client, ORG, today, nowMs), 10, today), [], "claimed means not raised again");
+    // A racing writer between the read and the claim: the claim re-reads and still claims once.
+    const { db: db2, client: c2 } = seed();
+    db2.raceBefore = { table: "work_order_appointments", change: (rows) => { rows[0].history = stampPrompted(rows[0].history, ["visit-outcome:j1:2026-12-20"], now); rows[0].updated_at = "raced"; } };
+    assert.deepEqual(await claimFollowUps(c2, ORG, due, now), [], "the other runner claimed it in between");
+    assert.equal((appt(db2).history as Row[]).filter((e) => e.kind === "prompted").length, 1);
+    // The send reached nobody: the claim is given back and the next run raises it again.
+    assert.equal(await releaseFollowUps(client, ORG, first, now), true);
+    assert.ok(!promptedKeys(appt(db).history).has("visit-outcome:j1:2026-12-20"));
+    assert.equal((appt(db).history as Row[]).length, 1, "only the stamp was removed");
+    assert.equal(followUpsForSweep(await loadContractorFollowUps(client, ORG, today, nowMs), 10, today).length, 1);
+    // A job with no visit row: the claim makes one to hold the stamp.
+    const { db: db3, client: c3 } = seed({ appt: null });
+    const due3 = followUpsForSweep(await loadContractorFollowUps(c3, ORG, today, nowMs), 10, today);
+    assert.equal((await claimFollowUps(c3, ORG, due3, now)).length, 1);
+    assert.equal(db3.rows("work_order_appointments").length, 1);
+    // A failed claim write claims nothing, so nothing is sent.
+    const { db: db4, client: c4 } = seed();
+    db4.failNext = { table: "work_order_appointments", op: "update" };
+    assert.deepEqual(await claimFollowUps(c4, ORG, due, now), []);
+    assert.ok(db.writes.every((w) => w.hadOrgFilter) && db3.writes.every((w) => w.hadOrgFilter));
+  }
+  {
+    // The route: landlord only, claim before send, release on a failed send, registered in both lists.
+    const route = readFileSync("app/api/cron/visit-outcome-followups/route.ts", "utf8");
+    const claimAt = route.indexOf("await claimFollowUps(");
+    const sendAt = route.indexOf("await sendOrgNotification(");
+    const releaseAt = route.indexOf("await releaseFollowUps(");
+    assert.ok(claimAt > 0 && sendAt > claimAt && releaseAt > sendAt);
+    assert.match(route, /if \(shouldRetrySend\(result\)\) \{[\s\S]{0,200}releaseFollowUps/);
+    assert.match(route, /eventKey: EVENT_KEY,\s*operatorFallback,/);
+    assert.ok(!/audienceEmail|sendSms|sendTenantMessageEmail|sendTradeDispatchInvite|tenant_email|trade_email/.test(route), "no tenant and no trade is contacted");
+    assert.ok(!/\.update\(|\.insert\(|\.delete\(|work_order_dispatches|quote_cents/.test(route), "it writes nothing itself: no dispatch, no approval");
+    assert.match(route, /if \(!isEventEnabled\(settingByOrg\.get\(org\.id\) \?\? null\)\)[\s\S]{0,160}continue;/);
+    assert.ok(route.indexOf("isEventEnabled(settingByOrg") < claimAt, "an account with the message off is skipped before any claim");
+    assert.match(route, /if \(dry\) \{[\s\S]{0,200}continue;/);
+    assert.ok(route.indexOf("if (dry)") < claimAt);
+    assert.match(route, /req\.headers\.get\("authorization"\) === `Bearer \$\{secret\}`/);
+    const sweeps = readFileSync("lib/cron-sweeps.ts", "utf8");
+    const yml = readFileSync(".github/workflows/reminders.yml", "utf8");
+    assert.ok(sweeps.includes('"/api/cron/visit-outcome-followups",') && yml.includes("/api/cron/visit-outcome-followups"));
+    assert.ok(!sweeps.includes('"/api/cron/late-rent"') && !yml.includes("/api/cron/late-rent"), "late rent waits for the owner's go on 0378");
+    // The columns the sweep reads and writes already exist in the migrations: no migration is needed.
+    const { readdirSync } = await import("node:fs");
+    const mig = readdirSync("supabase/migrations").map((f) => readFileSync(`supabase/migrations/${f}`, "utf8")).join("\n");
+    for (const col of ["history", "booking_timezone", "notification_settings", "chosen_date", "offered_at", "work_order_appointments", "public_contact_email"]) assert.ok(mig.includes(col), col);
+    const ev = getNotificationEvent("dispatch.followup.operator")!;
+    assert.equal(ev.audience, "operator");
+    assert.equal(ev.active, true);
+    assert.equal(eventIsOn(ev, null), true, "on by default");
+    for (const t of ["repair_count", "items", "dashboard_url"]) assert.ok(ev.tokens.includes(t) && `${ev.defaultSubject} ${ev.defaultBody}`.includes(`{{${t}}}`), t);
+    // Late rent: the event and its owner lane exist, as the rent lane's report asked.
+    const rent = getNotificationEvent("leasing.landlord_rent_late")!;
+    assert.deepEqual([rent.audience, rent.lane, rent.label, rent.active], ["operator", "owner", "Rent not recorded in full", true]);
+  }
+
+  // --- Round 3 gate, blocker 1: a failed read is never read as "no result yet" ------------------
+  {
+    // The visit has a recorded "done" (the trade's report). With the visit read failing, the old
+    // code saw no history and raised "The visit on Dec 20 has no result yet."
+    const { db, client } = seed();
+    await applyVisitOutcome(client, { orgId: ORG, workOrderId: "j1", value: valid({ outcome: "done" }, "trade"), by: "trade", today, nowIso: now, tradeDispatchId: "d1" });
+    const nowMs = Date.parse(now);
+    assert.deepEqual((await loadContractorFollowUps(client, ORG, "2026-12-21", nowMs)).map((f) => f.kind), ["trade_says_done"]);
+    for (const table of ["work_order_appointments", "work_order_dispatches", "work_orders"]) {
+      db.failRead = table;
+      await assert.rejects(() => loadContractorFollowUps(client, ORG, "2026-12-21", nowMs), /could not read/, `${table} read failure must throw, not report`);
+    }
+    db.failRead = null;
+    // A result recorded between the load and the claim is not still claimed.
+    const { db: db2, client: c2 } = seed();
+    const loaded = followUpsForSweep(await loadContractorFollowUps(c2, ORG, today, nowMs), 10, today);
+    assert.deepEqual(loaded.map((f) => f.key), ["visit-outcome:j1:2026-12-20"]);
+    await applyVisitOutcome(c2, { orgId: ORG, workOrderId: "j1", value: valid({ outcome: "done" }, "trade"), by: "trade", today, nowIso: now, tradeDispatchId: "d1" });
+    assert.deepEqual(await claimFollowUps(c2, ORG, loaded, now), [], "a visit that now has a result is not claimed");
+    assert.ok(!promptedKeys(appt(db2).history).has("visit-outcome:j1:2026-12-20"));
+    // Other kinds are still claimed as before.
+    const { client: c3 } = seed({ job: { status: "completed", completed_on: "2026-12-20" } });
+    await recordFixAnswer(c3, { token: "tenant-tok", answer: "no", words: "still cold", today, nowIso: now });
+    const nf = (await loadContractorFollowUps(c3, ORG, today, nowMs)).filter((f) => f.kind === "not_fixed");
+    assert.equal((await claimFollowUps(c3, ORG, nf, now)).length, 1);
+  }
+  {
+    // Blocker 2 and item 7, in the route.
+    const route = readFileSync("app/api/cron/visit-outcome-followups/route.ts", "utf8");
+    assert.match(route, /summary\.ok = summary\.failed === 0;\s*return NextResponse\.json\(summary\);\s*\}\s*$/, "ok is false when a send failed or an account threw");
+    assert.match(route, /\} catch \(e\) \{\s*summary\.failed\+\+;/, "a thrown account counts as failed");
+    assert.match(route, /not_sent: "delivery_failed"/);
+    assert.ok(route.indexOf("summary.failed++;") < route.indexOf('not_sent: "delivery_failed"'));
+    assert.match(route, /const TIME_BUDGET_MS = 40_000;/);
+    assert.match(route, /if \(Date\.now\(\) - startedMs > TIME_BUDGET_MS\) \{[\s\S]{0,160}break;/);
+    assert.ok(route.indexOf("TIME_BUDGET_MS) {") < route.indexOf("summary.orgs++;"), "the budget is checked before an account is started");
+    // A quiet account is skipped before anything is claimed, so nothing is used up silently.
+    const quietAt = route.indexOf("if (isQuietNotificationOrg(org.id))");
+    assert.ok(quietAt > 0 && quietAt < route.indexOf("await loadContractorFollowUps(") && quietAt < route.indexOf("await claimFollowUps("));
+    // The three test accounts are quiet, and nobody else changed.
+    for (const id of ["5f9cfeb8-7c80-4522-ab34-3f856d6bf994", "70408bae-f5cd-413f-ab79-479c1137f0cf", "5adae41c-a15e-4492-8e4a-a493392b0b2c"]) assert.equal(isQuietNotificationOrg(id), true, id);
+    assert.equal(isQuietNotificationOrg("921f7c08-98af-428f-a238-36f4a781b0de"), false, "Agile is never quiet");
+    assert.equal(new Set(QUIET_NOTIFICATION_ORGANIZATION_IDS).size, QUIET_NOTIFICATION_ORGANIZATION_IDS.length);
+    const before = readFileSync("../claude-scratch/s882/orig-c3/lib/quiet-orgs.ts", "utf8");
+    const after = readFileSync("lib/quiet-orgs.ts", "utf8");
+    for (const line of before.split("\n").filter((l) => /^\s+"[0-9a-f-]{36}"/.test(l))) assert.ok(after.includes(line), "no other entry changed");
+  }
+  // --- Round 3 gate, item 4: the 15-minute retry never wipes fresh answers -----------------------
+  {
+    const { db, client } = seed();
+    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: now, reason: "offer_cancelled" }), { ok: true, toldDay: "2026-12-20" });
+    // Five minutes later the landlord asks the units again and one answers.
+    const u = db.rows("work_order_appointment_units")[0];
+    u.link_sent_at = "2026-12-21T15:05:00.000Z";
+    u.answered_at = "2026-12-21T15:07:00.000Z";
+    u.entry_ok = true;
+    db.writes = [];
+    // A second offer ends inside the 15 minutes. It is not a retry.
+    assert.deepEqual(await releaseVisitForEndedOffer(client, { orgId: ORG, workOrderId: "j1", nowIso: "2026-12-21T15:10:00.000Z", reason: "offer_declined" }), { ok: true, toldDay: null }, "no old tenant-was-told day is repeated");
+    assert.deepEqual(db.writes, [], "nothing was written");
+    assert.equal(u.answered_at, "2026-12-21T15:07:00.000Z");
+    assert.equal(u.entry_ok, true);
+    assert.equal(u.link_sent_at, "2026-12-21T15:05:00.000Z");
   }
 
   // --- The tenant's link lasts through the window -----------------------------------------

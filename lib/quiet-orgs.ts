@@ -19,6 +19,10 @@ export const QUIET_NOTIFICATION_ORGANIZATION_IDS: readonly string[] = [
   // S806: Noam's S799 stranger-walk sign-up (noammuscovitch+s799 is the only
   // member [verified 2026-11-16 via SQL]); its 4 pm leasing snapshot reached him.
   "f06d6b49-b9b3-416d-b52b-11ac11f92584", // S799 Stranger Test Rentals
+  // S882c: three more test accounts [ids read by name via SQL 2026-12-22].
+  "5f9cfeb8-7c80-4522-ab34-3f856d6bf994", // S821 Newcomer Test Rentals
+  "70408bae-f5cd-413f-ab79-479c1137f0cf", // S834 Rent Walk Test
+  "5adae41c-a15e-4492-8e4a-a493392b0b2c", // S872 Helper Test
 ];
 
 const QUIET = new Set(QUIET_NOTIFICATION_ORGANIZATION_IDS);

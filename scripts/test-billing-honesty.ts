@@ -2,6 +2,7 @@
 // over-cap notice, and the copy/wiring fixes that keep the site's promises true.
 // Run: npx tsx scripts/test-billing-honesty.ts
 import { readFileSync } from "node:fs";
+import { eventIsOn } from "../lib/message-catalog";
 import {
   overListingCapNotice,
   planForSubscriptionEvent,
@@ -122,9 +123,11 @@ ok("cron gates on isOutcomeNudgeEnabled", cron.includes("isOutcomeNudgeEnabled(s
 ok("cron no longer gates on isDripEnqueueEnabled", !cron.includes("isDripEnqueueEnabled"));
 const ev = getNotificationEvent("leasing.showing_outcome_nudge");
 ok("automations copy no longer says off until on", !!ev && !ev.description.includes("Off until you turn it on"));
+// S882c: the page now asks eventIsOn (the senders' own rule), so this default-on
+// reminder still shows on with no row, while opt-in messages show off.
 ok(
   "automations page shows an absent row as on",
-  read("app/dashboard/automations/page.tsx").includes("row ? row.enabled : true"),
+  read("app/dashboard/automations/page.tsx").includes("eventIsOn(event, row)") && !!ev && eventIsOn(ev, null) === true,
 );
 
 // --- 5. Go live completes on a live rental, any plan ----------------------

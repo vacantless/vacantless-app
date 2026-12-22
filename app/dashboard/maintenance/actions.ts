@@ -55,7 +55,7 @@ import {
   MAX_PHOTOS_PER_WORK_ORDER,
 } from "@/lib/work-order-media";
 import { randomUUID, randomBytes } from "crypto";
-import { fixCheckInDoneEmail, appendHistory } from "@/lib/visit-outcome";
+import { fixCheckEmailOn, FIX_CHECK_EVENT_KEY, appendHistory } from "@/lib/visit-outcome";
 import { ensureFixCheckToken, clearBookedDates, releaseVisitForEndedOffer, guardedVisitWrite } from "@/lib/visit-outcome-server";
 import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
 import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, checkNotice, type VisitWindow } from "@/lib/building-visit-server";
@@ -1255,34 +1255,49 @@ export async function completeDispatch(formData: FormData) {
     }
     const ctx = await dispatchPartyContext(supabase, d.work_order_id);
     if (jobClosed && ctx.tenantEmail) {
-      // S882c: the "Is it fixed?" link rides along only when switched on
-      // (FIX_CHECK_IN_DONE_EMAIL, off by default). The page behind the link
-      // works either way; the landlord can also copy the link from the job.
-      // The link is kept alive through the window either way, so the landlord
-      // can send it by hand.
-      let fixAction: { label: string; url: string } | null = null;
+      // S882c: the tenant link is kept alive through the "Is it fixed?" window
+      // either way, so the landlord can send it by hand.
       const fixToken = await ensureFixCheckToken(supabase, {
         orgId: org.id,
         workOrderId: d.work_order_id,
         nowMs: Date.now(),
         newToken: () => randomBytes(24).toString("base64url"),
       });
-      if (fixToken && fixCheckInDoneEmail(process.env)) {
-        fixAction = { label: "Tell us if it is fixed", url: `${APP_URL}/repair/${fixToken}` };
-      }
+      const tenantVars = {
+        org_name: org.name ?? "Your property manager",
+        property_address: ctx.propertyAddress ?? "the property",
+        tenant_first_name: firstWord(ctx.tenantName),
+        job_title: ctx.jobTitle,
+      };
       await sendOrgNotification({
         client: supabase,
         org: notifyOrgOf(org),
         eventKey: "dispatch.completed.tenant",
         audienceEmail: ctx.tenantEmail,
-        vars: {
-          org_name: org.name ?? "Your property manager",
-          property_address: ctx.propertyAddress ?? "the property",
-          tenant_first_name: firstWord(ctx.tenantName),
-          job_title: ctx.jobTitle,
-        },
-        action: fixAction,
+        vars: tenantVars,
       });
+      // The "Is it fixed?" email is its own message with its own switch on
+      // Every message we send. It is OFF until the account turns it on: no
+      // row means off, so the row is read here before anything is sent.
+      if (fixToken) {
+        const { data: fixSwitch, error: fixSwitchErr } = await supabase
+          .from("notification_settings")
+          .select("enabled")
+          .eq("organization_id", org.id)
+          .eq("event_key", FIX_CHECK_EVENT_KEY)
+          .maybeSingle();
+        if (!fixSwitchErr && fixCheckEmailOn(fixSwitch as { enabled: boolean } | null)) {
+          const fixUrl = `${APP_URL}/repair/${fixToken}`;
+          await sendOrgNotification({
+            client: supabase,
+            org: notifyOrgOf(org),
+            eventKey: FIX_CHECK_EVENT_KEY,
+            audienceEmail: ctx.tenantEmail,
+            vars: { ...tenantVars, fix_url: fixUrl },
+            action: { label: "Tell us if it is fixed", url: fixUrl },
+          });
+        }
+      }
     }
   }
 

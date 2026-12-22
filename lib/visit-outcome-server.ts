@@ -21,6 +21,10 @@ import {
   tradeCarryForward,
   tradeSaysDone,
   buildOfferEndedEntry,
+  visitCalledOff,
+  outcomeEntries,
+  promptedKeys,
+  historyList,
   FIX_CHECK_DAYS,
   type FixCheck,
   type OfferEndedReason,
@@ -337,7 +341,10 @@ export async function applyVisitOutcome(
     if (error) return { ok: false, code: "save_failed" };
   }
   // The notice given for that visit is used up: a return visit needs its own.
-  if (!duplicate) {
+  // This runs on a repeat too. A repeat is often the retry after a unit update
+  // or this very insert failed; skipping it there would leave the old notice
+  // counting. Voiding twice is harmless: a second cancel row changes nothing.
+  {
     const voided = await voidUnitNotices(db, { orgId: p.orgId, appointmentId, why: p.value.outcome === "no_show" ? "Nobody came to the booked visit." : "The booked visit did not finish the job." });
     if (!voided) return { ok: false, code: "save_failed" };
   }
@@ -373,8 +380,19 @@ export async function releaseVisitForEndedOffer(
   const appointmentId = (data as { id: string } | null)?.id ?? null;
   if (!appointmentId) return { ok: true, toldDay: null };
 
+  let retryOfCallOffAt: string | null = null;
   const wrote = await guardedVisitWrite<string | null>(db, { orgId: p.orgId, appointmentId, nowIso: p.nowIso }, (appt) => {
-    if (appt.status !== "confirmed" || !appt.chosen_date) return { payload: null, result: null };
+    retryOfCallOffAt = null;
+    if (appt.status !== "confirmed" || !appt.chosen_date) {
+      // Nothing is confirmed now. If this visit was called off a few minutes
+      // ago, this is the retry after a later step failed (the unit reset or
+      // the notice void): carry on to those steps instead of stopping here,
+      // or the old notice would go on counting. Each step is safe to repeat.
+      const off = visitCalledOff(appt.history, null);
+      const retry = !!off && Math.abs(Date.parse(p.nowIso) - Date.parse(off.at)) <= DUPLICATE_WINDOW_MS;
+      if (retry) retryOfCallOffAt = off!.at;
+      return { payload: null, result: retry ? off!.day : null };
+    }
     return {
       payload: {
         chosen_date: null,
@@ -396,6 +414,20 @@ export async function releaseVisitForEndedOffer(
   });
   if (!wrote.ok) return { ok: false, toldDay: null };
   if (!wrote.result) return { ok: true, toldDay: null };
+  if (retryOfCallOffAt) {
+    // Not a retry after all when a unit was asked again since the call-off: a
+    // second offer ending inside the window must not wipe fresh answers or
+    // repeat the old "the tenant was told" day.
+    const { data: unitRows, error: unitReadErr } = await db
+      .from("work_order_appointment_units")
+      .select("link_sent_at")
+      .eq("organization_id", p.orgId)
+      .eq("appointment_id", appointmentId);
+    if (unitReadErr) return { ok: false, toldDay: null };
+    const callOffAt = retryOfCallOffAt as string;
+    const askedSince = ((unitRows ?? []) as { link_sent_at: string | null }[]).some((u) => !!u.link_sent_at && u.link_sent_at > callOffAt);
+    if (askedSince) return { ok: true, toldDay: null };
+  }
   let ok = true;
   {
     const { error: unitErr } = await db
@@ -715,7 +747,12 @@ export async function ensureFixCheckToken(
 
 // --- Follow-ups (for the lead's sweep and the open list) ----------------------
 
-/** Read one account's open jobs and decide the follow-ups. Reads only. */
+/**
+ * Read one account's open jobs and decide the follow-ups. Reads only.
+ * THROWS when any of its reads fails. A failed visit read would otherwise
+ * look like "no result recorded" and raise "the visit has no result yet" for a
+ * visit that has one. Callers treat a throw as "this account was not checked".
+ */
 export async function loadContractorFollowUps(db: SupabaseClient, orgId: string, today: string, nowMs: number): Promise<FollowUp[]> {
   const { data: jobData, error: jobErr } = await db
     .from("work_orders")
@@ -723,7 +760,7 @@ export async function loadContractorFollowUps(db: SupabaseClient, orgId: string,
     .eq("organization_id", orgId)
     .in("status", ["open", "assigned", "in_progress"])
     .limit(1000);
-  if (jobErr) return [];
+  if (jobErr) throw new Error(`follow-ups: could not read jobs: ${jobErr.message}`);
   const jobs = (jobData ?? []) as FollowJob[];
   if (jobs.length === 0) return [];
   const ids = jobs.map((j) => j.id);
@@ -736,6 +773,8 @@ export async function loadContractorFollowUps(db: SupabaseClient, orgId: string,
       .in("work_order_id", ids)
       .in("dispatch_status", ACTIVE_DISPATCH),
   ]);
+  if (apptRes.error) throw new Error(`follow-ups: could not read visits: ${apptRes.error.message}`);
+  if (dispRes.error) throw new Error(`follow-ups: could not read offers: ${dispRes.error.message}`);
   return contractorFollowUps({
     jobs,
     appointments: (apptRes.data ?? []) as FollowAppointment[],
@@ -743,6 +782,87 @@ export async function loadContractorFollowUps(db: SupabaseClient, orgId: string,
     today,
     nowMs,
   });
+}
+
+/**
+ * Claim follow-ups before a sweep sends them. Each key is stamped in the
+ * visit's history under the updated_at guard, and only the keys THIS call
+ * newly stamped come back. Two runs at once: the second re-reads, finds the
+ * keys stamped, and gets none, so one message goes. A job with no visit row
+ * gets one (it only holds the stamp). A failed write claims nothing for that
+ * job.
+ */
+export async function claimFollowUps(db: SupabaseClient, orgId: string, raise: readonly FollowUp[], nowIso: string): Promise<FollowUp[]> {
+  const byJob = new Map<string, FollowUp[]>();
+  for (const f of raise) byJob.set(f.workOrderId, [...(byJob.get(f.workOrderId) ?? []), f]);
+  const claimed: FollowUp[] = [];
+  for (const [workOrderId, list] of byJob) {
+    const keys = list.map((f) => f.key);
+    const { data, error } = await db
+      .from("work_order_appointments")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("work_order_id", workOrderId)
+      .maybeSingle();
+    if (error) continue;
+    let appointmentId = (data as { id: string } | null)?.id ?? null;
+    if (!appointmentId) {
+      // The unique index on work_order_id lets one runner make the row; the other's insert fails and claims nothing.
+      const { data: made, error: insErr } = await db
+        .from("work_order_appointments")
+        .insert({ organization_id: orgId, work_order_id: workOrderId, history: stampPrompted([], keys, nowIso) })
+        .select("id")
+        .single();
+      if (!insErr && made) claimed.push(...list);
+      continue;
+    }
+    const wrote = await guardedVisitWrite<string[]>(db, { orgId, appointmentId, nowIso }, (appt) => {
+      const have = promptedKeys(appt.history);
+      // Decided again on the row as it is now. A result recorded between the
+      // load and this claim means "the visit has no result yet" is no longer
+      // true, so that key is dropped, not claimed and not sent.
+      const results = outcomeEntries(appt.history);
+      const stale = new Set(list.filter((f) => f.kind === "visit_no_outcome" && !!f.due && results.some((e) => e.visit_date >= (f.due as string))).map((f) => f.key));
+      const fresh = keys.filter((k) => !have.has(k) && !stale.has(k));
+      return { payload: fresh.length > 0 ? { history: stampPrompted(appt.history, fresh, nowIso) } : null, result: fresh };
+    });
+    if (wrote.ok) claimed.push(...list.filter((f) => wrote.result.includes(f.key)));
+  }
+  return claimed;
+}
+
+/**
+ * Give claims back after a send that reached nobody, so the next run tries
+ * again. Removes only these keys' stamps. Returns false when a write failed
+ * (the items then stay stamped and are not raised again by the sweep; they
+ * still show on What's open).
+ */
+export async function releaseFollowUps(db: SupabaseClient, orgId: string, claimed: readonly FollowUp[], nowIso: string): Promise<boolean> {
+  const byJob = new Map<string, string[]>();
+  for (const f of claimed) byJob.set(f.workOrderId, [...(byJob.get(f.workOrderId) ?? []), f.key]);
+  let ok = true;
+  for (const [workOrderId, keys] of byJob) {
+    const { data, error } = await db
+      .from("work_order_appointments")
+      .select("id")
+      .eq("organization_id", orgId)
+      .eq("work_order_id", workOrderId)
+      .maybeSingle();
+    const appointmentId = (data as { id: string } | null)?.id ?? null;
+    if (error || !appointmentId) {
+      ok = false;
+      continue;
+    }
+    const drop = new Set(keys);
+    const wrote = await guardedVisitWrite<true>(db, { orgId, appointmentId, nowIso }, (appt) => ({
+      payload: {
+        history: historyList(appt.history).filter((e) => !(e && typeof e === "object" && (e as { kind?: string }).kind === "prompted" && drop.has(String((e as { key?: unknown }).key)))),
+      },
+      result: true,
+    }));
+    if (!wrote.ok) ok = false;
+  }
+  return ok;
 }
 
 /**

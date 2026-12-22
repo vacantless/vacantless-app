@@ -75,6 +75,9 @@ export const SWEEP_PATHS = [
   "/api/cron/showing-outcome-text",
   // S881m: property memory, the rule-read facts (lib/property-facts).
   "/api/cron/property-facts",
+  // S882c: tells the landlord when a repair is waiting on them (lib/visit-outcome-followup).
+  // Every 15 minutes: a tenant's "not fixed" goes at once, inside the account's own hours.
+  "/api/cron/visit-outcome-followups",
 ] as const;
 
 /**

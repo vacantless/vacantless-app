@@ -6,7 +6,7 @@ import { getCurrentOrg } from "@/lib/org";
 import { BrandBanner, Card, EmptyState, SECONDARY_ACTION_CLASS } from "@/components/ui";
 import { Icons } from "@/components/icons";
 import { STATEMENT_PRESETS, statementPresetLabel, describeRange } from "@/lib/statements";
-import { buildExpenseReport } from "@/lib/expense-report";
+import { buildExpenseReport, inRange } from "@/lib/expense-report";
 import { loadExpenseLines } from "@/lib/expense-report-server";
 import { readExpenseReportParams, expenseReportQuery } from "@/lib/expense-report-params";
 import { dollars } from "@/lib/channel-costs";
@@ -35,7 +35,14 @@ export default async function ExpenseReportPage(props: { searchParams: Promise<R
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const params = readExpenseReportParams((k) => searchParams[k], todayIso);
-  const { lines, units } = await loadExpenseLines(createClient(), org.id);
+  const { lines, units, doubles } = await loadExpenseLines(createClient(), org.id);
+  // S882c: an expense and a repair cost that look like one bill entered twice, inside the dates shown.
+  const shownDoubles = doubles.filter(
+    (d) =>
+      (inRange(d.expense.day, params.range) || inRange(d.repair.day, params.range)) &&
+      (!params.propertyId || d.expense.propertyId === params.propertyId) &&
+      (!params.category || d.expense.category === params.category || d.repair.category === params.category),
+  );
   const report = buildExpenseReport(lines, params.range, { propertyId: params.propertyId, category: params.category });
   const categories = [...new Map(lines.map((l) => [l.category, l.categoryLabel])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const inputCls = "rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm";
@@ -110,6 +117,34 @@ export default async function ExpenseReportPage(props: { searchParams: Promise<R
           {report.financingCents ? ` Mortgage lines (${dollars(report.financingCents)}) are listed last and not counted, as on the income statement.` : ""}
         </p>
       </div>
+
+      {shownDoubles.length > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm font-semibold text-amber-900">These may be counted twice</p>
+          <p className="mt-0.5 text-xs text-amber-900">
+            Each pair is an expense and a repair cost. Same amount, same place. If it is one bill, remove one.
+          </p>
+          <ul className="mt-2 space-y-1.5 text-sm text-amber-900">
+            {shownDoubles.map((d, i) => (
+              <li key={i}>
+                <span className="font-medium">{dollars(d.expense.amountCents)}</span>, {d.expense.where}. Expense on {d.expense.day}
+                {d.expense.merchant ? `, ${d.expense.merchant}` : ""}. Repair closed {d.repair.day}
+                {d.repair.detail ? `, ${d.repair.detail}` : ""}.
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-amber-900">
+            <a href="/dashboard/expenses" className="font-medium underline">
+              Open Expenses
+            </a>{" "}
+            to remove the expense, or{" "}
+            <a href="/dashboard/maintenance?status=all" className="font-medium underline">
+              open Repairs
+            </a>{" "}
+            to change the job&rsquo;s cost.
+          </p>
+        </div>
+      )}
 
       {report.groups.length === 0 ? (
         <EmptyState
