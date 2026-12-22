@@ -24,8 +24,8 @@ const WAITING_ON: Record<Matter["owner"], string> = {
 function MatterRow({ m }: { m: Matter }) {
   return (
     <li className="py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-y-3 sm:flex-row sm:items-start sm:justify-between sm:gap-x-4">
+        <div className="min-w-0 sm:flex-1">
           <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{m.where}</p>
           <p className="mt-0.5 font-semibold text-gray-900">{m.what}</p>
           <p className="mt-1 text-sm text-gray-700">{m.status}</p>
@@ -38,7 +38,7 @@ function MatterRow({ m }: { m: Matter }) {
           {m.followUp && <p className="mt-2 text-xs text-gray-600">Next, by itself: {m.followUp}</p>}
           <p className="mt-1 text-xs text-gray-500">Closed when: {m.doneWhen}</p>
         </div>
-        <Link href={m.next.href} className="shrink-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-brand hover:bg-gray-50">
+        <Link href={m.next.href} className="self-start rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-brand hover:bg-gray-50 sm:shrink-0">
           {m.next.label}
         </Link>
       </div>
