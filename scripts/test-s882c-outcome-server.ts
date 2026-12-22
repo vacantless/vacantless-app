@@ -740,9 +740,16 @@ async function main() {
     for (const id of ["5f9cfeb8-7c80-4522-ab34-3f856d6bf994", "70408bae-f5cd-413f-ab79-479c1137f0cf", "5adae41c-a15e-4492-8e4a-a493392b0b2c"]) assert.equal(isQuietNotificationOrg(id), true, id);
     assert.equal(isQuietNotificationOrg("921f7c08-98af-428f-a238-36f4a781b0de"), false, "Agile is never quiet");
     assert.equal(new Set(QUIET_NOTIFICATION_ORGANIZATION_IDS).size, QUIET_NOTIFICATION_ORGANIZATION_IDS.length);
-    const before = readFileSync("../claude-scratch/s882/orig-c3/lib/quiet-orgs.ts", "utf8");
-    const after = readFileSync("lib/quiet-orgs.ts", "utf8");
-    for (const line of before.split("\n").filter((l) => /^\s+"[0-9a-f-]{36}"/.test(l))) assert.ok(after.includes(line), "no other entry changed");
+    // The six accounts that were quiet before S882 are still quiet. (The list is written out here:
+    // a test may only read files that are in the repository, or it fails on a clean checkout.)
+    for (const id of [
+      "b2cb4eab-9a29-4972-8fca-564dc8ca6a61",
+      "9315e41e-1c03-43e3-9c8f-78563512f302",
+      "b6fdceb7-e7f6-4f54-bbab-107ae5d3254a",
+      "1d6a9dde-7fd7-46ac-ad36-6823dacaa2cf",
+      "ad03ea5d-17ab-4b89-b030-345af1e0479d",
+      "f06d6b49-b9b3-416d-b52b-11ac11f92584",
+    ]) assert.equal(isQuietNotificationOrg(id), true, `no other entry changed: ${id}`);
   }
   // --- Round 3 gate, item 4: the 15-minute retry never wipes fresh answers -----------------------
   {
