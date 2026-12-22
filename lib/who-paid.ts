@@ -43,6 +43,10 @@ export type WhoPaidPayment = {
 };
 
 export type WhoPaidReturn = {
+  /** S882d: the row id, so the landlord's answer can be saved on it. */
+  id?: string;
+  /** S882d: the month the landlord said this return was for (read from the note). YYYY-MM-01. */
+  periodMonth?: string | null;
   tenancyId: string;
   incurredOn: string | null;
   note: string | null;
@@ -67,6 +71,11 @@ export type WhoPaidLine = {
   rentCents: number | null;
   paidCents: number;
   owingCents: number;
+  /**
+   * S882d: the most that may be unpaid. Above owingCents only while a returned
+   * payment is unclear: the latest payment before it may be the one that came back.
+   */
+  owingMaxCents: number;
   /** Paid more than the rent for this month. */
   overCents: number;
   payments: { id: string; amountCents: number; paidOn: string | null; how: string; byItself: boolean }[];
@@ -143,6 +152,44 @@ export function paymentHow(p: Pick<WhoPaidPayment, "source" | "method">): string
           return "Entered by hand";
       }
   }
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// A marker no landlord would type, at the very end of the note.
+const RETURN_PERIOD = /\s*\[period: (\d{4})-(\d{2})\]\s*$/;
+
+/**
+ * S882d: the month a hand-entered returned payment was for, when the landlord
+ * has answered on Who paid. The answer is kept as a marker at the end of the
+ * return's own note ("[period: 2026-12]"), so it needs no new column. It is
+ * accepted only when it names the month the return is dated in or the month
+ * before: anything else is ignored. YYYY-MM-01 or null. Pure.
+ */
+export function returnPeriodFromNote(note: string | null | undefined, incurredOn: string | null | undefined): string | null {
+  const m = RETURN_PERIOD.exec(note ?? "");
+  const own = monthKey(incurredOn);
+  if (!m || !own) return null;
+  const said = `${m[1]}-${m[2]}`;
+  return said === own || said === shiftMonth(`${own}-01`, -1).slice(0, 7) ? `${said}-01` : null;
+}
+
+/** S882d: the note with the answer marker at its end, replacing an earlier one. Pure. */
+export function returnNoteWithPeriod(note: string | null | undefined, month: string): string {
+  const base = (note ?? "").replace(RETURN_PERIOD, "").trim();
+  const marker = `[period: ${month.slice(0, 7)}]`;
+  return base ? `${base} ${marker}` : marker;
+}
+
+/** S882d: the note as the landlord reads it: the marker becomes "Counted for December 2026." Pure. */
+export function returnNoteWords(note: string | null | undefined): string | null {
+  const text = note ?? "";
+  const m = RETURN_PERIOD.exec(text);
+  if (!m) return text.trim() || null;
+  const name = MONTH_NAMES[Number(m[2]) - 1];
+  const base = text.replace(RETURN_PERIOD, "").trim();
+  if (!name) return base || null;
+  const words = `Counted for ${name} ${m[1]}.`;
+  return base ? `${base}${/[.!?]$/.test(base) ? "" : "."} ${words}` : words;
 }
 
 /** "$1,250" or "$1,250.50". Pure. */
@@ -327,7 +374,13 @@ export function buildWhoPaid(input: {
     const returns: WhoPaidReturn[] = [];
     const unknownReturns: WhoPaidReturn[] = [];
     for (const r of input.returns) {
-      if (r.tenancyId !== t.id || monthKey(r.incurredOn) !== mk) continue;
+      if (r.tenancyId !== t.id) continue;
+      // The landlord answered which month it was for: that settles it.
+      if (r.byHand && r.periodMonth) {
+        if (monthKey(r.periodMonth) === mk) returns.push(r);
+        continue;
+      }
+      if (monthKey(r.incurredOn) !== mk) continue;
       const on = r.incurredOn as string;
       // Only a payment that could have come back makes the return unclear:
       // one for last month, received on or shortly before the return. With
@@ -347,6 +400,17 @@ export function buildWhoPaid(input: {
       if (hit) cameBack.add(hit.id);
     }
     const paidCents = forMonth.reduce((s, p) => s + (cameBack.has(p.id) ? 0 : Math.max(0, p.amountCents)), 0);
+    // For each unclear return, the latest payment on or before it is the one
+    // that may have come back. It still counts as received, but the month is
+    // only "paid" when the rest covers the rent without it.
+    const suspect = new Set<string>();
+    for (const r of unknownReturns) {
+      const hit = [...forMonth]
+        .reverse()
+        .find((p) => !cameBack.has(p.id) && !suspect.has(p.id) && (p.paidOn ?? "") !== "" && (p.paidOn as string) <= (r.incurredOn as string));
+      if (hit) suspect.add(hit.id);
+    }
+    const suspectCents = forMonth.reduce((s, p) => s + (suspect.has(p.id) ? Math.max(0, p.amountCents) : 0), 0);
     recordedByItself += forMonth.filter((p) => BY_ITSELF.has(p.source ?? "")).length;
 
     let status: WhoPaidStatus;
@@ -378,7 +442,7 @@ export function buildWhoPaid(input: {
     } else if (rent == null || !(rent > 0)) {
       status = "no_rent";
       note = "No rent amount on this lease, so it cannot be checked. Add it on the lease.";
-    } else if (paidCents >= rent && unknownReturns.length > 0) {
+    } else if (paidCents >= rent && unknownReturns.length > 0 && paidCents - suspectCents < rent) {
       // Paid on paper, but a payment came back and it may be this month's.
       status = "return_unclear";
       note = "A payment came back. Was it this month's or last month's?";
@@ -422,6 +486,15 @@ export function buildWhoPaid(input: {
       note = [note, "The bank sent a payment back. It may be for last month."].filter(Boolean).join(" ");
     }
     const owing = status !== "outside" && status !== "move_out_passed" && rent != null && rent > 0 && today >= month ? Math.max(0, rent - depositCents - paidCents) : 0;
+    const countsUnpaid = status !== "outside" && status !== "move_out_passed" && status !== "paid" && status !== "deposit";
+    const owingMax =
+      countsUnpaid && rent != null && rent > 0 && today >= month && suspectCents > 0
+        ? Math.max(owing, Math.min(rent - depositCents, rent - depositCents - (paidCents - suspectCents)))
+        : owing;
+    // While the return is unclear the amount is a range, never one figure.
+    if (owingMax > owing && status !== "return_unclear") {
+      note = [note, `${dollarsWords(owing)} to ${dollarsWords(owingMax)} may be unpaid.`].filter(Boolean).join(" ");
+    }
     counts[status]++;
     if (status !== "outside" && status !== "move_out_passed" && rent != null && rent > 0) expectedCents += rent - (status === "paid" ? 0 : depositCents);
     receivedCents += paidCents;
@@ -433,6 +506,7 @@ export function buildWhoPaid(input: {
       rentCents: rent,
       paidCents,
       owingCents: owing,
+      owingMaxCents: owingMax,
       overCents: rent != null && rent > 0 ? Math.max(0, paidCents - rent) : 0,
       payments: forMonth.map((p) => ({
         id: p.id,

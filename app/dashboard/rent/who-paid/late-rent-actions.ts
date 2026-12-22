@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
+import { returnNoteWithPeriod, returnPeriodFromNote, shiftMonth } from "@/lib/who-paid";
 import { LATE_RENT_FIRST_DAY_MAX, LATE_RENT_FIRST_DAY_MIN, LATE_RENT_SECOND_MAX, LATE_RENT_SECOND_MIN } from "@/lib/late-rent";
 
 // S882d: the landlord's controls for late rent monitoring (lib/late-rent), on
@@ -127,4 +128,58 @@ export async function saveLateRentSettings(formData: FormData) {
   }
   revalidatePath(BASE);
   redirect(back("saved"));
+}
+
+/**
+ * The landlord's answer to "which month was this returned payment for?". Saved
+ * as a marker at the end of the return's own note (lib/who-paid
+ * returnPeriodFromNote), so no new column is needed. Only a return a person
+ * entered can be answered: a Rotessa or Stripe return is dated by its debit.
+ * `month` is the month on the page; `which` is "this" or "last".
+ */
+export async function setReturnPeriod(formData: FormData) {
+  const { month, back } = backTo(formData);
+  await requireCapability("manage_tenancies", back("forbidden"));
+  const org = await getCurrentOrg();
+  if (!org) redirect("/onboarding");
+  const returnId = s(formData, "return_id");
+  const which = s(formData, "which");
+  if (!returnId || !month || (which !== "this" && which !== "last")) redirect(back("notsaved"));
+  const supabase = createClient();
+  const { data: row, error: readErr } = await supabase
+    .from("tenancy_nsf_charges")
+    .select("id,tenancy_id,incurred_on,note,source,external_ref,updated_at")
+    .eq("organization_id", org.id)
+    .eq("id", returnId)
+    .maybeSingle();
+  const found = row as {
+    id: string;
+    tenancy_id: string;
+    incurred_on: string | null;
+    note: string | null;
+    source: string | null;
+    external_ref: string | null;
+    updated_at: string;
+  } | null;
+  if (readErr || !found || found.source !== "manual" || found.external_ref) redirect(back("notsaved"));
+  const note = returnNoteWithPeriod(found.note, which === "this" ? month : shiftMonth(month, -1));
+  // The answer must name the return's own month or the one before, or it would not be read back.
+  if (!returnPeriodFromNote(note, found.incurred_on)) redirect(back("notsaved"));
+  // Guarded on the row as it was read: if someone edited it in between, no
+  // row matches, nothing is overwritten, and the landlord is told.
+  const { data, error } = await supabase
+    .from("tenancy_nsf_charges")
+    .update({ note, updated_at: new Date().toISOString() })
+    .eq("organization_id", org.id)
+    .eq("id", returnId)
+    .eq("updated_at", found.updated_at)
+    .select("id");
+  if (error) {
+    console.error("[late-rent] return answer not saved:", error.message);
+    redirect(back("notsaved"));
+  }
+  if ((data ?? []).length !== 1) redirect(back("returnchanged"));
+  revalidatePath(BASE);
+  revalidatePath(`/dashboard/tenancies/${found.tenancy_id}`);
+  redirect(back("returnsaved"));
 }

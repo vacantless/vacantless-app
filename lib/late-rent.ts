@@ -123,6 +123,8 @@ export type LateRentDecision = {
   paidCents: number;
   /** Rent for the month that is not recorded as paid. Not a statement that it is owed. */
   owingCents: number;
+  /** The most that may be unpaid while a returned payment is unclear. Equal to owingCents otherwise. */
+  owingMaxCents: number;
   /** Not recorded as paid for the month before, when that month is not in hand. */
   lastMonthOwingCents: number;
   /** The bank sent a payment for this month back. Only then does the notice say "owing". */
@@ -296,10 +298,12 @@ function unknownsFor(
       out.push(`Another lease shows ${rentDollars(o.overCents)} more than its rent. It may belong here.`);
     }
   }
-  for (const r of line.unknownReturns) {
-    out.push(`The bank sent a payment back${r.incurredOn ? ` on ${shortDay(r.incurredOn)}` : ""}. It may be for last month.`);
-  }
+  for (const r of line.unknownReturns) out.push(returnUnknownWords(r));
   return [...new Set(out)];
+}
+
+function returnUnknownWords(r: { incurredOn: string | null }): string {
+  return `The bank sent a payment back${r.incurredOn ? ` on ${shortDay(r.incurredOn)}` : ""}. It may be for last month.`;
 }
 
 /**
@@ -378,6 +382,7 @@ export function decideLateRent(input: {
       rentCents: line.rentCents,
       paidCents: line.paidCents,
       owingCents: line.owingCents,
+      owingMaxCents: line.owingMaxCents,
       lastMonthOwingCents,
       returned,
       returnUnclear: line.status === "return_unclear",
@@ -486,7 +491,8 @@ export function decideLateRent(input: {
     // the day it came back. Any other unknown waits until holdUntil.
     const returnDay = line.unknownReturns.map((r) => r.incurredOn ?? "").sort().pop() || null;
     const returnUntil = returnDay ? cap(addDays(returnDay, LATE_RENT_RETURN_WAIT_DAYS)) : null;
-    const onlyReturn = unknowns.length === line.unknownReturns.length;
+    // Two returns on one day read as one sentence, so count the sentences, not the rows.
+    const onlyReturn = unknowns.length === new Set(line.unknownReturns.map(returnUnknownWords)).size;
     const waitUntil = returnUntil && (onlyReturn || returnUntil > holdUntil) ? returnUntil : holdUntil;
     if (unsure && today < waitUntil) {
       out.push(
@@ -575,6 +581,9 @@ export function lateRentLine(x: LateRentDecision): string {
     parts.push("A payment came back. Was it this month's or last month's?");
   } else if (x.returned) {
     parts.push(`The bank sent a payment back. ${amount} is owing.`);
+  } else if (x.owingMaxCents > x.owingCents) {
+    // A returned payment is unclear: a range, never one figure stated as fact.
+    parts.push(`${rentDollars(x.paidCents)} is recorded. ${amount} to ${rentDollars(x.owingMaxCents)} may be unpaid.`);
   } else if (x.paidCents > 0) {
     parts.push(`${rentDollars(x.paidCents)} came in. ${amount} is not recorded as paid.`);
   } else {

@@ -592,6 +592,38 @@ async function main() {
     assert.equal(sb.accounts, 1);
   }
 
+  // ---- Round 3: the answer on a returned payment is read from its note -------------
+  {
+    const db = world();
+    db.tables.tenancies = [lease("t1", "12 Elm St, Unit 1")];
+    db.tables.rent_payments = [{ ...paidRow("t1", "2026-12-01"), paid_on: "2026-12-28" }, { ...paidRow("t1", "2027-01-01"), paid_on: "2027-01-02" }];
+    const ret: Row = { id: "r1", organization_id: "org1", tenancy_id: "t1", incurred_on: "2027-01-06", note: "NSF cheque", source: "manual", external_ref: null };
+    db.tables.tenancy_nsf_charges = [ret];
+    const jan = () => loadWhoPaid(admin(db), "org1", "2027-01-01", "2027-01-07");
+    const asked = (await jan()).lines[0];
+    assert.equal(asked.status, "return_unclear");
+    assert.equal(asked.unknownReturns[0].id, "r1", "the page has the row id for the two buttons");
+    ret.note = "NSF cheque [period: 2026-12]";
+    assert.equal((await jan()).lines[0].status, "paid");
+    const dec = (await loadWhoPaid(admin(db), "org1", "2026-12-01", "2027-01-07")).lines[0];
+    assert.equal(dec.status, "returned", "December shows the payment that came back");
+    ret.note = "NSF cheque [period: 2027-01]";
+    assert.equal((await jan()).lines[0].returns[0].note, "NSF cheque. Counted for January 2027.", "the page never shows the raw marker");
+    // A landlord's own note, or a marker for some other month, ties nothing.
+    for (const own of ["Bounced. For March 2025.", "NSF cheque [period: 2025-03]"]) {
+      ret.note = own;
+      assert.equal((await jan()).lines[0].status, "return_unclear", own);
+    }
+    ret.note = "NSF cheque [period: 2027-01]";
+    assert.equal((await jan()).lines[0].status, "returned");
+    // Still unclear on Jan 13: one notice, with the question, and no figure stated as fact.
+    ret.note = "NSF cheque";
+    const x = deps("2027-01-13T15:00:00Z");
+    assert.equal((await runLateRentForOrg(admin(db), ORG, LATE_RENT_DEFAULTS, x.d)).why, "sent");
+    assert.ok(x.sent[0].body.includes("A payment came back. Was it this month's or last month's?"));
+    assert.ok(!/is not recorded as paid\.|is owing/.test(x.sent[0].body.split("\n\n")[1]));
+  }
+
   // ---- Stored settings are read and cleaned ---------------------------------------
   {
     const db = world();

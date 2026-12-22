@@ -2,7 +2,7 @@
 // it is given (the signed-in session, so row security applies). Every query
 // carries the account id. Writes nothing.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildWhoPaid, shiftMonth, type WhoPaid, type WhoPaidRail } from "@/lib/who-paid";
+import { buildWhoPaid, returnNoteWords, returnPeriodFromNote, shiftMonth, type WhoPaid, type WhoPaidRail } from "@/lib/who-paid";
 
 type TenancyRow = {
   id: string;
@@ -46,10 +46,11 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
       .limit(5000),
     supabase
       .from("tenancy_nsf_charges")
-      .select("tenancy_id,incurred_on,note,source,external_ref")
+      .select("id,tenancy_id,incurred_on,note,source,external_ref")
       .eq("organization_id", orgId)
       .gte("incurred_on", month)
-      .lt("incurred_on", monthEnd)
+      // S882d: a return dated next month may have been answered as this month's.
+      .lt("incurred_on", shiftMonth(month, 2))
       .limit(1000),
     supabase
       .from("etransfer_captures")
@@ -117,10 +118,13 @@ export async function loadWhoPaid(supabase: SupabaseClient, orgId: string, month
       source: p.source,
       method: p.method,
     })),
-    returns: ((returnData ?? []) as { tenancy_id: string; incurred_on: string | null; note: string | null; source: string | null; external_ref: string | null }[]).map((r) => ({
+    returns: ((returnData ?? []) as { id: string; tenancy_id: string; incurred_on: string | null; note: string | null; source: string | null; external_ref: string | null }[]).map((r) => ({
       tenancyId: r.tenancy_id,
+      id: r.id,
       incurredOn: r.incurred_on,
-      note: r.note,
+      // The answer marker is never shown raw: it reads "Counted for December 2026."
+      note: returnNoteWords(r.note),
+      periodMonth: r.source === "manual" && !r.external_ref ? returnPeriodFromNote(r.note, r.incurred_on) : null,
       // A Rotessa or Stripe return carries a reference and has no payment row left to undo.
       byHand: r.source === "manual" && !r.external_ref,
     })),

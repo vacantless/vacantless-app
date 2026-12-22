@@ -18,7 +18,7 @@ import {
   LATE_RENT_SECOND_MIN,
   type LateRentDecision,
 } from "@/lib/late-rent";
-import { saveLateRentSettings, setLateRentInHand, setRentCollectedOutside } from "./late-rent-actions";
+import { saveLateRentSettings, setLateRentInHand, setRentCollectedOutside, setReturnPeriod } from "./late-rent-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +46,8 @@ const LATE_FLASH: Record<string, { ok: boolean; text: string }> = {
   inhandoff: { ok: true, text: "Late rent notices are back on for that lease." },
   outside: { ok: true, text: "Noted. That lease is not checked for late rent." },
   outsideoff: { ok: true, text: "That lease is checked for late rent again." },
+  returnsaved: { ok: true, text: "Saved. That returned payment now counts for the month you chose." },
+  returnchanged: { ok: false, text: "That returned payment was changed just now. Your answer was not saved. Try again." },
   badday: { ok: false, text: "Pick a day from 2 to 28, and 1 to 21 days after." },
   forbidden: { ok: false, text: "Your role cannot change this." },
   notsaved: { ok: false, text: "That did not save." },
@@ -150,7 +152,11 @@ export default async function WhoPaidPage(props: { searchParams: Promise<{ month
                       {l.label}
                     </a>
                     : {WHO_PAID_STATUS_WORDS[l.status].toLowerCase()}
-                    {l.owingCents > 0 ? `, ${formatMoneyCents(l.owingCents)} ${l.status === "returned" ? "owing" : "not recorded as paid"}` : ""}
+                    {l.owingMaxCents > l.owingCents
+                      ? `, ${formatMoneyCents(l.owingCents)} to ${formatMoneyCents(l.owingMaxCents)} may be unpaid`
+                      : l.owingCents > 0
+                        ? `, ${formatMoneyCents(l.owingCents)} ${l.status === "returned" ? "owing" : "not recorded as paid"}`
+                        : ""}
                   </li>
                 ))}
                 {picture.waiting.map((w) => (
@@ -291,11 +297,15 @@ function LeaseRow({
             {formatMoneyCents(line.paidCents)}
             {line.rentCents != null ? <span className="text-gray-500"> of {formatMoneyCents(line.rentCents)}</span> : null}
           </p>
-          {line.owingCents > 0 && (
+          {line.owingMaxCents > line.owingCents ? (
+            <p className="text-xs font-medium text-red-700">
+              {formatMoneyCents(line.owingCents)} to {formatMoneyCents(line.owingMaxCents)} may be unpaid
+            </p>
+          ) : line.owingCents > 0 ? (
             <p className="text-xs font-medium text-red-700">
               {formatMoneyCents(line.owingCents)} {line.status === "returned" ? "owing" : "not recorded as paid"}
             </p>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -316,6 +326,28 @@ function LeaseRow({
         <p key={i} className="mt-1 text-xs text-red-700">
           Sent back by the bank{r.incurredOn ? ` on ${longDate(r.incurredOn)}` : ""}.{r.note ? ` ${r.note}` : ""}
         </p>
+      ))}
+
+      {line.unknownReturns.map((r, i) => (
+        <div key={`u${i}`} className="mt-2 rounded-lg bg-amber-50 px-3 py-2">
+          <p className="text-xs text-amber-900">
+            A payment came back{r.incurredOn ? ` on ${longDate(r.incurredOn)}` : ""}. Which month was it for?
+          </p>
+          {r.id && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {(["this", "last"] as const).map((which) => (
+                <form key={which} action={setReturnPeriod}>
+                  <input type="hidden" name="return_id" value={r.id} />
+                  <input type="hidden" name="month" value={month} />
+                  <input type="hidden" name="which" value={which} />
+                  <button type="submit" className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-amber-100">
+                    {which === "this" ? "It was this month's" : "It was last month's"}
+                  </button>
+                </form>
+              ))}
+            </div>
+          )}
+        </div>
       ))}
 
       {canMark && (

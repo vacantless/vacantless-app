@@ -33,7 +33,7 @@ const t = (over: Partial<WhoPaidTenancy> = {}): WhoPaidTenancy => ({
 const p = (over: Partial<WhoPaidPayment> = {}): WhoPaidPayment => ({
   id: "p1", tenancyId: "t1", amountCents: 125000, periodMonth: JAN, paidOn: "2027-01-02", source: "manual", method: "e_transfer", ...over,
 });
-type Ret = { tenancyId: string; incurredOn: string; note: string | null; byHand?: boolean };
+type Ret = { tenancyId: string; incurredOn: string; note: string | null; byHand?: boolean; periodMonth?: string | null };
 type World = {
   tenancies?: WhoPaidTenancy[];
   payments?: WhoPaidPayment[];
@@ -388,6 +388,35 @@ assert.equal(buildWhoPaid({ month: JAN, today: "2027-01-07", tenancies: [t()], p
 assert.equal(buildWhoPaid({ month: JAN, today: "2027-01-07", tenancies: [t({ rail: "rotessa" })], payments: [decLate], returns: [{ tenancyId: "t1", incurredOn: "2027-01-06", note: "NSF" }], waiting: [] }).lines[0].status, "returned");
 copySeen.push(tied.lines[0].note ?? "");
 
+// ---- Round 3 ----------------------------------------------------------------------
+// Item 4: two returns on one day read as one sentence. The wait is still 7 days, not the second-notice day.
+const twoReturns: World = {
+  payments: [decLate, janPaid],
+  returns: [jan6Return[0], { ...jan6Return[0] }],
+  settings: { firstDay: 3, secondAfterDays: 21 },
+};
+const twoWait = one("2027-01-07", twoReturns);
+assert.equal(twoWait.unknowns.length, 1);
+assert.equal(twoWait.words, "The bank sent a payment back on Jan 6. It may be for last month. No notice is sent before Jan 13.");
+assert.equal(one("2027-01-13", twoReturns).action, "tell");
+// Item 3: January half paid while the return is unclear. The notice gives the range, never one figure.
+const halfUnclear = one("2027-01-13", { payments: [decLate, p({ id: "pj", paidOn: "2027-01-02", amountCents: 62500 })], returns: jan6Return });
+assert.equal(halfUnclear.action, "tell");
+assert.equal(halfUnclear.owingCents, 62500);
+assert.equal(halfUnclear.owingMaxCents, 125000);
+assert.equal(lateRentLine(halfUnclear), "12 Elm St, Unit 1, Ava Lee: $625 is recorded. $625 to $1,250 may be unpaid. The bank sent a payment back on Jan 6. It may be for last month.");
+assert.ok(!lateRentLine(halfUnclear).includes("is not recorded as paid"));
+// Item 1: repaid after the return. January is covered whichever payment came back: stop.
+const repaidD = one("2027-01-10", { payments: [decLate, janPaid, p({ id: "pj2", paidOn: "2027-01-09" })], returns: jan6Return });
+assert.equal(repaidD.action, "stop");
+assert.equal(repaidD.reason, "paid");
+// Item 2: once the landlord answers, the question is gone.
+assert.equal(one("2027-01-07", { payments: [decLate, janPaid], returns: [{ ...jan6Return[0], periodMonth: DEC }] }).reason, "paid");
+const answeredThis = one("2027-01-07", { payments: [decLate, janPaid], returns: [{ ...jan6Return[0], periodMonth: JAN }] });
+assert.equal(answeredThis.action, "tell");
+assert.equal(answeredThis.returned, true);
+copySeen.push("$625 to $1,250 may be unpaid.");
+
 // ---- Final gate: a wait always ends inside the month --------------------------
 const lateDay = { firstDay: 28, secondAfterDays: 21 };
 const bankHold = [{ amountCents: 125000, postedOn: "2027-01-20" }];
@@ -721,7 +750,20 @@ const route = readFileSync("app/api/cron/late-rent/route.ts", "utf8");
 assert.ok(route.includes('req.headers.get("authorization") === `Bearer ${secret}`'), "header auth only");
 assert.ok(!route.includes('searchParams.get("secret")'), "no secret in the URL");
 const actions = readFileSync("app/dashboard/rent/who-paid/late-rent-actions.ts", "utf8");
-assert.equal((actions.match(/requireCapability\(/g) ?? []).length, 3, "every action checks the role");
+assert.equal((actions.match(/requireCapability\(/g) ?? []).length, 4, "every action checks the role");
+const answer = actions.slice(actions.indexOf("export async function setReturnPeriod"));
+assert.ok(answer.includes('requireCapability("manage_tenancies"'), "the answer checks the role");
+assert.equal((answer.match(/\.eq\("organization_id", org\.id\)/g) ?? []).length, 2, "the read and the write carry the account");
+assert.ok(answer.includes("if (error) {") && answer.includes('if ((data ?? []).length !== 1) redirect(back("returnchanged"));'), "the write is checked, and 0 rows is not saved");
+// Round 3 fix 1: the write is guarded on the row as it was read, so a simultaneous edit is never overwritten.
+assert.ok(/\.update\(\{ note, updated_at:[^}]*\}\)\s*\.eq\("organization_id", org\.id\)\s*\.eq\("id", returnId\)\s*\.eq\("updated_at", found\.updated_at\)/.test(answer), "guarded on updated_at");
+assert.ok(answer.includes("updated_at") && answer.indexOf('.select("id,tenancy_id,incurred_on,note,source,external_ref,updated_at")') < answer.indexOf(".update("), "the guard value is read first");
+assert.ok(answer.includes("if (!returnPeriodFromNote(note, found.incurred_on)) redirect"), "an answer for any other month is refused");
+assert.ok(answer.includes('found.source !== "manual" || found.external_ref'), "only a hand-entered return can be answered");
+const pageSrc = readFileSync("app/dashboard/rent/who-paid/page.tsx", "utf8");
+assert.ok(pageSrc.includes("returnchanged: { ok: false, text: \"That returned payment was changed just now. Your answer was not saved. Try again.\" }"), "0 rows changed tells the landlord");
+copySeen.push("That returned payment was changed just now. Your answer was not saved. Try again.");
+assert.ok(pageSrc.includes("It was this month's") && pageSrc.includes("It was last month's") && pageSrc.includes("action={setReturnPeriod}"), "the page offers both answers");
 assert.ok(!/await supabase\s*\.from\([^)]*\)\s*\.(insert|update|delete)\([^;]*;\s*\n\s*(revalidatePath|redirect)/.test(actions), "no unchecked write");
 const loader = readFileSync("lib/who-paid-server.ts", "utf8");
 assert.ok(loader.includes('.eq("rent_collected_outside", true)') && loader.includes("outsideRes.error ? []"), "the outside read is its own query and survives a missing column");

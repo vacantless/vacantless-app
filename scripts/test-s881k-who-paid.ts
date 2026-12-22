@@ -1,6 +1,7 @@
 // S881k: who paid this month. Run: npx tsx scripts/test-s881k-who-paid.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { returnNoteWithPeriod, returnNoteWords, returnPeriodFromNote } from "../lib/who-paid";
 import { buildWhoPaid, monthWords, owesFor, paymentHow, shiftMonth, whoPaidMonth, type WhoPaidPayment, type WhoPaidTenancy } from "../lib/who-paid";
 
 const month = "2027-01-01";
@@ -10,7 +11,7 @@ const t = (over: Partial<WhoPaidTenancy>): WhoPaidTenancy => ({
 const p = (over: Partial<WhoPaidPayment>): WhoPaidPayment => ({
   id: "p1", tenancyId: "t1", amountCents: 200000, periodMonth: month, paidOn: "2027-01-02", source: "etransfer", method: "e_transfer", ...over,
 });
-type Ret = { tenancyId: string; incurredOn: string; note: string | null; byHand?: boolean };
+type Ret = { tenancyId: string; incurredOn: string; note: string | null; byHand?: boolean; id?: string; periodMonth?: string | null };
 const run = (today: string, tenancies: WhoPaidTenancy[], payments: WhoPaidPayment[] = [], returns: Ret[] = []) =>
   buildWhoPaid({ month, today, tenancies, payments, returns, waiting: [] });
 const st = (today: string, ten: WhoPaidTenancy, pays: WhoPaidPayment[] = [], rets: Ret[] = []) => run(today, [ten], pays, rets).lines[0];
@@ -78,6 +79,62 @@ assert.equal(decBounce.returns.length, 0);
 assert.equal(decBounce.unknownReturns.length, 1);
 // December paid on Dec 1, long cleared: a January return is January's.
 assert.equal(st("2027-01-07", t({}), [p({ id: "pd", source: "manual", periodMonth: "2026-12-01", paidOn: "2026-12-01" }), p({ source: "manual", paidOn: "2027-01-02" })], [{ tenancyId: "t1", incurredOn: "2027-01-06", note: null, byHand: true }]).status, "returned");
+// S882d round 3, item 1: the same, repaid on Jan 9. Whichever payment came back, January is covered: paid.
+const jan6 = { tenancyId: "t1", incurredOn: "2027-01-06", note: null as string | null, byHand: true, id: "r1" };
+const repaid = run("2027-01-10", [t({})], [dec28, p({ id: "j1", source: "manual", method: "cheque", paidOn: "2027-01-02" }), p({ id: "j2", source: "manual", paidOn: "2027-01-09" })], [jan6]);
+assert.equal(repaid.lines[0].status, "paid");
+assert.equal(repaid.counts.return_unclear, 0);
+assert.equal(repaid.lines[0].owingMaxCents, 0);
+// A second payment made BEFORE the return does not settle it: either could be the one that came back... only the latest is set aside.
+assert.equal(run("2027-01-07", [t({})], [dec28, p({ id: "j1", source: "manual", paidOn: "2027-01-02", amountCents: 100000 }), p({ id: "j2", source: "manual", paidOn: "2027-01-03", amountCents: 100000 })], [jan6]).lines[0].status, "return_unclear");
+// Item 3: January half paid and the return unclear. $1,000 is recorded as unpaid, but $2,000 may be right: a range.
+const halfUnclear = run("2027-01-07", [t({})], [dec28, p({ id: "j1", source: "manual", paidOn: "2027-01-02", amountCents: 100000 })], [jan6]).lines[0];
+assert.equal(halfUnclear.status, "part");
+assert.equal(halfUnclear.owingCents, 100000);
+assert.equal(halfUnclear.owingMaxCents, 200000);
+assert.equal(halfUnclear.note, "The bank sent a payment back. It may be for last month. $1,000 to $2,000 may be unpaid.");
+assert.equal(caseB.owingMaxCents, 200000);
+assert.equal(caseA.owingMaxCents, caseA.owingCents, "no range when the return is tied");
+// Item 2: the landlord's answer is kept at the end of the return's note and settles it.
+assert.equal(returnPeriodFromNote("NSF cheque [period: 2026-12]", "2027-01-06"), "2026-12-01");
+assert.equal(returnPeriodFromNote("[period: 2027-01]", "2027-01-06"), "2027-01-01");
+assert.equal(returnPeriodFromNote("NSF cheque", "2027-01-06"), null);
+assert.equal(returnPeriodFromNote(null, "2027-01-06"), null);
+// Round 3 fix 2: a landlord's own words never tie a return to a month.
+assert.equal(returnPeriodFromNote("Bounced cheque. For March 2025.", "2027-01-06"), null);
+assert.equal(returnPeriodFromNote("For December 2026.", "2027-01-06"), null);
+// The marker counts only for the return's own month or the month before.
+assert.equal(returnPeriodFromNote("[period: 2025-03]", "2027-01-06"), null);
+assert.equal(returnPeriodFromNote("[period: 2027-02]", "2027-01-06"), null);
+assert.equal(returnPeriodFromNote("[period: 2026-11]", "2027-01-06"), null);
+assert.equal(returnPeriodFromNote("[period: 2026-12]", null), null);
+assert.equal(returnPeriodFromNote("[period: 2026-12] Called the tenant.", "2027-01-06"), null, "only a marker at the end counts");
+assert.equal(returnNoteWithPeriod("NSF cheque", "2026-12-01"), "NSF cheque [period: 2026-12]");
+assert.equal(returnNoteWithPeriod(null, "2027-01-01"), "[period: 2027-01]");
+assert.equal(returnNoteWithPeriod("NSF cheque [period: 2026-12]", "2027-01-01"), "NSF cheque [period: 2027-01]", "a new answer replaces the old one");
+// The landlord reads plain words, never the marker.
+assert.equal(returnNoteWords("NSF cheque [period: 2026-12]"), "NSF cheque. Counted for December 2026.");
+assert.equal(returnNoteWords("[period: 2027-01]"), "Counted for January 2027.");
+assert.equal(returnNoteWords("Bounced cheque. For March 2025."), "Bounced cheque. For March 2025.");
+assert.equal(returnNoteWords(null), null);
+const bPays = [dec28, p({ id: "j1", source: "manual", method: "cheque", paidOn: "2027-01-02" })];
+// "It was this month's": January is sent back, its payment is not counted.
+const saidThis = run("2027-01-07", [t({})], bPays, [{ ...jan6, periodMonth: "2027-01-01" }]).lines[0];
+assert.equal(saidThis.status, "returned");
+assert.equal(saidThis.paidCents, 0);
+assert.equal(saidThis.unknownReturns.length, 0);
+// "It was last month's": January is paid, and December shows the payment came back.
+const saidLast = [{ ...jan6, periodMonth: "2026-12-01" }];
+const janAfter = run("2027-01-07", [t({})], bPays, saidLast).lines[0];
+assert.equal(janAfter.status, "paid");
+assert.equal(janAfter.unknownReturns.length, 0);
+assert.equal(janAfter.note, null);
+const decAfter = buildWhoPaid({ month: "2026-12-01", today: "2027-01-07", tenancies: [t({})], payments: bPays, returns: saidLast, waiting: [] }).lines[0];
+assert.equal(decAfter.status, "returned");
+assert.equal(decAfter.paidCents, 0);
+assert.equal(decAfter.owingCents, 200000);
+// An answer on a Rotessa return is ignored: it is dated by its own debit.
+assert.equal(run("2027-01-07", [t({ rail: "rotessa" })], [], [{ tenancyId: "t1", incurredOn: "2027-01-06", note: "NSF", periodMonth: "2026-12-01" }]).lines[0].status, "returned");
 // A Rotessa return (not by hand) never takes out someone else's payment.
 const afterRotessa = st("2027-01-07", t({ rail: "rotessa" }), [p({ amountCents: 50000, paidOn: "2027-01-02" })], [{ tenancyId: "t1", incurredOn: "2027-01-06", note: "NSF" }]);
 assert.equal(afterRotessa.paidCents, 50000);
