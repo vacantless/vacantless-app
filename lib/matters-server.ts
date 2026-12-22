@@ -3,12 +3,13 @@
 // the account id. Writes nothing.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildClock } from "./ontario-clock";
-import { clockLeaseLabel, loadClockTenancies } from "./ontario-clock-server";
+import { clockLeaseLabel, loadClockTenanciesChecked } from "./ontario-clock-server";
 import { loadGuidelineLookup } from "./guideline-server";
 import { loadWhoPaid } from "./who-paid-server";
 import { monthWords, shiftMonth } from "./who-paid";
 import { incidentCategoryLabel } from "./incident-reports";
-import { buildMatters, clockMatters, draftMatter, jobMatter, rentMatters, reportMatter, type Matter, type MatterJob, type MattersPicture } from "./matters";
+import { buildMatters, clockMatters, draftMatter, jobMatter, jobRecord, rentMattersBoth, reportMatter, type Matter, type MatterJob, type MattersPicture } from "./matters";
+import { historyList } from "./visit-outcome";
 
 type ReportRow = {
   id: string;
@@ -36,6 +37,7 @@ type JobRow = {
   property: { address: string | null } | null;
 };
 type DispatchRow = {
+  id: string;
   work_order_id: string;
   dispatch_status: string;
   trade_name_snapshot: string | null;
@@ -46,7 +48,7 @@ type DispatchRow = {
   scheduled_for: string | null;
   created_at: string | null;
 };
-type VisitRow = { id: string; work_order_id: string; status: string; chosen_date: string | null };
+type VisitRow = { id: string; work_order_id: string; status: string; chosen_date: string | null; tenant_access_token: string | null; tenant_availability: unknown; created_at: string | null; history: unknown };
 type VisitUnitRow = { appointment_id: string; link_sent_at: string | null; answered_at: string | null; followup_count: number | null; followup_last_at: string | null };
 type DraftRow = { id: string; tenancy_id: string | null; property_id: string | null; tenant_name: string | null; subject: string | null; created_at: string | null };
 
@@ -58,6 +60,11 @@ export function torontoDay(iso: string | null | undefined): string | null {
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-CA", { timeZone: "America/Toronto" }) : null;
 }
 
+function answeredOnVisit(raw: unknown): boolean {
+  if (Array.isArray(raw)) return raw.length > 0;
+  return !!raw && typeof raw === "object" && Object.keys(raw as object).length > 0;
+}
+
 function chunks<T>(list: readonly T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -67,13 +74,14 @@ function chunks<T>(list: readonly T[], size: number): T[][] {
 export async function loadMatters(supabase: SupabaseClient, orgId: string, today: string, nowMs: number): Promise<MattersPicture> {
   const month = `${today.slice(0, 7)}-01`;
   const lastMonth = shiftMonth(month, -1);
+  const priorMonth = shiftMonth(month, -2);
   let incomplete = false;
   const rows = <T,>(r: { data: unknown; error: unknown }): T[] => {
     if (r.error) incomplete = true;
     return (r.data ?? []) as T[];
   };
 
-  const [reportRes, jobRes, draftRes, whoPaid, whoPaidLast, tenancies, guideline] = await Promise.all([
+  const [reportRes, jobRes, draftRes, whoPaid, whoPaidLast, whoPaidPrior, clockRead, guideline] = await Promise.all([
     supabase
       .from("incident_reports")
       .select("id,property_id,tenancy_id,category,description,submitted_at,emergency_kind,property:properties(address)")
@@ -94,9 +102,16 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
       .limit(500),
     loadWhoPaid(supabase, orgId, month, today),
     loadWhoPaid(supabase, orgId, lastMonth, today),
-    loadClockTenancies(supabase, orgId),
+    // The month before last, so two silent months can be read as one line on the 1st as well.
+    loadWhoPaid(supabase, orgId, priorMonth, today),
+    loadClockTenanciesChecked(supabase, orgId),
     loadGuidelineLookup(supabase),
   ]);
+  const tenancies = clockRead.tenancies;
+  if (clockRead.failed) incomplete = true;
+  // Who paid says when one of its own reads failed (the field is absent on older builds).
+  const rentFailed = [whoPaid, whoPaidLast, whoPaidPrior].some((p) => (p as { failed?: boolean }).failed === true);
+  if (rentFailed) incomplete = true;
   const reports = rows<ReportRow>(reportRes);
   const jobs = rows<JobRow>(jobRes);
   const drafts = rows<DraftRow>(draftRes);
@@ -109,7 +124,7 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
       chunks(jobIds, 100).map((ids) =>
         supabase
           .from("work_order_dispatches")
-          .select("work_order_id,dispatch_status,trade_name_snapshot,offered_at,accepted_at,quote_cents,proposed_date,scheduled_for,created_at")
+          .select("id,work_order_id,dispatch_status,trade_name_snapshot,offered_at,accepted_at,quote_cents,proposed_date,scheduled_for,created_at")
           .eq("organization_id", orgId)
           .in("work_order_id", ids)
           .order("created_at", { ascending: false })
@@ -118,12 +133,12 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
     ),
     Promise.all(
       chunks(jobIds, 100).map((ids) =>
-        supabase.from("work_order_appointments").select("id,work_order_id,status,chosen_date").eq("organization_id", orgId).in("work_order_id", ids).neq("status", "cancelled").limit(2000),
+        supabase.from("work_order_appointments").select("id,work_order_id,status,chosen_date,tenant_access_token,tenant_availability,created_at,history").eq("organization_id", orgId).in("work_order_id", ids).neq("status", "cancelled").limit(2000),
       ),
     ),
     Promise.all(
       chunks(visitIds, 100).map((ids) =>
-        supabase.from("work_order_appointments").select("id,work_order_id,status,chosen_date").eq("organization_id", orgId).in("id", ids).neq("status", "cancelled").limit(2000),
+        supabase.from("work_order_appointments").select("id,work_order_id,status,chosen_date,tenant_access_token,tenant_availability,created_at,history").eq("organization_id", orgId).in("id", ids).neq("status", "cancelled").limit(2000),
       ),
     ),
     Promise.all(chunks(tradeIds, 100).map((ids) => supabase.from("trade_contacts").select("id,name").eq("organization_id", orgId).in("id", ids).limit(2000))),
@@ -166,6 +181,20 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
     const d = latestByJob.get(j.id) ?? null;
     const v = (j.visit_appointment_id ? visitById.get(j.visit_appointment_id) : undefined) ?? visitByJob.get(j.id) ?? null;
     const asked = v ? units.filter((u) => u.appointment_id === v.id && u.link_sent_at) : [];
+    // S882c: the job's own visit row holds its record (outcomes, the tenant's
+    // "Is it fixed?"). A job folded into a building visit keeps its record on
+    // its own row too, when it has one.
+    const own = visitByJob.get(j.id) ?? null;
+    const liveOffer = d && ["offered", "accepted", "quoted", "scheduled"].includes(d.dispatch_status) ? d : null;
+    const bookedNow = v && v.status === "confirmed" && v.chosen_date ? v.chosen_date : liveOffer?.dispatch_status === "scheduled" ? liveOffer.scheduled_for : j.scheduled_for;
+    const record = own ? jobRecord(own.history, j.status, { dispatchId: liveOffer?.id ?? null, bookedDay: bookedNow ?? null }) : null;
+    // After a visit result, or a visit called off, the old tenant link and
+    // the old times say nothing about the next visit: nobody has been asked
+    // again. The stored times are cleared when that happens, so an answer on
+    // file here is a NEW answer; with none on file the tenant is not counted
+    // as asked (never "gone quiet", never "has answered").
+    const movedOn = !!v && historyList(v.history).some((e) => !!e && typeof e === "object" && ((e as { kind?: string }).kind === "outcome" || typeof (e as { reason?: unknown }).reason === "string"));
+    const staleLink = movedOn && !answeredOnVisit(v?.tenant_availability);
     const quietUnits = asked.filter((u) => !u.answered_at);
     const job: MatterJob = {
       id: j.id,
@@ -190,7 +219,18 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
           }
         : null,
       visit: v
-        ? {
+        ? asked.length === 0 && v.tenant_access_token && !staleLink
+          ? {
+              // A one-unit visit keeps the tenant's link and answer on the visit itself.
+              status: v.status,
+              date: v.chosen_date,
+              unitsAsked: 1,
+              unitsAnswered: answeredOnVisit(v.tenant_availability) ? 1 : 0,
+              askedOn: torontoDay(v.created_at),
+              remindersSent: 0,
+              lastReminderOn: null,
+            }
+          : {
             status: v.status,
             date: v.chosen_date,
             unitsAsked: asked.length,
@@ -209,11 +249,12 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
                 .pop() ?? null,
           }
         : null,
+      record,
     };
     all.push(jobMatter(job, today, nowMs));
   }
-  all.push(...rentMatters(whoPaidLast, today, monthWords(lastMonth), true));
-  all.push(...rentMatters(whoPaid, today, monthWords(month)));
+  // A failed rent read would make every lease look unpaid, so rent is left out and the page says the list is incomplete.
+  if (!rentFailed) all.push(...rentMattersBoth(whoPaid, whoPaidLast, today, monthWords(month), monthWords(lastMonth), { picture: whoPaidPrior, name: monthWords(priorMonth) }));
   const byId = new Map(tenancies.map((t) => [t.id, t]));
   all.push(...clockMatters(buildClock(tenancies, today, guideline), (id) => clockLeaseLabel(byId.get(id))));
   for (const m of drafts) all.push(draftMatter({ id: m.id, tenancyId: m.tenancy_id, propertyId: m.property_id, tenantName: m.tenant_name, subject: m.subject, createdAt: torontoDay(m.created_at) }, today));

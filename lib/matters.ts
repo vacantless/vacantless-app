@@ -12,6 +12,7 @@
 // Tested in scripts/test-s882a-matters.ts.
 // ============================================================================
 import type { WhoPaid } from "./who-paid";
+import { fixCheckState, latestOutcome, needsReturnVisit, pendingPart, tradeSaysDone, type VisitOutcome } from "./visit-outcome";
 import type { ClockDate, ClockGap } from "./ontario-clock";
 
 export type MatterOwner = "you" | "tenant" | "trade" | "vacantless";
@@ -169,7 +170,54 @@ export type MatterJob = {
     /** Local day of the latest reminder to an unanswered unit. */
     lastReminderOn: string | null;
   } | null;
+  /** S882c: the visit's record (outcomes and the tenant's "Is it fixed?"). */
+  record?: MatterJobRecord | null;
 };
+
+/**
+ * S882c: what the visit's own record says, read from its history with the
+ * pure rules in lib/visit-outcome.ts. Without it the list would call a trade's
+ * "done" report "nobody has said how it went", and a tenant's "not fixed"
+ * "the trade marked the work done".
+ */
+export type MatterJobRecord = {
+  lastOutcome: {
+    kind: VisitOutcome;
+    on: string;
+    by: "landlord" | "trade";
+    /** The trade that visit was booked with. */
+    tradeName?: string | null;
+    /** That trade's offer is still the one open on the job (or the job has no offers at all, then and now). */
+    sameOffer?: boolean;
+  } | null;
+  /** The trade on the job now says the work is done and nobody has confirmed. */
+  tradeSaysDone: boolean;
+  tenantSaysNotFixed: { on: string; words: string | null } | null;
+  /** Day a part is expected, while the job waits on it. */
+  partDue: string | null;
+  /** The last visit did not finish the job (or nobody came). */
+  needsReturn: boolean;
+};
+
+/**
+ * Build the record from a visit's history. `dispatchId` is the open offer and
+ * `bookedDay` the day booked now, so one trade's report is not read as the
+ * next trade's. Pure.
+ */
+export function jobRecord(history: unknown, jobStatus: string, now: { dispatchId: string | null; bookedDay: string | null }): MatterJobRecord | null {
+  const last = latestOutcome(history);
+  const fix = fixCheckState({ jobStatus, completedOn: null, history, today: "" });
+  if (!last && fix.state !== "not_fixed") return null;
+  return {
+    lastOutcome: last
+      ? { kind: last.outcome, on: last.visit_date, by: last.by, tradeName: last.trade_name, sameOffer: (last.dispatch_id ?? null) === (now.dispatchId ?? null) }
+      : null,
+    tradeSaysDone: !!tradeSaysDone(history, jobStatus, now),
+    tenantSaysNotFixed: fix.state === "not_fixed" ? { on: fix.at.slice(0, 10), words: fix.words } : null,
+    partDue: pendingPart(history)?.dueOn ?? null,
+    needsReturn: !!needsReturnVisit(history, jobStatus),
+  };
+}
 
 /** Tenants who have not answered go to the landlord this long after the second reminder. */
 export const TENANT_QUIET_AFTER_REMINDER_DAYS = 2;
@@ -180,7 +228,11 @@ export function jobMatter(j: MatterJob, today: string, nowMs: number): Matter {
   const urgent = j.priority === "urgent";
   const age = daysFrom(j.startedOn, today);
   const d = j.latest;
-  const trade = d?.tradeName?.trim() || j.assignedTradeName?.trim() || "the trade";
+  // An offer that was declined or cancelled is history: it books nothing and names nobody.
+  const live = d && d.status !== "declined" && d.status !== "cancelled" ? d : null;
+  const assigned = j.assignedTradeName?.trim() || null;
+  const trade = live?.tradeName?.trim() || assigned || "the trade";
+  const hasTrade = !!live || !!assigned;
   const base = {
     key: `job:${j.id}`,
     kind: "repair_job" as const,
@@ -196,23 +248,61 @@ export function jobMatter(j: MatterJob, today: string, nowMs: number): Matter {
     due: null as string | null,
   };
   const closeWords = "You mark the job done.";
+  const yours = { ...base, lane: "needs_you" as const, owner: "you" as const, doneWhen: closeWords };
 
-  // A booked date wins over everything else: booking a visit does not change
-  // the offer's own status, so the offer alone can still read "offered".
-  const booked =
-    j.visit?.status === "confirmed" && j.visit.date
-      ? j.visit.date
-      : j.scheduledFor ?? (d && (d.status === "scheduled" || d.status === "completed") ? d.scheduledFor : null);
+  const returnNext = { label: "Mark it done, or book a return visit", href: "/dashboard/maintenance" };
+  const returnDone = "You mark the job done, or book the next visit.";
+  const rec = j.record ?? null;
+
+  // A booked date. Booking a visit does not change the offer's own status, so
+  // the date is read first. It only counts when a trade is actually on the
+  // job: that goes for a confirmed visit time as much as for the job's date.
+  const visitDate = j.visit?.status === "confirmed" && j.visit.date ? j.visit.date : null;
+  const anyDate = visitDate ?? j.scheduledFor ?? (live?.status === "scheduled" ? live.scheduledFor : null);
+  const booked = hasTrade ? anyDate : null;
+
+  // S882c: the tenant answered "Is it fixed?" with no. The job is open again
+  // and nobody else has been told, so it is the landlord's, before anything
+  // an older offer or date might say. Once the landlord has booked a new
+  // visit for a day still ahead, it is with the trade, and the line says why.
+  if (rec?.tenantSaysNotFixed) {
+    if (booked && booked >= today && booked > rec.tenantSaysNotFixed.on) {
+      return {
+        ...base,
+        lane: "waiting",
+        owner: "trade",
+        due: booked,
+        status: `${trade} is booked for ${shortDay(booked)}. The tenant said it was not fixed.`,
+        followUp: "It returns to your list the next day if the job is still open.",
+        doneWhen: closeWords,
+      };
+    }
+    const said = (rec.tenantSaysNotFixed.words ?? "").replace(/\s+/g, " ").trim();
+    return {
+      ...yours,
+      status: `The tenant says it is not fixed.${said ? ` They wrote: "${said.length > 90 ? `${said.slice(0, 87)}...` : said}"` : ""}`,
+      next: { label: "Open the job", href: "/dashboard/maintenance" },
+      doneWhen: returnDone,
+    };
+  }
+  // S882c: the trade reported the work done from its link. A report, not a close.
+  if (rec?.tradeSaysDone) {
+    return { ...yours, due: rec.lastOutcome?.on ?? null, status: `${trade} says the work is done. Confirm it.`, next: { label: "Confirm it is done", href: "/dashboard/maintenance" }, doneWhen: "You confirm it and the job closes." };
+  }
+
+  // The trade said the work is done and the job is still open.
+  if (live?.status === "completed") {
+    return { ...yours, status: `${trade} marked the work done. The job is still open.`, next: returnNext, doneWhen: returnDone };
+  }
+
   if (booked) {
     if (booked < today) {
       return {
-        ...base,
-        lane: "needs_you",
-        owner: "you",
+        ...yours,
         due: booked,
-        status: j.status === "in_progress" ? `In progress since ${shortDay(booked)}. Nobody has marked it done.` : `${trade} was booked for ${shortDay(booked)}. Nobody has said how it went.`,
-        next: { label: "Mark it done, or book a return visit", href: "/dashboard/maintenance" },
-        doneWhen: "You mark the job done, or book the next visit.",
+        status: j.status === "in_progress" ? `In progress. The visit was set for ${shortDay(booked)}. Nobody has marked it done.` : `${trade} was booked for ${shortDay(booked)}. Nobody has said how it went.`,
+        next: returnNext,
+        doneWhen: returnDone,
       };
     }
     return {
@@ -225,92 +315,310 @@ export function jobMatter(j: MatterJob, today: string, nowMs: number): Matter {
       doneWhen: closeWords,
     };
   }
-
-  // Tenants are being asked when they are home.
-  if (j.visit && (j.visit.status === "collecting" || j.visit.status === "proposed") && j.visit.unitsAsked > j.visit.unitsAnswered) {
-    const left = j.visit.unitsAsked - j.visit.unitsAnswered;
-    const line = `${left} of ${j.visit.unitsAsked} ${j.visit.unitsAsked === 1 ? "unit has" : "units have"} not said when they are home.`;
-    const quiet =
-      (j.visit.remindersSent >= 2 && daysFrom(j.visit.lastReminderOn, today) >= TENANT_QUIET_AFTER_REMINDER_DAYS) ||
-      (j.visit.askedOn != null && daysFrom(j.visit.askedOn, today) >= TENANT_QUIET_DAYS);
-    if (quiet) {
-      return { ...base, lane: "needs_you", owner: "you", status: `${line} They have gone quiet.`, next: { label: "Arrange entry yourself", href: "/dashboard/maintenance" }, doneWhen: closeWords };
-    }
-    return { ...base, lane: "waiting", owner: "tenant", status: line, followUp: "It moves to your list if they stay quiet.", doneWhen: closeWords };
+  if (!hasTrade && anyDate) {
+    return {
+      ...yours,
+      due: anyDate,
+      status: `A visit ${anyDate < today ? "was" : "is"} set for ${shortDay(anyDate)}, but no trade is on the job.`,
+      next: { label: "Pick a trade", href: "/dashboard/maintenance" },
+    };
   }
 
-  if (!d || d.status === "cancelled") {
-    if (j.assignedTradeName?.trim()) {
-      return { ...base, lane: "needs_you", owner: "you", status: `Assigned to ${j.assignedTradeName.trim()}. No date is booked.`, next: { label: "Book the visit", href: "/dashboard/maintenance" }, doneWhen: closeWords };
+  // S882c: the last visit did not finish the job and no visit is booked. Only
+  // while the same trade still has the job (or nobody does): a new offer to
+  // another trade is read by its own state below.
+  const sameTrade = !live || live.status === "scheduled";
+  if (rec?.needsReturn && sameTrade) {
+    const bookNext = { label: "Book the return visit", href: "/dashboard/maintenance" };
+    // The trade that made that visit, and whether it still has the job. An
+    // older record has no flag: then the job's trade is taken as that trade.
+    const stillOn = hasTrade && rec.lastOutcome?.sameOffer !== false;
+    const visitTrade = rec.lastOutcome?.tradeName?.trim() || trade;
+    if (rec.lastOutcome?.kind === "no_show") {
+      return { ...yours, due: rec.lastOutcome.on, status: `Nobody came on ${shortDay(rec.lastOutcome.on)}. No new visit is booked.`, next: bookNext, doneWhen: returnDone };
     }
-    return { ...base, lane: "needs_you", owner: "you", status: "No trade has been asked yet.", next: { label: "Pick a trade", href: "/dashboard/maintenance" }, doneWhen: closeWords };
+    if (!hasTrade) {
+      // The offer was cancelled or declined: nobody is bringing the part or coming back.
+      const status = rec.partDue ? "A part was on order. No trade is on the job." : "The last visit did not finish the job. No trade is on the job.";
+      return { ...yours, due: rec.lastOutcome?.on ?? null, status, next: { label: "Pick a trade", href: "/dashboard/maintenance" }, doneWhen: returnDone };
+    }
+    if (!stillOn) {
+      // Another trade has the job now. It is not "coming back": it has not been yet.
+      return { ...yours, due: rec.lastOutcome?.on ?? null, status: `A return visit is needed. ${trade} is assigned, with no date booked.`, next: bookNext, doneWhen: returnDone };
+    }
+    if (rec.partDue) {
+      if (rec.partDue >= today) {
+        return {
+          ...base,
+          lane: "waiting",
+          owner: "trade",
+          due: rec.partDue,
+          status: `Waiting on a part, expected ${shortDay(rec.partDue)}. No return date is booked.`,
+          followUp: "It moves to your list the day after the part is expected.",
+          doneWhen: returnDone,
+        };
+      }
+      return { ...yours, due: rec.partDue, status: `The part was expected ${shortDay(rec.partDue)}. No return date is booked.`, next: bookNext, doneWhen: returnDone };
+    }
+    return { ...yours, due: rec.lastOutcome?.on ?? null, status: `${visitTrade} needs to come back. No return date is booked.`, next: bookNext, doneWhen: returnDone };
   }
-  if (d.status === "declined") {
-    return { ...base, lane: "needs_you", owner: "you", status: `${trade} said no.`, next: { label: "Pick another trade", href: "/dashboard/maintenance" }, doneWhen: closeWords };
+
+  // What needs the landlord comes before anything that is only waiting.
+  if (live?.status === "quoted") {
+    return {
+      ...yours,
+      needsYes: true,
+      due: live.proposedDate && live.proposedDate >= today ? live.proposedDate : null,
+      status: live.quoteCents != null ? `${trade} quoted ${dollars(live.quoteCents)}. No visit is booked until you say yes.` : `${trade} sent a quote or a date. No visit is booked until you say yes.`,
+      next: { label: "See the quote", href: "/dashboard/maintenance" },
+    };
   }
-  if (d.status === "offered") {
-    const at = d.offeredAt ? Date.parse(d.offeredAt) : NaN;
+  const offerLimit = urgent ? TRADE_QUIET_HOURS_URGENT : TRADE_QUIET_HOURS;
+  if (live?.status === "offered") {
+    const at = live.offeredAt ? Date.parse(live.offeredAt) : NaN;
     const hours = Number.isFinite(at) ? (nowMs - at) / 3_600_000 : 0;
-    const limit = urgent ? TRADE_QUIET_HOURS_URGENT : TRADE_QUIET_HOURS;
-    if (hours >= limit) {
+    if (hours >= offerLimit) {
       const days = Math.floor(hours / 24);
       return {
-        ...base,
-        lane: "needs_you",
-        owner: "you",
+        ...yours,
         status: `No answer from ${trade} ${days >= 1 ? `in ${days} ${days === 1 ? "day" : "days"}` : `in ${Math.floor(hours)} ${Math.floor(hours) === 1 ? "hour" : "hours"}`}.`,
         next: { label: "Call them or pick another trade", href: "/dashboard/maintenance" },
-        doneWhen: closeWords,
       };
     }
+  }
+
+  // Tenants are being asked when they are home.
+  if (j.visit && (j.visit.status === "collecting" || j.visit.status === "proposed") && j.visit.unitsAsked > 0) {
+    if (j.visit.unitsAsked > j.visit.unitsAnswered) {
+      const left = j.visit.unitsAsked - j.visit.unitsAnswered;
+      const line = j.visit.unitsAsked === 1 ? "The tenant has not said when they are home." : `${left} of ${j.visit.unitsAsked} units have not said when they are home.`;
+      const quiet =
+        (j.visit.remindersSent >= 2 && daysFrom(j.visit.lastReminderOn, today) >= TENANT_QUIET_AFTER_REMINDER_DAYS) ||
+        (j.visit.askedOn != null && daysFrom(j.visit.askedOn, today) >= TENANT_QUIET_DAYS);
+      if (quiet) return { ...yours, status: `${line} They have gone quiet.`, next: { label: "Arrange entry yourself", href: "/dashboard/maintenance" } };
+      return { ...base, lane: "waiting", owner: "tenant", status: line, followUp: "It moves to your list if they stay quiet.", doneWhen: closeWords };
+    }
+    return { ...yours, status: j.visit.unitsAsked === 1 ? "The tenant has answered. No time is picked yet." : "Everyone has answered. No time is picked yet.", next: { label: "Pick a time", href: "/dashboard/maintenance" } };
+  }
+
+  if (!live) {
+    const saidNo = d?.status === "declined" ? d.tradeName?.trim() || null : null;
+    if (assigned && (!saidNo || saidNo.toLowerCase() !== assigned.toLowerCase())) {
+      return { ...yours, status: `Assigned to ${assigned}. No date is booked.`, next: { label: "Book the visit", href: "/dashboard/maintenance" } };
+    }
+    if (saidNo) return { ...yours, status: `${saidNo} said no.`, next: { label: "Pick another trade", href: "/dashboard/maintenance" } };
+    if (j.status === "in_progress") return { ...yours, status: "In progress. No visit date is on file." };
+    return { ...yours, status: "No trade has been asked yet.", next: { label: "Pick a trade", href: "/dashboard/maintenance" } };
+  }
+  // S882c: a booked offer with no date means the last visit did not finish the job.
+  if (live.status === "scheduled") {
+    return { ...yours, status: `${trade} needs to come back. No return date is booked.`, next: { label: "Book the return visit", href: "/dashboard/maintenance" }, doneWhen: "You mark the job done, or book the next visit." };
+  }
+  if (live.status === "offered") {
     return {
       ...base,
       lane: "waiting",
       owner: "trade",
       status: `Waiting on ${trade} to say yes or no.`,
-      followUp: `It moves to your list if there is no answer after ${limit === 1 ? "an hour" : `${limit} hours`}.`,
+      followUp: `It moves to your list if there is no answer after ${offerLimit === 1 ? "an hour" : `${offerLimit} hours`}.`,
       doneWhen: closeWords,
     };
   }
-  if (d.status === "quoted") {
-    return {
-      ...base,
-      lane: "needs_you",
-      owner: "you",
-      needsYes: true,
-      due: d.proposedDate && d.proposedDate >= today ? d.proposedDate : null,
-      status: d.quoteCents != null ? `${trade} quoted ${dollars(d.quoteCents)}. No visit is booked until you say yes.` : `${trade} sent a quote or a date. No visit is booked until you say yes.`,
-      next: { label: "See the quote", href: "/dashboard/maintenance" },
-      doneWhen: closeWords,
-    };
-  }
-  if (d.status === "accepted") {
-    const sinceYes = daysFrom(d.acceptedOn, today);
+  if (live.status === "accepted") {
+    const sinceYes = daysFrom(live.acceptedOn, today);
     if (sinceYes >= TRADE_NO_DATE_DAYS) {
-      return { ...base, lane: "needs_you", owner: "you", status: `${trade} said yes ${ago(sinceYes)} and there is still no date.`, next: { label: "Book the visit", href: "/dashboard/maintenance" }, doneWhen: closeWords };
+      return { ...yours, status: `${trade} said yes ${ago(sinceYes)} and there is still no date.`, next: { label: "Book the visit", href: "/dashboard/maintenance" } };
     }
     return { ...base, lane: "waiting", owner: "trade", status: `${trade} said yes. Waiting on a date or a quote.`, followUp: `It moves to your list after ${TRADE_NO_DATE_DAYS} days with no date.`, doneWhen: closeWords };
   }
-  return { ...base, lane: "needs_you", owner: "you", status: "Open, with no date booked.", next: { label: "Book the visit", href: "/dashboard/maintenance" }, doneWhen: closeWords };
+  return { ...yours, status: "Open, with no date booked.", next: { label: "Book the visit", href: "/dashboard/maintenance" } };
 }
 
 // ---------------------------------------------------------------------------
 // Rent, from the Who paid picture
 // ---------------------------------------------------------------------------
 
-/** `earlier` is a month before the current one: only what is still owing counts, and held e-Transfers are left to the current month. */
+/** A lease Vacantless is told not to judge (rent collected elsewhere). The Who paid line carries the flag when that setting exists. */
+function collectedElsewhere(l: unknown): boolean {
+  const x = l as { outside?: boolean; collectedOutside?: boolean; status?: string };
+  return x.outside === true || x.collectedOutside === true || x.status === "outside";
+}
+
+/** A line that is never listed as unpaid: collected elsewhere, a deposit month, or a lease past its move-out date. */
+function neverUnpaid(l: unknown): boolean {
+  const x = l as { status?: string; moveOutPassed?: boolean };
+  return collectedElsewhere(l) || x.status === "deposit" || x.status === "move_out_passed" || x.moveOutPassed === true;
+}
+
+/** "12 Elm St, 4 Oak Ave, 9 Pine Rd and 2 more". */
+export function nameUpToThree(labels: readonly string[]): string {
+  const shown = labels.slice(0, 3).join(", ");
+  const more = labels.length - 3;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** Leases with no payment at all in a month, judged late. Lines never listed as unpaid are left out. */
+function zeroLate(p: WhoPaid): Set<string> {
+  return new Set(p.lines.filter((l) => !neverUnpaid(l) && l.status === "late" && l.paidCents === 0).map((l) => l.tenancyId));
+}
+
+function foldMatter(key: string, labels: string[], olderName: string, newerName: string, newer: WhoPaid): Matter {
+  return {
+    key,
+    kind: "rent",
+    // The landlord must say which it is, so it sits with what needs them (and in the away view). Not urgent.
+    lane: "needs_you",
+    owner: "you",
+    propertyId: null,
+    tenancyId: null,
+    where: nameUpToThree(labels),
+    what: "Rent is not being recorded here",
+    status: `No payment is on file for ${olderName} or ${newerName}. If it was paid elsewhere, record it. If not, two months are unpaid.`,
+    next: { label: "Open Who paid", href: `/dashboard/rent/who-paid?month=${newer.month.slice(0, 7)}` },
+    due: null,
+    needsYes: false,
+    followUp: null,
+    doneWhen: "Payments are recorded here, or the lease is marked as collected elsewhere.",
+    urgent: false,
+    ageDays: 0,
+  };
+}
+
+/**
+ * This month and last month together.
+ *
+ * A lease with no payment at all in two months running is most likely not
+ * being recorded here, so those are ONE line that names the addresses, not a
+ * debt claim per lease per month. Which two months: this month and last month
+ * once this month is judged; while this month is not due yet (the 1st, or a
+ * lease whose line is still "due"), last month and the month before, so a
+ * lease does not list by itself on the 1st and fold on the 2nd. `prior` is
+ * the month before last; without it the 1st cannot fold.
+ *
+ * Money that came in with no month set is in WhoPaid.unassigned, not on any
+ * month's line. A lease with such money is never folded: "no payment is on
+ * file" would be false. It gets a line asking which month the money is for,
+ * AND its months still not marked paid stay listed beside it, so a small
+ * amount with no month cannot hide two unpaid months.
+ */
+export function rentMattersBoth(
+  current: WhoPaid,
+  last: WhoPaid,
+  today: string,
+  currentName: string,
+  lastName: string,
+  prior?: { picture: WhoPaid; name: string } | null,
+): Matter[] {
+  // Money with no month, by lease, across the months in view.
+  const loose = new Map<string, { label: string; cents: number }>();
+  for (const p of [current, last, ...(prior ? [prior.picture] : [])]) {
+    for (const u of p.unassigned ?? []) {
+      const have = loose.get(u.tenancyId);
+      // The same ledger rows can show in more than one month's picture: keep the largest, do not add them up.
+      if (!have || u.amountCents > have.cents) loose.set(u.tenancyId, { label: u.label, cents: u.amountCents });
+    }
+  }
+
+  const curZero = zeroLate(current);
+  const lastZero = zeroLate(last);
+  const priorZero = prior ? zeroLate(prior.picture) : new Set<string>();
+  const notDueYet = new Set(current.lines.filter((l) => l.status === "due").map((l) => l.tenancyId));
+  const foldNow = [...curZero].filter((id) => lastZero.has(id) && !loose.has(id));
+  const foldEarlier = [...lastZero].filter((id) => notDueYet.has(id) && priorZero.has(id) && !loose.has(id));
+  const folded = new Set([...foldNow, ...foldEarlier]);
+
+  const hide = (m: Matter) => m.kind === "rent" && m.tenancyId != null && !m.key.startsWith("moveout:") && folded.has(m.tenancyId);
+  const nowList = rentMatters(current, today, currentName);
+  // One returned payment is one question, even when both months' pictures carry it.
+  const askedNow = new Set(nowList.filter((m) => m.key.startsWith("rent:return:")).map((m) => m.tenancyId));
+  const out = [...rentMatters(last, today, lastName, true).filter((m) => !(m.key.startsWith("rent:return:") && askedNow.has(m.tenancyId))), ...nowList].filter((m) => !hide(m));
+
+  // The Who paid label is "address · tenant names"; the folded line names the addresses.
+  const labelOf = (id: string) => (current.lines.find((l) => l.tenancyId === id)?.label ?? last.lines.find((l) => l.tenancyId === id)?.label ?? "A lease").split(" · ")[0].trim() || "A lease";
+  if (foldNow.length > 0) out.push(foldMatter("rent:unrecorded", foldNow.map(labelOf), lastName, currentName, current));
+  if (foldEarlier.length > 0 && prior) out.push(foldMatter("rent:unrecorded:earlier", foldEarlier.map(labelOf), prior.name, lastName, last));
+
+  for (const [tenancyId, u] of loose) {
+    out.push({
+      key: `rent:nomonth:${tenancyId}`,
+      kind: "rent",
+      lane: "needs_you",
+      owner: "you",
+      propertyId: null,
+      tenancyId,
+      where: u.label,
+      what: "Rent with no month set",
+      status: `${dollars(u.cents)} came in with no month set. Say which month it is for.`,
+      next: { label: "Open Who paid", href: `/dashboard/rent/who-paid?month=${current.month.slice(0, 7)}` },
+      due: null,
+      needsYes: false,
+      followUp: null,
+      doneWhen: "The payment has its month.",
+      urgent: false,
+      ageDays: 0,
+    });
+  }
+  return out;
+}
+
+/** `earlier` is a month before the current one: only what is still unpaid counts, and held e-Transfers are left to the current month. */
 export function rentMatters(p: WhoPaid, today: string, monthName: string, earlier = false): Matter[] {
   const out: Matter[] = [];
   const href = `/dashboard/rent/who-paid?month=${p.month.slice(0, 7)}`;
   for (const l of p.lines) {
+    // A lease past its recorded move-out date is not called unpaid. It is asked about, once.
+    if (!earlier && !collectedElsewhere(l) && (l.status === "move_out_passed" || (l as { moveOutPassed?: boolean }).moveOutPassed === true)) {
+      out.push({
+        key: `moveout:${l.tenancyId}`,
+        kind: "rent",
+        lane: "needs_you",
+        owner: "you",
+        propertyId: null,
+        tenancyId: l.tenancyId,
+        where: l.label,
+        what: "Move-out date passed",
+        status: "Move-out date passed. Is the tenant still there?",
+        next: { label: "Open the lease", href: `/dashboard/tenancies/${l.tenancyId}` },
+        due: null,
+        needsYes: false,
+        followUp: null,
+        doneWhen: "You end the lease, or change the move-out date.",
+        urgent: false,
+        ageDays: 0,
+      });
+    }
+    if (neverUnpaid(l)) continue;
+    // S882d: a returned payment the rent lane cannot tie to a month. Read as a
+    // string, so this compiles whether or not the status type has it yet.
+    if ((l.status as string) === "return_unclear") {
+      out.push({
+        key: `rent:return:${l.tenancyId}:${p.month}`,
+        kind: "rent",
+        lane: "needs_you",
+        owner: "you",
+        propertyId: null,
+        tenancyId: l.tenancyId,
+        where: l.label,
+        what: "A payment came back",
+        status: "Was it this month's or last month's?",
+        next: { label: "Open Who paid", href },
+        due: null,
+        needsYes: false,
+        followUp: null,
+        doneWhen: "You say which month the returned payment was for.",
+        urgent: false,
+        ageDays: Math.max(0, daysFrom(p.month, today)),
+      });
+      continue;
+    }
     const common = { kind: "rent" as const, propertyId: null, tenancyId: l.tenancyId, where: l.label, due: p.month, ageDays: Math.max(0, daysFrom(p.month, today)), needsYes: false };
     if (l.status === "late" || l.status === "part" || l.status === "returned") {
       const status =
         l.status === "returned"
           ? `The bank sent the payment back. ${dollars(l.owingCents)} is owing.`
           : l.status === "part"
-            ? `${dollars(l.paidCents)} came in. ${dollars(l.owingCents)} is still owing.`
-            : `No payment recorded yet. ${dollars(l.owingCents)} is owing.`;
+            ? `${dollars(l.paidCents)} came in. ${dollars(l.owingCents)} is not recorded yet.`
+            : `No payment is recorded. ${dollars(l.owingCents)} is not marked paid.`;
       out.push({
         ...common,
         key: `rent:${l.tenancyId}:${p.month}`,
@@ -392,6 +700,8 @@ export function clockMatters(clock: { dates: readonly ClockDate[]; gaps: readonl
           ? "You serve the N1 and record the date it was served."
           : d.kind === "insurance_expires"
             ? "You record the renewed policy."
+            : d.kind === "deposit_interest"
+              ? "You pay or credit the interest and record it."
             : "The date passes, or you record what was done.",
       urgent: d.late,
       ageDays: Math.max(0, -d.days),
@@ -523,5 +833,6 @@ export function awayCheck(p: MattersPicture, today: string, days: number): AwayC
 
 export function awayDays(param: string | null | undefined): number | null {
   const n = parseInt(param ?? "", 10);
-  return Number.isFinite(n) && n >= 1 && n <= 60 ? n : null;
+  // Dates are only loaded COMING_UP_DAYS ahead, so a longer trip cannot be answered honestly.
+  return Number.isFinite(n) && n >= 1 && n <= COMING_UP_DAYS ? n : null;
 }

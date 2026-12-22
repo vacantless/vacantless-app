@@ -36,8 +36,17 @@ type Row = {
 
 /** Every active lease of the account, in the shape the clock reads. */
 export async function loadClockTenancies(supabase: SupabaseClient, orgId: string): Promise<ClockTenancy[]> {
-  const { data } = await supabase.from("tenancies").select(TENANCY_COLUMNS).eq("organization_id", orgId).eq("status", "active").limit(5000);
+  return (await loadClockTenanciesChecked(supabase, orgId)).tenancies;
+}
+
+/** The same read, saying whether it failed, for callers that must not mistake a failed read for "no leases". */
+export async function loadClockTenanciesChecked(supabase: SupabaseClient, orgId: string): Promise<{ tenancies: ClockTenancy[]; failed: boolean }> {
+  const { data, error } = await supabase.from("tenancies").select(TENANCY_COLUMNS).eq("organization_id", orgId).eq("status", "active").limit(5000);
   const rows = (data ?? []) as unknown as Row[];
+  return { failed: !!error, tenancies: mapRows(rows) };
+}
+
+function mapRows(rows: Row[]): ClockTenancy[] {
   return rows.map((r) => ({
     id: r.id,
     address: r.property?.address ?? null,
