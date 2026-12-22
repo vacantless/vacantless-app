@@ -22,6 +22,10 @@ export type FactReadContext = {
   blockedTokens: string[];
   defaultPropertyId: string | null;
   defaultBuildingKey: string | null;
+  /** S882e: when set, a quote must be found in this text only (an email's body, never its subject). */
+  quoteText?: string;
+  /** S882e: when true, a quote equal to the whole text is refused, so the text itself is never stored. */
+  neverWholeText?: boolean;
 };
 
 export const FACT_READ_MAX_CHARS = 6000;
@@ -62,13 +66,26 @@ function fold(s: string): string {
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const PHONE_RE = /(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/;
 
-/** Does this text name a person's contact, or one of the blocked names? Pure. */
-export function carriesPersonDetail(text: string, blockedTokens: readonly string[]): boolean {
+// S882e: common two-letter words. A tenant name part that is one of these ("An", "Do") cannot be blocked
+// without dropping nearly every fact, so it is not; every other two-letter name part ("Li", "Wu") is.
+const TWO_LETTER_WORDS = new Set(["am", "an", "as", "at", "be", "by", "do", "go", "he", "if", "in", "is", "it", "me", "my", "no", "of", "ok", "on", "or", "so", "to", "up", "us", "we"]);
+
+/**
+ * Does this text name a person's contact, or one of the blocked names? Pure.
+ * S882e: a two-letter name part counts when it is written as a name ("Li"),
+ * or in any letter case when anyCase is set (bank lines are all capitals).
+ */
+export function carriesPersonDetail(text: string, blockedTokens: readonly string[], opts: { anyCase?: boolean } = {}): boolean {
   if (EMAIL_RE.test(text) || PHONE_RE.test(text)) return true;
-  const words = new Set(fold(text).replace(/[^a-z0-9\s'-]/g, " ").split(/[\s'-]+/).filter(Boolean));
+  const raw = text.replace(/[^A-Za-z0-9\s'-]/g, " ").split(/[\s'-]+/).filter(Boolean);
+  const words = new Set(raw.map((w) => w.toLowerCase()));
   return blockedTokens.some((t) => {
     const k = fold(t);
-    return k.length >= 3 && words.has(k);
+    if (k.length >= 3) return words.has(k);
+    if (k.length !== 2 || TWO_LETTER_WORDS.has(k)) return false;
+    if (opts.anyCase) return words.has(k);
+    const asName = k[0].toUpperCase() + k[1];
+    return raw.includes(asName) || raw.includes(k.toUpperCase());
   });
 }
 
@@ -76,8 +93,22 @@ export function carriesPersonDetail(text: string, blockedTokens: readonly string
 export function blockedTokensFrom(names: readonly (string | null | undefined)[]): string[] {
   const skip = new Set(["the", "and", "unit", "main", "upper", "lower", "tenant", "test"]);
   const out = new Set<string>();
-  for (const n of names) for (const w of fold(n ?? "").replace(/[^a-z\s'-]/g, " ").split(/[\s'-]+/)) if (w.length >= 3 && !skip.has(w)) out.add(w);
+  // S882e: two-letter name parts ("Li", "Wu") are kept too, except common words.
+  for (const n of names) for (const w of fold(n ?? "").replace(/[^a-z\s'-]/g, " ").split(/[\s'-]+/)) if (w.length >= 2 && !skip.has(w) && !TWO_LETTER_WORDS.has(w)) out.add(w);
   return [...out];
+}
+
+export const FACT_QUOTE_MIN_CHARS = 12;
+export const FACT_QUOTE_MIN_WORDS = 3;
+
+/** S882e: a real calendar date, YYYY-MM-DD. "2026-13-45" and "2026-02-30" are not. Pure. */
+export function isRealDate(v: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1900 || y > 2100) return false;
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
 
 function str(v: unknown, max: number): string {
@@ -92,7 +123,7 @@ function str(v: unknown, max: number): string {
  */
 export function normalizeFactRead(raw: unknown, ctx: FactReadContext): FactDraft[] {
   const list = raw && typeof raw === "object" && Array.isArray((raw as { facts?: unknown }).facts) ? ((raw as { facts: unknown[] }).facts) : [];
-  const haystack = fold(ctx.text.slice(0, FACT_READ_MAX_CHARS));
+  const haystack = fold((ctx.quoteText ?? ctx.text).slice(0, FACT_READ_MAX_CHARS));
   const unitIds = new Set(ctx.units.map((u) => u.id));
   const out: FactDraft[] = [];
   const seen = new Set<string>();
@@ -103,9 +134,14 @@ export function normalizeFactRead(raw: unknown, ctx: FactReadContext): FactDraft
     const head = str(o.subject, 24).toLowerCase();
     if (!(FACT_SUBJECTS as readonly string[]).includes(head) || ["money", "tenancy", "leasing", "document"].includes(head)) continue;
     const body = str(o.body, 200);
+    // S882e: a quote longer than the limit is refused, not cut: a cut quote is no longer the model's own.
+    if (typeof o.quote !== "string" || o.quote.replace(/\s+/g, " ").trim().length > 160) continue;
     const quote = str(o.quote, 160);
-    if (body.length < 3 || quote.length < 3) continue;
+    // S882e: a quote must be enough to check the fact against. "the" proves nothing.
+    if (body.length < 3 || quote.length < FACT_QUOTE_MIN_CHARS || quote.split(" ").filter((w) => /[a-z0-9]/i.test(w)).length < FACT_QUOTE_MIN_WORDS) continue;
     if (!haystack.includes(fold(quote))) continue;
+    // S882e: a quote that is the whole text would store the text.
+    if (ctx.neverWholeText && fold(quote) === haystack) continue;
     if (carriesPersonDetail(body, ctx.blockedTokens) || carriesPersonDetail(quote, ctx.blockedTokens)) continue;
     const itemSlug = str(o.item, 40).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
     const subject = itemSlug ? `${head}:${itemSlug}` : head;
@@ -114,7 +150,8 @@ export function normalizeFactRead(raw: unknown, ctx: FactReadContext): FactDraft
     if (seen.has(factKey)) continue;
     seen.add(factKey);
     const conf = typeof o.confidence === "number" && Number.isFinite(o.confidence) ? Math.max(0, Math.min(100, Math.round(o.confidence))) : 50;
-    const observed = /^\d{4}-\d{2}-\d{2}$/.test(str(o.observed_on, 10)) ? str(o.observed_on, 10) : null;
+    // S882e: one impossible date would make the database refuse the whole batch.
+    const observed = isRealDate(str(o.observed_on, 10)) ? str(o.observed_on, 10) : null;
     out.push({
       propertyId: pid,
       buildingKey: pid ? null : ctx.defaultBuildingKey,

@@ -8,6 +8,7 @@ import {
   readIngestSecretFromAuth,
   ingestDedupeKey,
   decideIngest,
+  selectIngestAttachment,
   isAllowedSenderEmail,
   isAutoReplyOrLoop,
   isTrustedInteracAutoForward,
@@ -17,6 +18,7 @@ import {
   type IngestLoopHeaders,
 } from "@/lib/email-ingest";
 import { routePostmarkInbound } from "@/lib/inbound-postmark-dispatch";
+import { emailMemoryOn, readForwardedNote } from "@/lib/landlord-note";
 import { parseInboundAuthResults } from "@/lib/portal-senders";
 import { handleInboundLeadPost } from "@/lib/portal-lead-ingest-server";
 import { handleInboundReplyPost } from "@/lib/renter-reply-ingest-server";
@@ -352,6 +354,30 @@ export async function POST(req: NextRequest) {
   // S881p: past this point is the attachment path, for plans with email-in.
   if (orgId && !canUseCaptureEmailIn(orgPlan)) {
     return NextResponse.json({ ok: true, handled: "plan_inactive" });
+  }
+
+  // ---- S882e: a forwarded note about a rental --------------------------------
+  // OFF unless PROPERTY_MEMORY_EMAIL=on. A body-only message that is not an
+  // e-Transfer notice used to be dropped just below. From a confirmed sender
+  // (or a confirmed mailbox auto-forwarding a trade or tenant this account
+  // knows) it is now read once for durable facts about the rental. Only the
+  // short fact, a supporting quote, the rental and a date are stored: never
+  // the body, the subject, the headers or an address (lib/landlord-note).
+  const notePick = orgId && emailMemoryOn() ? selectIngestAttachment(attachments) : null;
+  if (orgId && notePick && !notePick.ok && notePick.reason === "none") {
+    const note = await readForwardedNote(admin, orgId, {
+      from,
+      xForwardedFor,
+      allowlist,
+      loop: isAutoReplyOrLoop(loopHeaders),
+      auth: parseInboundAuthResults(authHeaders),
+      subject: str(payload.Subject),
+      text: str(payload.TextBody) || str(payload.StrippedTextReply),
+      html: str(payload.HtmlBody),
+    });
+    if (note.handled) {
+      return NextResponse.json({ ok: true, handled: note.handled });
+    }
   }
 
   // ---- The composed policy decision (pure, tested) --------------------------

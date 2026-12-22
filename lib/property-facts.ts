@@ -341,6 +341,8 @@ export function rankFacts<T extends { subject: string; observedOn: string | null
   const score = (f: T) => {
     const i = want.findIndex((w) => f.subject === w || f.subject.startsWith(`${w}:`) || (w.includes(":") ? false : f.subject.split(":")[0] === w));
     if (i >= 0) return i;
+    // S882e: what this kind of work has cost here comes right after the facts about it.
+    if (ctx.category && f.subject === `money:${ctx.category}`) return want.length;
     const head = f.subject.split(":")[0];
     return head === "other" || head === "coverage" ? 50 : 100;
   };
@@ -381,3 +383,6 @@ export function typedFactBody(raw: unknown): string | null {
   const t = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
   return t.length >= 3 ? t : null;
 }
+
+/** S882e: the small text helpers above, shared with lib/property-facts-spend. */
+export const factText = { words, cap, clip, dollars, monthYear, day, slug, scopeKey, draft };

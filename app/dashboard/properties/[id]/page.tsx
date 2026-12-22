@@ -1,7 +1,7 @@
 import { buildSiteCopyKits, type SiteCopyKit } from "@/lib/site-copy-kits";
-import { factsForUnit, loadFactsFor } from "@/lib/property-facts-server";
+import { factsForUnit, loadFactHistory, loadFactsFor } from "@/lib/property-facts-server";
 import { WhatWeKnow } from "@/components/what-we-know";
-import { addTypedFact, dismissFact, keepFact } from "@/app/dashboard/properties/facts-actions";
+import { addTypedFact, dismissFact, fixFact, keepFact, keepOneFact } from "@/app/dashboard/properties/facts-actions";
 import { ownAccountGate } from "@/lib/own-account-gate";
 import { buildSiteRowNotes } from "@/lib/site-row-notes";
 import { loadPostingCoverage } from "@/lib/posting-coverage-load";
@@ -1675,15 +1675,15 @@ export default async function PropertyDetailPage(
   );
   const showPostLease = await showPostLeaseEarly;
   // S881m: property memory for this unit and its building.
-  const knownFacts = org
-    ? factsForUnit(
-        await loadFactsFor(supabase, org.id, { propertyIds: [p.id], buildingKeys: p.building_key ? [p.building_key] : [] }, { audience: "landlord", includeUnconfirmed: true }),
-        p.id,
-        p.building_key,
-        null,
-        40,
-      )
-    : { top: [], total: 0 };
+  // S882e: with the facts the landlord replaced, kept as history. Both reads run together.
+  const [factRows, factHistory] = org
+    ? await Promise.all([
+        loadFactsFor(supabase, org.id, { propertyIds: [p.id], buildingKeys: p.building_key ? [p.building_key] : [] }, { audience: "landlord", includeUnconfirmed: true }),
+        loadFactHistory(supabase, org.id, { propertyId: p.id, buildingKey: p.building_key }),
+      ])
+    : [[], []];
+  const knownFacts = factsForUnit(factRows, p.id, p.building_key, null, 40);
+  const factsToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   // S713: Kijiji, Rentals.ca and Zumper are the paid Posting add-on. Without
   // it their rows show the add-on note instead of a post or sign-in button.
   const robotPostingAccess = await robotAccessEarly;
@@ -4022,7 +4022,7 @@ export default async function PropertyDetailPage(
 
       {/* S881m: what Vacantless already knows about this unit, from the ad, the equipment list, repairs and the building notes. */}
       <div className="mt-4">
-        <WhatWeKnow facts={knownFacts.top} total={knownFacts.total} propertyId={p.id} keep={keepFact} dismiss={dismissFact} add={addTypedFact} />
+        <WhatWeKnow facts={knownFacts.top} total={knownFacts.total} propertyId={p.id} keep={keepFact} dismiss={dismissFact} add={addTypedFact} all={knownFacts.all} history={factHistory} resolve={keepOneFact} fix={fixFact} today={factsToday} />
       </div>
 
       {journey && <UnitJourneyLine journey={journey} />}

@@ -299,6 +299,37 @@ export function interacAuthPasses(v: { dkim: string; dkimDomain: string | null; 
   return (v.dmarc === "pass" && interac(v.dmarcFrom)) || (v.dkim === "pass" && interac(v.dkimDomain));
 }
 
+/**
+ * S882e: may this auto-forwarded message be read as a note about a rental?
+ * The same shape as the Interac rule, for people the account already knows:
+ * the forwarding mailbox is one the landlord confirmed, and the original
+ * sender (the From) is a trade or a tenant email of that account. An unknown
+ * original sender is never read. Pure.
+ */
+export function isTrustedAutoForward(from: unknown, xForwardedFor: unknown, allowlist: unknown[], knownSenders: unknown[]): boolean {
+  const mailbox = autoForwardSender(xForwardedFor);
+  const sender = normalizeSenderEmail(from);
+  if (!mailbox || !sender || !isAllowedSenderEmail(mailbox, allowlist)) return false;
+  return isAllowedSenderEmail(sender, knownSenders);
+}
+
+/**
+ * S882e: proof that an auto-forwarded message came from the domain in its
+ * From line: a DMARC pass for that domain, or that domain's own DKIM
+ * signature passing (a subdomain signing for its parent counts). SPF alone is
+ * never accepted, because it does not survive a forward. Pure.
+ */
+export function senderAuthPasses(from: unknown, v: { dkim: string; dkimDomain: string | null; dmarc: string; dmarcFrom: string | null }): boolean {
+  const sender = normalizeSenderEmail(from);
+  if (!sender) return false;
+  const host = sender.slice(sender.lastIndexOf("@") + 1);
+  const aligned = (d: string | null) => {
+    const k = (d ?? "").toLowerCase();
+    return !!k && k.includes(".") && (k === host || host.endsWith(`.${k}`) || k.endsWith(`.${host}`));
+  };
+  return (v.dmarc === "pass" && aligned(v.dmarcFrom)) || (v.dkim === "pass" && aligned(v.dkimDomain));
+}
+
 /** Normalize a sender the SAME way for both the allow-list store and the inbound
  * compare, by channel: a lowercased bare email, or an E.164 phone. Returns null
  * for an unparseable value (the provisioning action rejects it). Used when the
