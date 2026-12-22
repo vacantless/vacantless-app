@@ -71,5 +71,13 @@ export const config = {
   matcher: [
     // Run on everything except static assets and images.
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)",
+    // S883c: the rule above skips any path that ends like an image. An account
+    // path such as /dashboard/leads/x.png still reaches an [id] page, so the
+    // sign-in and demo rules must run there too. These are never static files.
+    "/dashboard/:path*",
+    "/api/:path*",
+    "/admin/:path*",
+    "/agent/:path*",
+    "/onboarding/:path*",
   ],
 };

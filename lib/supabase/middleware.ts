@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { nextParamFor } from "@/lib/safe-next";
-import { demoDecision, isDemoEmail } from "@/lib/demo-account";
+import { DEMO_CLOSED_PARAM, DEMO_CLOSED_VALUE, demoDecision, isDemoEmail } from "@/lib/demo-account";
 import { quietDeadRefreshTokenLogs } from "@/lib/quiet-dead-token";
 import { CODE_PAGE, isGatedPath, twoStepDecision } from "@/lib/two-step";
 
@@ -58,7 +58,7 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
-  // S800: the shared demo login may only read, and only four pages
+  // S800: the shared demo login may only read, and only a short list of pages
   // (lib/demo-account.ts, scripts/test-demo-account.ts).
   if (user && isDemoEmail(user.email, process.env.DEMO_ACCOUNT_EMAIL)) {
     const decision = demoDecision({ method: request.method, pathname: path });
@@ -69,6 +69,8 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = decision.to;
       url.search = "";
+      // S883c: a closed account page says so on Today instead of bouncing silently.
+      if (decision.closed) url.searchParams.set(DEMO_CLOSED_PARAM, DEMO_CLOSED_VALUE);
       return NextResponse.redirect(url);
     }
   }

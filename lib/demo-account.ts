@@ -34,11 +34,18 @@ export function isDemoEmail(
 export type DemoDecision =
   | { kind: "allow" }
   | { kind: "deny" } // 403, no page
-  | { kind: "redirect"; to: string };
+  | { kind: "redirect"; to: string; closed?: boolean };
 
 const UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 
-/** The signed-in pages the demo may open: Today, Rentals, Renters, Viewings. */
+/**
+ * The signed-in pages the demo may open: Today, Rentals, Renters, Viewings,
+ * and (S883c) What's open, Who paid and Dates. The three added pages only read:
+ * their loaders (lib/matters-server.ts, lib/who-paid-server.ts,
+ * lib/ontario-clock-server.ts) write nothing, and every form on them is a POST,
+ * which the rule above refuses. Repairs, Tenants and Money stay closed: they
+ * show phone numbers, trade contacts and signed file links.
+ */
 const OPEN_DASHBOARD_PAGES: readonly RegExp[] = [
   /^\/dashboard\/?$/,
   /^\/dashboard\/properties\/?$/,
@@ -46,7 +53,14 @@ const OPEN_DASHBOARD_PAGES: readonly RegExp[] = [
   /^\/dashboard\/leads\/?$/,
   new RegExp(`^/dashboard/leads/${UUID}/?$`),
   /^\/dashboard\/showings\/?$/,
+  /^\/dashboard\/open\/?$/,
+  /^\/dashboard\/rent\/who-paid\/?$/,
+  /^\/dashboard\/dates\/?$/,
 ];
+
+/** S883c: a closed account page goes back to Today with this on the address, so the demo can say why. */
+export const DEMO_CLOSED_PARAM = "demo";
+export const DEMO_CLOSED_VALUE = "closed";
 
 /** Paths outside /dashboard that are never for the demo login. */
 const CLOSED_PREFIXES = ["/onboarding", "/agent", "/admin", "/api"] as const;
@@ -60,14 +74,22 @@ export function demoDecision(input: { method: string; pathname: string }): DemoD
   const method = input.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return { kind: "deny" };
 
-  const path = input.pathname;
+  // S883c: match the path the router will really serve. "/%64ashboard/money"
+  // is "/dashboard/money" to the router, so it is decoded first; a path that
+  // cannot be decoded goes back to Today.
+  let path: string;
+  try {
+    path = decodeURIComponent(input.pathname);
+  } catch {
+    return { kind: "redirect", to: "/dashboard" };
+  }
   if (CLOSED_PREFIXES.some((p) => underPrefix(path, p))) {
     return path.startsWith("/api") ? { kind: "deny" } : { kind: "redirect", to: "/dashboard" };
   }
   if (underPrefix(path, "/dashboard")) {
     return OPEN_DASHBOARD_PAGES.some((re) => re.test(path))
       ? { kind: "allow" }
-      : { kind: "redirect", to: "/dashboard" };
+      : { kind: "redirect", to: "/dashboard", closed: true };
   }
   // Public pages (homepage, renter pages, sign in, sign up, /demo/exit) stay open.
   return { kind: "allow" };

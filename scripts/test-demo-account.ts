@@ -1,4 +1,5 @@
-// Demo account (S800): the demo login may read four pages and write nothing.
+import { readFileSync } from "node:fs";
+// Demo account (S800, S883c): the demo login may read a short list of pages and write nothing.
 // Run: npx tsx scripts/test-demo-account.ts
 import {
   DEMO_ORG_ID,
@@ -63,6 +64,11 @@ for (const p of [
   "/dashboard/leads",
   `/dashboard/leads/${ID}`,
   "/dashboard/showings",
+  // S883c: three read-only management pages.
+  "/dashboard/open",
+  "/dashboard/open/",
+  "/dashboard/rent/who-paid",
+  "/dashboard/dates",
 ]) {
   ok(`GET ${p} is open`, demoDecision({ method: "GET", pathname: p }).kind === "allow");
   ok(`HEAD ${p} is open`, demoDecision({ method: "HEAD", pathname: p }).kind === "allow");
@@ -73,6 +79,13 @@ for (const p of [
   "/dashboard/settings",
   "/dashboard/billing",
   "/dashboard/money",
+  // S883c: near the three opened pages, still closed.
+  "/dashboard/rent",
+  "/dashboard/rent/who-paid/anything",
+  "/dashboard/open/anything",
+  "/dashboard/dates/anything",
+  "/dashboard/expenses",
+  "/dashboard/captures",
   "/dashboard/tenants",
   "/dashboard/tenancies/abc",
   "/dashboard/maintenance",
@@ -92,6 +105,51 @@ for (const p of [
 ]) {
   const d = demoDecision({ method: "GET", pathname: p });
   ok(`GET ${p} goes back to Today`, d.kind === "redirect" && d.to === "/dashboard");
+}
+// S883c: a closed account page is marked, so Today can say why; /onboarding is not an account page.
+{
+  const closed = demoDecision({ method: "GET", pathname: "/dashboard/maintenance" });
+  ok("a closed account page is marked closed", closed.kind === "redirect" && closed.closed === true);
+  const outside = demoDecision({ method: "GET", pathname: "/onboarding" });
+  ok("a page outside the account is not marked", outside.kind === "redirect" && outside.closed !== true);
+}
+// S883c: the three opened pages still refuse every write.
+for (const p of ["/dashboard/open", "/dashboard/rent/who-paid", "/dashboard/dates"]) {
+  for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+    ok(`${method} ${p} is refused`, demoDecision({ method, pathname: p }).kind === "deny");
+  }
+}
+// S883c: the rent downloads beside Who paid stay closed.
+for (const p of ["/dashboard/rent/export", "/dashboard/rent/rent-roll", "/dashboard/rent/rent-roll/export", "/dashboard/rent/statement", "/dashboard/rent/statement/export", "/dashboard/rent/stripe-export"]) {
+  ok(`GET ${p} stays closed`, demoDecision({ method: "GET", pathname: p }).kind === "redirect");
+}
+// S883c: an encoded path is judged as the page it really is.
+ok("encoded closed page stays closed", demoDecision({ method: "GET", pathname: "/%64ashboard/money" }).kind === "redirect");
+ok("encoded slash does not open a closed page", demoDecision({ method: "GET", pathname: "/dashboard/open%2F..%2Fmoney" }).kind === "redirect");
+ok("encoded api is refused", demoDecision({ method: "GET", pathname: "/%61pi/cron/rent-stop" }).kind === "deny");
+ok("a path that cannot be decoded goes back to Today", demoDecision({ method: "GET", pathname: "/dashboard/%E0%A4%A" }).kind === "redirect");
+ok("encoded open page still opens", demoDecision({ method: "GET", pathname: "/dashboard/rent/who%2Dpaid" }).kind === "allow");
+// S883c: the rule runs on account paths that end like an image (proxy.ts matcher).
+{
+  const proxySrc = readFileSync("proxy.ts", "utf8");
+  for (const m of ["/dashboard/:path*", "/api/:path*", "/admin/:path*", "/agent/:path*", "/onboarding/:path*"]) {
+    ok(`proxy runs on ${m}`, proxySrc.includes(`"${m}"`));
+  }
+  // Every link in the demo's menu is a page the demo may open.
+  const layoutSrc = readFileSync("app/dashboard/layout.tsx", "utf8");
+  const navBlock = /const DEMO_NAV = \[([\s\S]*?)\] as const;/.exec(layoutSrc)?.[1] ?? "";
+  const hrefs = [...navBlock.matchAll(/href: "([^"]+)"/g)].map((x) => x[1]);
+  ok("the demo menu has seven links", hrefs.length === 7);
+  for (const h of hrefs) ok(`demo menu link ${h} opens`, demoDecision({ method: "GET", pathname: h }).kind === "allow");
+  // The three opened pages and their loaders only read.
+  const WRITE = /createAdminClient|\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\(/;
+  for (const f of ["app/dashboard/open/page.tsx", "app/dashboard/dates/page.tsx", "lib/matters-server.ts", "lib/who-paid-server.ts", "lib/ontario-clock-server.ts", "lib/guideline-server.ts"]) {
+    ok(`${f} only reads`, !WRITE.test(readFileSync(f, "utf8")));
+  }
+  const late = readFileSync("lib/late-rent-server.ts", "utf8");
+  const view = /export async function loadLateRentView[\s\S]*?\n}\n/.exec(late)?.[0] ?? "";
+  ok("loadLateRentView found", view.length > 100);
+  ok("loadLateRentView only reads", !WRITE.test(view));
 }
 ok("GET /api is refused", demoDecision({ method: "GET", pathname: "/api/cron/rent-stop" }).kind === "deny");
 ok("GET /apiary is not the api (public page rule)", demoDecision({ method: "GET", pathname: "/apiary" }).kind === "allow");

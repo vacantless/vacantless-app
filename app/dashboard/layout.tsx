@@ -1,9 +1,11 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient, getRequestUser } from "@/lib/supabase/server";
 import { getCurrentOrg, listMyOrgs } from "@/lib/org";
-import { accessibleBrand, brandGradientCss } from "@/lib/brand-theme";
+import { DEFAULT_BRAND_COLOR, DEFAULT_BRAND_SECONDARY, accessibleBrand, brandGradientCss } from "@/lib/brand-theme";
 import { DashboardNav } from "./dashboard-nav";
+import { DemoClosedNote } from "./demo-closed-note";
 import { orgShowsPostLease } from "@/lib/post-lease-surface";
 import { ALL_NAV_AREAS, loadNavAreas } from "@/lib/nav-areas";
 import { VacantlessMark } from "@/components/vacantless-mark";
@@ -27,6 +29,17 @@ import {
 } from "./marketplace-helper-actions";
 
 export const dynamic = "force-dynamic";
+
+// S883c: the pages the demo login may open (lib/demo-account.ts keeps the rule).
+const DEMO_NAV = [
+  { href: "/dashboard", label: "Today" },
+  { href: "/dashboard/open", label: "What's open" },
+  { href: "/dashboard/properties", label: "Rentals" },
+  { href: "/dashboard/leads", label: "Renters" },
+  { href: "/dashboard/showings", label: "Viewings" },
+  { href: "/dashboard/rent/who-paid", label: "Who paid" },
+  { href: "/dashboard/dates", label: "Dates" },
+] as const;
 
 export default async function DashboardLayout({
   children,
@@ -58,12 +71,15 @@ export default async function DashboardLayout({
   // variant and flow it through --brand-color so every consumer — the header,
   // primary buttons, the launch checklist, EmptyState CTAs, and text-brand
   // accents — stays legible.
-  const brand = accessibleBrand(org.brand_color);
+  // S883c: the demo wears Vacantless's own colours, not the test account's.
+  const brandPrimary = isDemo ? DEFAULT_BRAND_COLOR : org.brand_color;
+  const brandSecondary = isDemo ? DEFAULT_BRAND_SECONDARY : org.brand_color_secondary;
+  const brand = accessibleBrand(brandPrimary);
   // The tenant's brand surface: a two-stop ombre when they picked one, else the
   // solid (both legibility-guarded). Flows through --brand-gradient so every
   // primitive (icon tiles, banners, CTAs) carries the depth, while --brand-color
   // stays the solid for anything that needs a single color.
-  const brandGradient = brandGradientCss(org.brand_color, org.brand_color_secondary);
+  const brandGradient = brandGradientCss(brandPrimary, brandSecondary);
 
   // S723: one-time ad conversions (sign-up, first rental live). Nothing runs
   // unless the ad IDs are set in Vercel (lib/ad-conversions.ts).
@@ -144,14 +160,7 @@ export default async function DashboardLayout({
           <div className="flex shrink-0 items-center gap-2">
           {/* S802: help for the page you are on (lib/page-help.ts). */}
           <PageHelp />
-          {isDemo ? (
-            <nav className="flex flex-wrap items-center gap-1 text-sm">
-              <Link href="/dashboard" className="rounded-lg px-3 py-1.5 font-medium hover:bg-white/15">Today</Link>
-              <Link href="/dashboard/properties" className="rounded-lg px-3 py-1.5 font-medium hover:bg-white/15">Rentals</Link>
-              <Link href="/dashboard/leads" className="rounded-lg px-3 py-1.5 font-medium hover:bg-white/15">Renters</Link>
-              <Link href="/dashboard/showings" className="rounded-lg px-3 py-1.5 font-medium hover:bg-white/15">Viewings</Link>
-            </nav>
-          ) : (
+          {isDemo ? null : (
             <DashboardNav
             orgName={org.name}
             orgs={orgs}
@@ -170,17 +179,34 @@ export default async function DashboardLayout({
           </div>
         </div>
       </header>
+      {/* S883c: the demo's own short menu, on its own row so seven links fit a
+          phone (it scrolls sideways there). It is NOT sticky: the header above
+          keeps its one-row height, so sticky tab bars and #jumps still line up. */}
+      {isDemo && (
+        <nav aria-label="Demo pages" className="relative z-20 text-white print:hidden" style={{ background: brandGradient }}>
+          <div className="mx-auto flex max-w-5xl items-center gap-1 overflow-x-auto whitespace-nowrap px-2 py-1.5 text-sm sm:px-4">
+            {DEMO_NAV.map((l) => (
+              <Link key={l.href} href={l.href} className="rounded-lg px-3 py-1.5 font-medium hover:bg-white/15">
+                {l.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+      )}
       {isDemo && (
         <div className="relative z-20 border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-900 print:hidden">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
             <p>
-              <span className="font-semibold">Demo account.</span> Read only. The renters are made up. No messages leave this account.
+              <span className="font-semibold">Demo account.</span> Read only. The renters, tenants and trades are made up. No messages leave this account.
             </p>
             <p className="flex items-center gap-4">
               <Link href="/signup" className="font-semibold underline">Make your own account</Link>
               {/* A plain link: a Next Link is prefetched, and a prefetch of /demo/exit signed the demo out (S800b). */}
               <a href="/demo/exit" className="underline">Leave the demo</a>
             </p>
+            <Suspense fallback={null}>
+              <DemoClosedNote />
+            </Suspense>
           </div>
         </div>
       )}

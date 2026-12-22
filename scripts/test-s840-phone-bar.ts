@@ -36,7 +36,8 @@ ok("fifth place is More, opening the menu", /setOpen\(\(v\) => !v\);[\s\S]{0,900
 
 const layout = readFileSync("app/dashboard/layout.tsx", "utf8");
 ok("page leaves room for the bar on phones only", layout.includes("pb-28 pt-8 lg:pb-8"));
-ok("demo login keeps its own nav (no bar)", /isDemo \? \(\s*<nav/.test(layout));
+// S883c: the demo's nav moved to its own row; it still never gets DashboardNav, which holds the bar.
+ok("demo login keeps its own nav (no bar)", /isDemo \? null : \(\s*<DashboardNav/.test(layout) && /isDemo && \(\s*<nav aria-label="Demo pages"/.test(layout));
 
 console.log(`s840 phone bar: ${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
