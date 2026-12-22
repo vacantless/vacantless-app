@@ -6,7 +6,7 @@ import { isQuietNotificationOrg } from "@/lib/quiet-orgs";
 import { sendOrgNotification } from "@/lib/notifications-server";
 import { isEventEnabled, type NotificationSettingRow } from "@/lib/notifications";
 import { resolveIncidentNotifyEmails, type NotifyMember } from "@/lib/incident-reports";
-import { followUpMessage, followUpsForSweep, localHour, SWEEP_END_HOUR_NOT_FIXED, SWEEP_START_HOUR } from "@/lib/visit-outcome-followup";
+import { followUpMessage, followUpsForSweep, localHour, rotateAccounts, SWEEP_END_HOUR_NOT_FIXED, SWEEP_START_HOUR } from "@/lib/visit-outcome-followup";
 import { claimFollowUps, loadContractorFollowUps, releaseFollowUps } from "@/lib/visit-outcome-server";
 
 // S882c: the contractor follow-up sweep. It tells the LANDLORD, and only the
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
   if (!admin) return NextResponse.json({ ok: false, reason: "service_role_not_configured" });
   const now = new Date();
   const nowIso = now.toISOString();
-  const summary = { ok: true, dry, orgs: 0, sent: 0, skipped: 0, failed: 0, details: [] as Record<string, unknown>[] };
+  const summary = { ok: true, dry, orgs: 0, sent: 0, skipped: 0, failed: 0, notReached: 0, details: [] as Record<string, unknown>[] };
 
   // Only accounts with an open repair job have anything to follow up.
   let jobQuery = admin.from("work_orders").select("organization_id").in("status", ["open", "assigned", "in_progress"]).limit(5000);
@@ -85,10 +85,14 @@ export async function GET(req: NextRequest) {
   const settingByOrg = new Map(((offRows ?? []) as (NotificationSettingRow & { organization_id: string })[]).map((r) => [r.organization_id, r]));
 
   const startedMs = Date.now();
-  for (const org of (orgRows ?? []) as OrgRow[]) {
+  // Sorted by id with the start moved on each quarter-hour, so a run that stops
+  // early does not leave the same accounts unreached every time.
+  const queue = rotateAccounts((orgRows ?? []) as OrgRow[], now.getTime());
+  for (const org of queue) {
     // Time budget: no new account is started after 40 seconds. The rest wait for the next run.
     if (Date.now() - startedMs > TIME_BUDGET_MS) {
-      summary.details.push({ stopped: "time_budget", after_orgs: summary.orgs });
+      summary.notReached = queue.length - summary.orgs;
+      summary.details.push({ stopped: "time_budget", after_orgs: summary.orgs, not_reached: summary.notReached });
       break;
     }
     summary.orgs++;
@@ -172,6 +176,7 @@ export async function GET(req: NextRequest) {
     }
   }
   // A failed send or an account that threw makes the run not ok, so the health check sees it.
-  summary.ok = summary.failed === 0;
+  // So is a run that ran out of time: the accounts it did not reach are counted.
+  summary.ok = summary.failed === 0 && summary.notReached === 0;
   return NextResponse.json(summary);
 }

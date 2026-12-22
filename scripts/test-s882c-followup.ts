@@ -8,6 +8,7 @@ import {
   followUpsForSweep,
   followUpsToRaise,
   localHour,
+  rotateAccounts,
   stampPrompted,
   sweepHourOk,
   SWEEP_KINDS,
@@ -20,6 +21,7 @@ import {
 } from "../lib/visit-outcome-followup";
 import { TRADE_QUIET_HOURS, TRADE_QUIET_HOURS_URGENT } from "../lib/matters";
 import { checkPlainLanguage } from "../lib/i18n/plain-words";
+import { readFileSync } from "node:fs";
 
 const today = "2026-12-21";
 const nowMs = Date.parse("2026-12-21T14:00:00.000Z");
@@ -162,5 +164,24 @@ assert.equal(three.subject, "3 repairs need you");
 assert.equal(three.count, "3 repairs");
 assert.equal(three.itemsText.split("\n").length, 3);
 assert.ok(!/[—()&/]/.test(`${one.subject} ${three.subject} ${three.itemsText}`));
+
+// Round 4: accounts are worked in id order with the start moved on each quarter-hour.
+const accts = ["c", "a", "d", "b"].map((id) => ({ id }));
+const q = 15 * 60_000;
+assert.deepEqual(rotateAccounts(accts, 0).map((a) => a.id), ["a", "b", "c", "d"]);
+assert.deepEqual(rotateAccounts(accts, q).map((a) => a.id), ["b", "c", "d", "a"]);
+assert.deepEqual(rotateAccounts(accts, 3 * q + 5).map((a) => a.id), ["d", "a", "b", "c"]);
+// Over one full turn every account is first once, so none is starved by a run that stops early.
+assert.deepEqual([0, 1, 2, 3].map((i) => rotateAccounts(accts, i * q)[0].id).sort(), ["a", "b", "c", "d"]);
+assert.deepEqual(rotateAccounts([], 123), []);
+assert.equal(accts[0].id, "c", "the input is not reordered");
+{
+  const route = readFileSync("app/api/cron/visit-outcome-followups/route.ts", "utf8");
+  // A run stopped by the time budget is not ok, and says how many accounts it did not reach.
+  assert.match(route, /const queue = rotateAccounts\(\(orgRows \?\? \[\]\) as OrgRow\[\], now\.getTime\(\)\);/);
+  assert.match(route, /summary\.notReached = queue\.length - summary\.orgs;[\s\S]{0,200}break;/);
+  assert.match(route, /summary\.ok = summary\.failed === 0 && summary\.notReached === 0;/);
+  assert.ok(route.indexOf("summary.notReached = queue.length - summary.orgs;") < route.indexOf("summary.orgs++;"), "counted before the next account is started");
+}
 
 console.log("test-s882c-followup: ok");

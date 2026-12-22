@@ -200,6 +200,18 @@ export function localHour(now: Date, tz: string | null | undefined): number {
   return Number.isFinite(n) ? n % 24 : 0;
 }
 
+/**
+ * The order accounts are worked in. Sorted by id, then the start is moved on
+ * by one each quarter-hour, so when a run stops at its time budget the
+ * accounts it did not reach are nearer the front next time and none is starved.
+ */
+export function rotateAccounts<T extends { id: string }>(accounts: readonly T[], nowMs: number): T[] {
+  const sorted = [...accounts].sort((a, b) => a.id.localeCompare(b.id));
+  if (sorted.length === 0) return sorted;
+  const start = Math.floor(nowMs / (15 * 60_000)) % sorted.length;
+  return [...sorted.slice(start), ...sorted.slice(0, start)];
+}
+
 /** One message for the account: a subject, and one line per job. To the landlord only. */
 export function followUpMessage(items: readonly FollowUp[]): { subject: string; itemsText: string; count: string } {
   const n = items.length;
