@@ -2,6 +2,7 @@ import {
   MarketingFooter,
   MarketingHeader,
 } from "../../components/marketing-chrome";
+import { PARTNER_PLAN_SHOWN } from "@/lib/partner-course";
 
 // S850a: the public page for Vacantless sales partners (Noam, 2026-11-30).
 // One link for every partner and every job-board applicant, so the terms live in
@@ -39,11 +40,17 @@ const EARN = PLANS.map((p) => {
   const total = Math.round((bonus + monthly * SHARE_MONTHS) * 100) / 100;
   return { ...p, bonus, monthly, total };
 });
-// S872: the example plan. It read "Growth", a name no longer in PLANS since the
+// S872: the example plan. It once named a plan no longer in PLANS since the
 // S868 rename, so find() returned undefined and every visit crashed (4 visitors
-// on Dec 7). The growth plan is shown as "Operator 25" now.
+// on Dec 7). The plan is shown as "Operator 25" now.
 const EXAMPLE_PLAN = "Operator 25";
-const GROWTH = EARN.find((e) => e.name === EXAMPLE_PLAN) ?? EARN[0];
+const EXAMPLE = EARN.find((e) => e.name === EXAMPLE_PLAN) ?? EARN[0];
+// S884q (outside review 2026-12-22): the plan a signed partner's own account
+// gets, by the name on the price list. The code grants PARTNER_FREE_PLAN
+// (lib/partner-course-server.ts turnOnPartnerIfReady); PARTNER_PLAN_SHOWN is
+// that plan's name in lib/billing.ts TIERS.
+// S884q: the worked example is arithmetic, not a record of anyone's earnings.
+const EXAMPLE_CAVEAT = "An example, not a forecast. The program is new and no partner has earned this yet.";
 
 const WHO: string[] = [
   "Realtors who do leases, and showing agents",
@@ -67,7 +74,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: "Sign and start",
-    body: "Sign the partner agreement on the same page. Your links start earning, your own account moves to Growth free with no card, and your first paying landlord also earns you a CA$50 bonus.",
+    body: `Sign the partner agreement on the same page. Your links start earning, your own account moves to ${PARTNER_PLAN_SHOWN} free with no card, and your first paying landlord also earns you a CA$50 bonus.`,
   },
 ];
 
@@ -145,15 +152,15 @@ export default function PartnersPage() {
               </table>
             </div>
 
-            <div className="mt-8 rounded-lg border border-[#d9e1dc] p-5" aria-label={`One ${EXAMPLE_PLAN} landlord, month by month: up to ${money(GROWTH.total)}`}>
+            <div className="mt-8 rounded-lg border border-[#d9e1dc] p-5" aria-label={`One ${EXAMPLE_PLAN} landlord, month by month: up to ${money(EXAMPLE.total)}`}>
               <p className="mb-4 font-bold">
-                One {EXAMPLE_PLAN} landlord, month by month: up to {money(GROWTH.total)}
+                One {EXAMPLE_PLAN} landlord, month by month: up to {money(EXAMPLE.total)}
               </p>
               <div className="flex h-[150px] items-end gap-[6px]">
                 {Array.from({ length: BONUS_MONTHS + SHARE_MONTHS }, (_, i) => {
                   const bonus = i < BONUS_MONTHS;
-                  const amount = bonus ? GROWTH.price : GROWTH.monthly;
-                  const height = Math.max(8, Math.round((amount / GROWTH.price) * 110));
+                  const amount = bonus ? EXAMPLE.price : EXAMPLE.monthly;
+                  const height = Math.max(8, Math.round((amount / EXAMPLE.price) * 110));
                   return (
                     <div key={i} className="flex flex-1 flex-col items-center justify-end gap-1">
                       {/* S850b: 14 labels do not fit side by side on a phone (a bar is
@@ -184,9 +191,10 @@ export default function PartnersPage() {
 
             <p className="mt-6 max-w-[64ch] leading-relaxed text-[#384a42]">
               Bring in 2 {EXAMPLE_PLAN} landlords a month for a year and those 24 landlords are worth up to{" "}
-              {money(Math.round(GROWTH.total * 24))} to you over their first 14 months. No commission
+              {money(Math.round(EXAMPLE.total * 24))} to you over their first 14 months. No commission
               on landlords who stay on the free plan, or on taxes.
             </p>
+            <p className="mt-3 max-w-[64ch] font-semibold leading-relaxed text-[#273832]">{EXAMPLE_CAVEAT}</p>
             <p className="mt-3 max-w-[64ch] leading-relaxed text-[#384a42]">
               Also: CA$100 extra in any month you bring in 10 or more paying landlords, and CA$25 for
               each bug you report first that breaks something (CA$100 for a security one). Bug bonuses

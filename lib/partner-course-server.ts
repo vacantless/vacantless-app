@@ -11,6 +11,7 @@ import {
   shouldTurnOnPartner,
   partnerPlanUpgrade,
   PARTNER_FREE_PLAN,
+  PARTNER_PLAN_SHOWN,
 } from "@/lib/partner-course";
 import { AGREEMENT_SECTIONS, AGREEMENT_TITLE, PARTNER_AGREEMENT_VERSION } from "@/lib/partner-agreement";
 import { sendNotificationEmail } from "@/lib/email";
@@ -124,7 +125,7 @@ export async function turnOnPartnerIfReady(
       ? sendNotificationEmail({
           to_email: input.userEmail,
           subject: "You are a Vacantless sales partner",
-          body: `You passed the course and signed the agreement. Your sign-up links on the Referrals page now earn commission, and your own account is on Growth free while you are a partner, with no card.\n\nYour signed copy of the ${AGREEMENT_TITLE} (version ${PARTNER_AGREEMENT_VERSION}), signed by ${name}:\n\n${AGREEMENT_SECTIONS.map((s) => `${s.heading}\n${s.paragraphs.join("\n")}`).join("\n\n")}\n\nQuestions: partners@vacantless.com`,
+          body: `You passed the course and signed the agreement. Your sign-up links on the Referrals page now earn commission, and your own account is on ${PARTNER_PLAN_SHOWN} free while you are a partner, with no card.\n\nYour signed copy of the ${AGREEMENT_TITLE} (version ${PARTNER_AGREEMENT_VERSION}), signed by ${name}:\n\n${AGREEMENT_SECTIONS.map((s) => `${s.heading}\n${s.paragraphs.join("\n")}`).join("\n\n")}\n\nQuestions: partners@vacantless.com`,
           action_label: "Open your Referrals page",
           action_url: "https://app.vacantless.com/dashboard/referrals",
           org_name: "Vacantless",

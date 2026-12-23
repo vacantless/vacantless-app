@@ -1,3 +1,4 @@
+import { TIERS } from "@/lib/billing";
 import { ComparePage, type CompareRow } from "@/components/compare-page";
 
 // S859h: Vacantless and TenantCloud (Austin, US). TenantCloud lines read on
@@ -10,7 +11,7 @@ export const metadata = {
   alternates: { canonical: "https://www.vacantless.com/compare/tenantcloud" },
   title: "Vacantless vs TenantCloud - for Canadian landlords",
   description:
-    "TenantCloud is US property software; its bank transfers work with U.S. bank accounts only. Vacantless is built in Canada: Kijiji, Rentals.ca, pre-authorized debit and Ontario LTB forms. Free for one rental.",
+    "TenantCloud is US property software; its bank transfers work with U.S. bank accounts only. Vacantless is built in Canada: Kijiji, Rentals.ca, Ontario LTB forms, and pre-authorized debit on paid plans. Free for one rental.",
 };
 
 const ROWS: CompareRow[] = [
@@ -21,7 +22,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Price",
-    us: "Free for one rental. CA$29 a month for up to 5 rentals, CA$79 for up to 25, CA$149 for up to 75. Every feature on every paid plan.",
+    us: `Free for one rental. CA$29 a month for up to ${TIERS.starter.rentalCap} rentals, CA$79 for up to 25, CA$149 for up to 75. Every feature on every paid plan.`,
     them: "A free plan, then Essentials from $12.42 a month and Pro from $16.58 a month, billed yearly ($149 and $199 a year for 1 to 10 units).",
   },
   {
@@ -72,7 +73,7 @@ export default function CompareTenantCloudPage() {
       them="TenantCloud"
       eyebrow="Vacantless vs TenantCloud"
       title="TenantCloud is built for US landlords. Vacantless is built for Canada."
-      intro="TenantCloud is property software from Austin, Texas, with US tax forms and state leases, and bank transfers that work with U.S. bank accounts only. Vacantless posts to Kijiji and Rentals.ca, collects rent by Canadian pre-authorized debit, and fills Ontario's LTB forms. It is free for one rental."
+      intro="TenantCloud is property software from Austin, Texas, with US tax forms and state leases, and bank transfers that work with U.S. bank accounts only. Vacantless posts to Kijiji and Rentals.ca, collects rent by Canadian pre-authorized debit on paid plans, and fills Ontario's LTB forms. It is free for one rental."
       rows={ROWS}
       sourceNote={`TenantCloud prices and features are as published on tenantcloud.com/pricing and support.tenantcloud.com, read ${CHECKED}. TenantCloud is a trademark of its owner. Vacantless is not affiliated with TenantCloud.`}
       fit={[

@@ -1,3 +1,4 @@
+import { TIERS } from "@/lib/billing";
 import { HELPER_FILL_LINE, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import { ComparePage, type CompareRow } from "@/components/compare-page";
 
@@ -24,7 +25,7 @@ const ROWS: CompareRow[] = [
   },
   {
     topic: "Price",
-    us: "Free for one rental. CA$29 a month for up to 5 rentals, CA$79 for up to 25, CA$149 for up to 75. Every feature on every paid plan.",
+    us: `Free for one rental. CA$29 a month for up to ${TIERS.starter.rentalCap} rentals, CA$79 for up to 25, CA$149 for up to 75. Every feature on every paid plan.`,
     them: "No subscription. A Single Bureau report is $29.99 and a Dual Bureau report $44.99, per report.",
   },
   {

@@ -1,3 +1,4 @@
+import { looksLikeTestListing } from "@/lib/test-listing";
 import type { Metadata } from "next";
 import { groupViewingLine } from "@/lib/group-viewing";
 import { notFound } from "next/navigation";
@@ -251,6 +252,10 @@ export async function generateMetadata(
 
   if (listing.status !== "available") {
     metadata.robots = { index: false };
+  }
+  // S884p: one of our own test rentals is never offered to a search engine.
+  if (looksLikeTestListing({ orgName: listing.org_name, description: listing.description, address: listing.address })) {
+    metadata.robots = { index: false, follow: false };
   }
 
   return metadata;

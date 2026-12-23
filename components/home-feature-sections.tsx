@@ -171,7 +171,7 @@ export function Automations() {
     <section id="automations" className="border-b border-[#d9e1dc] py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Then it runs the rest.">
-          One ad, filled in for {HELPER_FILL_SITES}, with a ready kit for every other site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent collected, rent increases served, repairs booked, and the books and tax papers done, on any paid plan.
+          One ad, filled in for {HELPER_FILL_SITES}, with a ready kit for every other site. Renters answered and booked. Every turnover tracked by your crew. Once the unit is rented: rent recorded, the rent increase notice filled in, repairs lined up for your OK, and tax papers ready for your accountant, on any paid plan.
         </SectionHead>
         <div className="grid gap-12 sm:gap-16">
           {AUTOMATIONS.map((a, i) => (

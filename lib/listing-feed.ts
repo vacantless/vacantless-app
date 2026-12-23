@@ -18,6 +18,7 @@
 // uses — an aggregator maps fields, it does not read a disclaimer sentence.
 // ============================================================================
 
+import { looksLikeTestListing } from "./test-listing";
 import {
   buildAmenityChips,
   buildUtilitiesIncluded,
@@ -236,6 +237,9 @@ export function summarizeFeed(
   const skipped: FeedSummary["skipped"] = [];
   for (const l of listings) {
     const r = listingFeedReadiness(l);
+    // S884p: one of our own test rentals never goes out in a partner feed.
+    // It is left out of both lists: it is not "missing a field", it is never sent.
+    if (looksLikeTestListing({ orgName: org.name, description: l.description, address: l.address })) continue;
     if (r.ready) ready.push(l);
     else skipped.push({ id: l.id, address: l.address, missing: r.missing });
   }

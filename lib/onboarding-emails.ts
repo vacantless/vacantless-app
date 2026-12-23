@@ -81,7 +81,7 @@ export function decideOnboardingEmail(args: {
       "1. Add your rental.",
       "2. Set the times you can show it.",
       "3. Connect your rental sites. One site is enough to begin: your Facebook Page, or the helper for Marketplace on a computer. Add the others later.",
-      `4. Press Set Live. Your Facebook Page posts from here. For ${HELPER_FILL_SITES}, the helper fills the form and you press Post. Other sites get a ready kit to copy.`,
+      `4. Press Set Live. If your Facebook Page is connected, your rental is posted there. For ${HELPER_FILL_SITES}, the helper fills the form and you press Post. Other sites get a ready kit to copy.`,
     ].join("\n");
     const nextLine = next
       ? `Your next step: ${next.line}`

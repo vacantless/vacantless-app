@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 // S875: the small pieces the home page, /pricing and the kept feature sections
 // share. Moved out of app/page.tsx unchanged.
 
-export const CONTACT_LABEL = "Talk to our team";
+// S884q (outside review 2026-12-22, owner's go): the company is its founder,
+// so the label says who answers. It read "Talk to our team".
+export const CONTACT_LABEL = "Talk to the founder";
 
 export function PrimaryButton({
   href,

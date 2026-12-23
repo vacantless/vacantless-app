@@ -2,120 +2,132 @@ import { HELPER_FILL_LINE, HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE } from "@/lib
 import { RentCostTable } from "@/components/rent-cost-table";
 import { VendorCostTable } from "@/components/vendor-cost-table";
 import { CONTACT_HREF } from "@/components/marketing-chrome";
+import Link from "next/link";
 import { CheckMark, CONTACT_LABEL, PrimaryButton, SecondaryButton, SectionHead } from "@/components/marketing-ui";
-import { TIERS, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, EXTRA_RENTAL } from "@/lib/billing";
-import { FILL_PACK_COPY, PRICING_CHOOSER, PRICING_LINES } from "@/lib/fill-pack";
+import { TIERS, PAID_FEATURE_GROUPS, PAID_SUPPORT_LINE, EXTRA_RENTAL, canCollectRentByPlan, etransferAutoLeaseLimit } from "@/lib/billing";
+import { FILL_PACK_COPY, FILL_PACK_PRICE_CENTS, PRICING_LINES } from "@/lib/fill-pack";
+import { LIFECYCLE_LINE } from "@/lib/lifecycle-line";
 
-// S875: the full plan list, moved off the home page unchanged and shown on
-// /pricing (app/pricing/page.tsx): the chooser, the Fill pack, Free, Landlord
-// and Operator, every paid feature, what it replaces, rent collection, and the
+// S875: the full plan list, shown on /pricing (app/pricing/page.tsx). S884q:
+// three primary cards (Free, Landlord, Operator 25), then the other ways to
+// buy, every paid feature, what it replaces, rent collection, and the
 // questions landlords ask. The home page shows three prices and links here.
 
 /* --------------------------------------------------------------------- Pricing */
+
+/* S884q (owner, 2026-12-22: "Present three primary pricing options while
+   retaining access to additional relevant plans"): three cards, Free, Landlord
+   and Operator 25, then one quieter row that keeps the Fill pack, Operator 75
+   and the price above 75 rentals reachable. No price and no plan content
+   changed; every figure is read from lib/billing.ts or lib/fill-pack.ts. The
+   two-button chooser left this page (the three cards do its job); it stays on
+   the Billing page. */
+
+const dollars = (cents: number) => `CA$${Math.round(cents / 100).toLocaleString("en-CA")}`;
+/** "or CA$290 a year. Two months free." The second sentence shows only while it is true. */
+function yearlyLine(t: { priceCents: number; yearlyCents?: number }): string | undefined {
+  if (!t.yearlyCents) return undefined;
+  return `or ${dollars(t.yearlyCents)} a year.${t.yearlyCents === t.priceCents * 10 ? " Two months free." : ""}`;
+}
+
+/* What Free does about rent, read from the entitlements (lib/billing.ts):
+   etransferAutoLeaseLimit("free") leases record by themselves, and
+   canCollectRentByPlan("free") is false, so bank debit is a paid feature. */
+const FREE_ETRANSFER_LEASES = etransferAutoLeaseLimit("free") ?? 0;
+export const FREE_RENT_LINE = `Your tenant's e-Transfer is recorded for ${
+  FREE_ETRANSFER_LEASES === 1 ? "one lease" : `${FREE_ETRANSFER_LEASES} leases`
+}.${canCollectRentByPlan("free") ? "" : " Rent by bank debit is on paid plans."}`;
+
+/* One sentence on the Fill pack, built from its own list (lib/fill-pack.ts). */
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+const FILL_PACK_SENTENCE = (() => {
+  const rental = FILL_PACK_COPY.includes[0];
+  const applications = FILL_PACK_COPY.includes.find((l) => l.startsWith("Applications"));
+  return applications ? `${rental}, plus ${lowerFirst(applications)}.` : `${rental}.`;
+})();
+
+const PILL = "inline-flex min-h-[46px] items-center justify-center rounded-full px-5 text-center text-[0.95rem] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17362F]";
+const QUIET_LINK = "inline-flex min-h-[44px] items-center text-[0.92rem] font-bold text-[#17362F] underline underline-offset-4 hover:text-[#1D5B4F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17362F]";
 
 export function Pricing() {
   return (
     <section id="pricing" className="py-16 sm:py-[76px]">
       <div className="mx-auto w-[min(1120px,calc(100%-32px))]">
         <SectionHead title="Pay for what you need right now.">
-          One rental vacant? Free puts it live. A second vacancy, or applications and a signed offer? The Fill pack, $59 once. Tenants in place? Landlord, $290 a year for up to 9 rentals. Operator for 10 to 75. Every paid plan has every feature.
+          {LIFECYCLE_LINE} Every paid plan has every feature.
         </SectionHead>
-        {/* S868e (Fable pricing, Noam 2026-12-06): a two-button chooser, the
-            Fill pack band, then Free, Landlord and Operator. lib/fill-pack. */}
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          {PRICING_CHOOSER.map((c) => (
-            <a
-              key={c.target}
-              href={`#${c.target}`}
-              className="rounded-lg border border-[#d9e1dc] bg-white px-[18px] py-3.5 hover:border-[#6ca58d]"
-            >
-              <strong className="block text-[1rem]">{c.ask}</strong>
-              <span className="text-[0.92rem] font-semibold text-[var(--color-accent)]">{c.answer} &rarr;</span>
-            </a>
-          ))}
-        </div>
-        <article
-          id="fill-pack"
-          className="mb-4 grid gap-4 rounded-lg border border-[#6ca58d] bg-white p-[22px] shadow-[0_12px_32px_rgba(32,92,66,0.12)] md:grid-cols-[minmax(0,280px)_1fr]"
-        >
-          <div>
-            <p className="mb-1 text-[0.79rem] font-extrabold uppercase tracking-[0.08em] text-[var(--color-accent)]">
-              A second vacancy or applications?
-            </p>
-            <h3 className="mb-1 text-[1.08rem] font-semibold">{FILL_PACK_COPY.name}</h3>
-            <span className="block text-[1.9rem] font-extrabold leading-tight">
-              CA$59
-              <small className="text-[0.86rem] font-bold text-[#59655f]"> once, no subscription</small>
-            </span>
-            <p className="mt-2 text-[0.88rem] font-semibold text-[#273832]">{PRICING_LINES.vacancy}</p>
-            <div className="mt-4">
-              <PrimaryButton href="/signup">Start free, add a Fill pack at Set Live</PrimaryButton>
-            </div>
-          </div>
-          <div>
-            <p className="mb-3 text-[0.92rem] leading-relaxed text-[#273832]">{FILL_PACK_COPY.body}</p>
-            <ul className="mb-3 grid list-none gap-2 p-0 sm:grid-cols-2">
-              {FILL_PACK_COPY.includes.map((f) => (
-                <li key={f} className="flex items-start gap-2 text-[0.86rem] leading-snug text-[#273832]">
-                  <CheckMark />
-                  {f}
-                </li>
-              ))}
-            </ul>
-            <p className="text-[0.84rem] text-[#59655f]">
-              {FILL_PACK_COPY.kijiji} {FILL_PACK_COPY.refund}
-            </p>
-          </div>
-        </article>
         <div className="grid gap-4 md:grid-cols-3">
           {PLANS.map((p) => (
             <article
               key={p.name}
-              className={`flex flex-col rounded-lg border bg-white p-[22px] ${
-                p.featured
-                  ? "border-[#6ca58d] shadow-[0_12px_32px_rgba(32,92,66,0.12)]"
-                  : "border-[#d9e1dc]"
+              id={p.anchor}
+              className={`flex scroll-mt-24 flex-col rounded-3xl bg-white p-6 ${
+                p.featured ? "border-2 border-[#17362F]" : "border border-[#DADFD7]"
               }`}
             >
-              <h3 id={p.anchor} className="mb-2 text-[1.08rem] font-semibold">{p.name}</h3>
-              <span className="my-1.5 block text-[1.9rem] font-extrabold leading-tight">
-                {p.price}
-                {p.priceNote ? (
-                  <small className="text-[0.86rem] font-bold text-[#59655f]">
-                    {" "}
-                    {p.priceNote}
-                  </small>
+              <div className="mb-2 flex min-h-[28px] flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[1.15rem] font-bold text-[#18231F]">{p.name}</h3>
+                {p.badge ? (
+                  <span className="rounded-full bg-[#9BE8C8] px-3 py-1 text-[0.78rem] font-bold text-[#10241F]">
+                    {p.badge}
+                  </span>
                 ) : null}
-              </span>
-              {p.yearly ? (
-                <p className="mb-2 text-[0.82rem] font-semibold text-[var(--color-accent-strong)]">{p.yearly}</p>
-              ) : null}
-              <p className="mb-4 text-[0.92rem] leading-relaxed text-[#59655f]">
-                {p.body}
+              </div>
+              <p className="text-[#18231F]">
+                <span className="text-[2.1rem] font-extrabold leading-tight">{p.price}</span>
+                <span className="text-[0.92rem] font-bold text-[#4A5852]"> {p.priceNote}</span>
               </p>
+              <p className="mt-1 min-h-[1.4rem] text-[0.88rem] font-semibold text-[#1D5B4F]">{p.yearly ?? ""}</p>
+              <p className="mb-4 mt-2 text-[0.95rem] leading-relaxed text-[#4A5852]">{p.body}</p>
               <ul className="mb-5 grid flex-1 list-none content-start gap-2 p-0">
                 {p.includes.map((f) => (
-                  <li
-                    key={f}
-                    className="flex items-start gap-2 text-[0.86rem] leading-snug text-[#273832]"
-                  >
+                  <li key={f} className="flex items-start gap-2 text-[0.9rem] leading-snug text-[#35423D]">
                     <CheckMark />
                     {f}
                   </li>
                 ))}
               </ul>
               {p.addon ? (
-                <p className="mb-5 rounded-md bg-[#f4f7f5] px-3 py-2 text-[0.84rem] leading-snug text-[#273832]">
+                <p className="mb-5 rounded-2xl border border-[#DADFD7] bg-[#F7F8F5] px-4 py-3 text-[0.88rem] leading-snug text-[#35423D]">
                   {p.addon}
                 </p>
               ) : null}
-              {p.featured ? (
-                <PrimaryButton href={p.href}>{p.cta}</PrimaryButton>
-              ) : (
-                <SecondaryButton href={p.href}>{p.cta}</SecondaryButton>
-              )}
+              <Link
+                href={p.href}
+                className={`${PILL} ${
+                  p.featured
+                    ? "bg-[#17362F] text-white hover:bg-[#1E4239]"
+                    : "border border-[#17362F] bg-white text-[#17362F] hover:bg-[#F7F8F5]"
+                }`}
+              >
+                {p.cta}
+              </Link>
             </article>
           ))}
+        </div>
+        {/* The quieter row: every other way to buy, with its real price and
+            the buy path it had before S884q. */}
+        <div className="mt-6 rounded-3xl border border-[#DADFD7] bg-[#F7F8F5] p-5 sm:p-6">
+          <h3 className="mb-4 text-[1.05rem] font-bold text-[#18231F]">More ways to start or grow</h3>
+          <div className="grid gap-4 md:grid-cols-3">
+            {MORE_WAYS.map((m) => (
+              <article key={m.name} id={m.anchor} className="flex scroll-mt-24 flex-col rounded-2xl border border-[#DADFD7] bg-white p-5">
+                <p className="text-[0.84rem] font-bold text-[#1D5B4F]">{m.ask}</p>
+                <h4 className="mt-1 text-[1rem] font-bold text-[#18231F]">
+                  {m.name}: {m.price}
+                </h4>
+                <p className="mt-2 flex-1 text-[0.9rem] leading-snug text-[#4A5852]">{m.body}</p>
+                {m.small ? <p className="mt-2 text-[0.84rem] leading-snug text-[#4A5852]">{m.small}</p> : null}
+                <div className="mt-2">
+                  {m.href.startsWith("mailto:") ? (
+                    <a href={m.href} className={QUIET_LINK}>{m.cta}</a>
+                  ) : (
+                    <Link href={m.href} className={QUIET_LINK}>{m.cta}</Link>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
         {/* S779: one feature list for every paid plan, grouped (Noam approved
             2026-11-10 17:10: Lease it, Run it, Year-end). lib/billing.ts. */}
@@ -216,38 +228,43 @@ function RentOnlyCard() {
 
 const PLANS: {
   name: string;
-  /** S868e: the anchor the chooser links to. */
+  /** The anchor other pages link to (/pricing#landlord, /pricing#operator). */
   anchor?: string;
   price: string;
-  priceNote?: string;
-  /** S779: the yearly price line (two months free). */
+  priceNote: string;
+  /** The yearly price line (lib/billing.ts yearlyCents). */
   yearly?: string;
   body: string;
   includes: string[];
-  /** S713: an optional paid add-on line under the plan's list. */
+  /** A plain note under the plan's list. */
   addon?: string;
+  /** S884q: marks the plan we suggest. A suggestion, not a count of buyers. */
+  badge?: string;
   cta: string;
   href: string;
   featured?: boolean;
 }[] = [
   {
-    name: "Free",
-    price: "CA$0",
-    priceNote: "a month",
+    name: TIERS.free.name,
+    price: dollars(TIERS.free.priceCents),
+    priceNote: "one rental, no card",
     body: TIERS.free.blurb,
     includes: TIERS.free.features,
+    // S884q: what Free does about rent, in plain words.
+    addon: `Rent on Free: ${lowerFirst(FREE_RENT_LINE)}`,
     cta: "Start free",
     href: "/signup",
   },
-  // S868e: Landlord is the starter key, sold by the year first.
+  // S868e: Landlord is the starter key. S884q: shown by the month first, the
+  // yearly price on the next line.
   (() => {
     const t = TIERS.starter;
     return {
       name: t.name,
       anchor: "landlord",
-      price: `CA$${Math.round((t.yearlyCents ?? 0) / 100)}`,
-      priceNote: "a year",
-      yearly: `or CA$${Math.round(t.priceCents / 100)} a month`,
+      price: dollars(t.priceCents),
+      priceNote: `a month, up to ${t.rentalCap} rentals`,
+      yearly: yearlyLine(t),
       body: t.blurb,
       includes: [
         `Up to ${t.rentalCap} rentals`,
@@ -257,31 +274,80 @@ const PLANS: {
         `Up to ${(t.textCap ?? 0).toLocaleString("en-CA")} texts a month from your own number`,
         "Every feature listed below",
       ],
-      cta: "Choose Landlord",
+      badge: "Best for most landlords",
+      cta: `Choose ${t.name}`,
       href: "/signup?plan=starter",
       featured: true,
     };
   })(),
-  // S868e: growth and portfolio shown together as Operator. Keys unchanged.
+  // S884q: Operator 25 (the growth key) is the third card. Operator 75 (the
+  // portfolio key) is in MORE_WAYS below. Keys and prices unchanged.
   (() => {
     const g = TIERS.growth;
-    const p = TIERS.portfolio;
     return {
-      name: "Operator",
+      name: g.name,
       anchor: "operator",
-      price: `CA$${Math.round(g.priceCents / 100)}`,
-      priceNote: "a month and up",
-      yearly: "Pay yearly and get two months free",
-      body: `Two sizes. Every feature, more rentals and more texts.`,
+      price: dollars(g.priceCents),
+      priceNote: `a month, up to ${g.rentalCap} rentals`,
+      yearly: yearlyLine(g),
+      body: g.blurb,
       includes: [
-        `${g.name}: CA$${Math.round(g.priceCents / 100)} a month for up to ${g.rentalCap} rentals, ${(g.textCap ?? 0).toLocaleString("en-CA")} texts`,
-        `${p.name}: CA$${Math.round(p.priceCents / 100)} a month for up to ${p.rentalCap} rentals, then CA$${Math.round(EXTRA_RENTAL.priceCents / 100)} a rental, ${(p.textCap ?? 0).toLocaleString("en-CA")} texts`,
+        `Up to ${g.rentalCap} rentals`,
+        "Rent by pre-authorized debit, through your own Stripe or Rotessa",
+        HELPER_FILL_LINE,
+        `Up to ${(g.textCap ?? 0).toLocaleString("en-CA")} texts a month from your own number`,
         "Every feature listed below",
       ],
-      cta: "Choose Operator",
+      cta: `Choose ${g.name}`,
       href: "/signup?plan=growth",
     };
   })(),
+];
+
+/* S884q: every other way to buy that this page sold before the three cards.
+   The Fill pack keeps its /signup path (it is bought on the rental, at Set
+   Live). Operator 75 goes to /signup?plan=portfolio, which sign-up and Billing
+   already accept (app/onboarding/actions.ts, app/dashboard/billing/page.tsx).
+   Above 75 rentals stays an email, as before. */
+const MORE_WAYS: {
+  ask: string;
+  name: string;
+  anchor?: string;
+  price: string;
+  body: string;
+  small?: string;
+  cta: string;
+  href: string;
+}[] = [
+  {
+    ask: "One vacancy?",
+    name: FILL_PACK_COPY.name,
+    anchor: "fill-pack",
+    price: `${dollars(FILL_PACK_PRICE_CENTS)} once`,
+    body: FILL_PACK_SENTENCE,
+    small: `${FILL_PACK_COPY.kijiji} ${FILL_PACK_COPY.refund}`,
+    cta: "Start free, add a Fill pack at Set Live",
+    href: "/signup",
+  },
+  (() => {
+    const p = TIERS.portfolio;
+    return {
+      ask: `More than ${TIERS.growth.rentalCap} rentals?`,
+      name: p.name,
+      price: `${dollars(p.priceCents)} a month`,
+      body: `Up to ${p.rentalCap} rentals and ${(p.textCap ?? 0).toLocaleString("en-CA")} texts a month, with every feature. ${yearlyLine(p)?.replace(/^or /, "Or ") ?? ""}`,
+      cta: `Choose ${p.name}`,
+      href: "/signup?plan=portfolio",
+    };
+  })(),
+  {
+    ask: `More than ${TIERS.portfolio.rentalCap} rentals?`,
+    name: "Each rental above that",
+    price: `${dollars(EXTRA_RENTAL.priceCents)} a month`,
+    body: `Added to ${TIERS.portfolio.name}, for each rental past ${TIERS.portfolio.rentalCap}.`,
+    cta: "Email us about a larger account",
+    href: CONTACT_HREF,
+  },
 ];
 
 /* ------------------------------------------------------------------ Questions */
@@ -305,7 +371,7 @@ export const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: "What does Free include?",
-    a: "One live rental with its own page, instant replies with a booking link, self-booked viewings and email reminders. Rent is recorded by hand; rent by pre-authorized debit is on Landlord and up. No card needed.",
+    a: `One live rental with its own page, instant replies with a booking link, self-booked viewings and email reminders. ${FREE_RENT_LINE} No card needed.`,
   },
   {
     q: "What happens at day 30 of a Fill pack?",
@@ -313,7 +379,7 @@ export const QUESTIONS: { q: string; a: string }[] = [
   },
   {
     q: "Who pays the Kijiji fee?",
-    a: "You do, straight to Kijiji, when you press Post. We add nothing. Rentals.ca and Zumper are free.",
+    a: "You do, straight to Kijiji, when you press Post. We add nothing. Rentals.ca and Zumper are free up to their own limits.",
   },
   {
     q: "Do I need Chrome?",

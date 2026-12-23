@@ -295,7 +295,7 @@ export function canCollectRentByPlan(plan: string | null | undefined): boolean {
 
 /** S868e: the one wording when a Free account tries to start PAD rent. */
 export const PAD_PLAN_LINE =
-  "Rent by pre-authorized debit is on paid plans. On Free you record rent by hand. Landlord covers up to 9 rentals for $290 a year.";
+  "Rent by pre-authorized debit is on paid plans. On Free, e-Transfers for one lease can be recorded for you. Landlord covers up to 9 rentals for $290 a year.";
 export const PAD_PLAN_HREF = "/dashboard/billing";
 
 // Whether this plan may use tenant incident intake + operator triage (Option B
@@ -989,7 +989,7 @@ export const POSTING_OFFER = {
   body:
     "We post this ad on Kijiji, Rentals.ca and Zumper + PadMapper for you. You sign in to each site once, about three minutes. We never see your password. Ads go up as soon as they are ready; you can switch to approving each one first.",
   price: "$49 a month, on any plan.",
-  fees: "Site fees: Kijiji gives one free ad per account, then $33.84 each. Rentals.ca and Zumper are free.",
+  fees: "Site fees: Kijiji gives one free ad per account, then $33.84 each. Rentals.ca and Zumper are free up to their own limits.",
   action: "Post on 3 more sites",
 } as const;
 

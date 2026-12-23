@@ -24,6 +24,7 @@
 //   outside the cap.
 
 import { createHash } from "node:crypto";
+import { TIERS } from "@/lib/billing";
 import { HOW_TO_VIDEOS } from "@/lib/how-to-videos";
 import { HELPER_FILL_SITES, KIJIJI_FILL_ON_STORE, KIT_SITES_LINE } from "@/lib/posting-copy";
 
@@ -49,7 +50,10 @@ export function bugBonusCapCents(commissionCentsThisMonth: number): number {
   return Math.max(BUG_BONUS_BASE_CAP_CENTS, Math.max(0, Math.round(commissionCentsThisMonth || 0)));
 }
 /** The plan a partner's own account gets free while they are a partner. */
-export const PARTNER_FREE_PLAN = "growth";
+export const PARTNER_FREE_PLAN = "growth" as const;
+/** S884q: that plan by the name on the price list (lib/billing.ts TIERS.growth.name).
+ * It read "Growth", a name the price list dropped in S868. */
+export const PARTNER_PLAN_SHOWN = TIERS[PARTNER_FREE_PLAN].name;
 
 /**
  * The plan to give a new partner's own account, or null to leave it. Only a
@@ -104,7 +108,7 @@ export const LESSONS: Lesson[] = [
       "- CA$50 once, when your first landlord's signing bonus is paid.",
       "- CA$100 extra in any month you bring in 10 or more new paying landlords.",
       "- Bug bonus: CA$25 for each bug you report first to partners@vacantless.com with the steps to repeat it, when it breaks something (a step fails, wrong information shows, a message does not send). Typos and looks earn nothing, and one cause pays once. Each month it is capped at CA$50, or at your commission that month if that is more. A bug that could let someone see another account or move money wrongly pays CA$100, outside the cap (report it privately, never try it on someone else's account).",
-      "While you are a partner, your own account is on Growth free, with no card.",
+      `While you are a partner, your own account is on ${PARTNER_PLAN_SHOWN} free, with no card.`,
       "No commission on the free plan (until they pay), on taxes, or on refunds. If a landlord cancels or is refunded within 60 days of their first payment, no signing bonus is owed. You are paid monthly by Interac e-transfer by the 15th, once CA$50 or more is owed.",
     ],
   },

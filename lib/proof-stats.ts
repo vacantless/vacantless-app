@@ -20,10 +20,21 @@ export const PROOF = {
   countedOn: "2026-12-06",
 } as const;
 
-export const LEASING_PROOF_STATS: readonly { value: string; label: string }[] = [
+// S884q (outside review 2026-12-22, owner's go): the figure never appears bare.
+// Whose rentals it was counted on, and that the founder is a partner in that
+// company, travels with the figure as data, and ProofStats
+// (components/marketing-chrome.tsx) prints it under every figure. A page
+// cannot show the number and drop the line.
+export const PROOF_DISCLOSURE =
+  "From rentals in Windsor, Ontario run by our launch partner, a company our founder is a partner in. Your results will vary.";
+
+export type ProofStat = { value: string; label: string; disclosure: string };
+
+export const LEASING_PROOF_STATS: readonly ProofStat[] = [
   {
     value: PROOF.withinHour,
     label: `of renters who booked a viewing did it within an hour of asking. Counted ${PROOF.countedOn}.`,
+    disclosure: PROOF_DISCLOSURE,
   },
 ];
 
@@ -31,4 +42,4 @@ export const LEASING_PROOF_STATS: readonly { value: string; label: string }[] = 
 // Posting is on sale. S868f: no rental count; the launch partner's first lead
 // was 2026-05-08 (leads table), so "since May 2026" elsewhere holds.
 // S868f: POSTING_PROOF (the old pricing-section block) is gone; nothing read it.
-export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, runs rentals in Windsor. ${PROOF.withinHour} renters who booked a viewing did it within an hour of asking. Counted ${PROOF.countedOn}.`;
+export const POSTING_OFFER_PROOF = `Our launch partner, a company our founder is a partner in, runs rentals in Windsor. ${PROOF.withinHour} renters who booked a viewing did it within an hour of asking. Counted ${PROOF.countedOn}. Your results will vary.`;

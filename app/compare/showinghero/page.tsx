@@ -1,3 +1,4 @@
+import { TIERS } from "@/lib/billing";
 import { HELPER_FILL_LINE, KIT_SITES_LINE } from "@/lib/posting-copy";
 import { LEASING_PROOF_STATS } from "@/lib/proof-stats";
 import {
@@ -31,7 +32,7 @@ const COMPARE_ROWS: Row[] = [
   },
   {
     topic: "Price",
-    us: "Free for one rental. CA$29 a month for up to 5 rentals, CA$79 for up to 25, CA$149 for up to 75, then CA$2 a rental. Every feature on every paid plan. Two months free yearly.",
+    us: `Free for one rental. CA$29 a month for up to ${TIERS.starter.rentalCap} rentals, CA$79 for up to 25, CA$149 for up to 75, then CA$2 a rental. Every feature on every paid plan. Two months free yearly.`,
     them: "US$1.50 per unit a month with a 300-unit minimum (US$450 a month), or US$20 per active listing a month with a 25-listing minimum (US$500 a month).",
   },
   {
@@ -128,7 +129,7 @@ export default function CompareShowingHeroPage() {
             </h1>
             <p className="max-w-[56ch] text-[clamp(1.04rem,1.6vw,1.2rem)] leading-relaxed text-[#384a42]">
               ShowingHero&apos;s published pricing starts at US$450 a month, for 300 units or 25
-              listings. Vacantless starts with one rental, free, then CA$29 a month for up to 5
+              listings. Vacantless starts with one rental, free, then CA$29 a month for up to {TIERS.starter.rentalCap}{" "}
               rentals and CA$79 for up to 25. It is built in Canada, for the sites Canadian renters use.
             </p>
           </div>

@@ -5,10 +5,9 @@ import { TIERS } from "@/lib/billing";
 import { FILL_PACK_COPY } from "@/lib/fill-pack";
 
 // S875 (REVIEW-S875-FABLE finding 3, Noam's go 2026-12-10): every plan on its
-// own page. The home page shows three prices and links here. The sections are
-// the ones the home page showed before, unchanged
-// (components/pricing-sections.tsx); prices come from lib/billing.ts and
-// lib/fill-pack.ts.
+// own page. The home page shows three prices and links here. S884q: three
+// primary cards, then the other ways to buy (components/pricing-sections.tsx);
+// prices come from lib/billing.ts and lib/fill-pack.ts.
 export const metadata = {
   alternates: { canonical: "https://www.vacantless.com/pricing" },
   title: "Vacantless plans and prices",

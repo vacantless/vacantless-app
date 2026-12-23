@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { OPERATOR_LINE } from "@/lib/operator-line";
+import type { ProofStat } from "@/lib/proof-stats";
+import { CONTACT_LABEL } from "./marketing-ui";
 import { VacantlessMark } from "./vacantless-mark";
 
 // S722: header and footer for the newer public marketing pages
@@ -107,7 +109,7 @@ export function MarketingCta({ title, body }: { title: string; body: string }) {
             href={CONTACT_HREF}
             className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-white/40 px-[18px] text-[0.92rem] font-bold text-white transition hover:bg-white/10"
           >
-            Talk to our team
+            {CONTACT_LABEL}
           </a>
         </div>
       </div>
@@ -189,13 +191,15 @@ export function MarketingFooter() {
   );
 }
 
-export function ProofStats({ stats }: { stats: readonly { value: string; label: string }[] }) {
+// S884q: the disclosure is a required field, so the figure cannot be shown bare.
+export function ProofStats({ stats }: { stats: readonly ProofStat[] }) {
   return (
     <div className={`my-6 grid gap-4 ${stats.length > 1 ? "sm:grid-cols-3" : "max-w-md"}`}>
       {stats.map((s) => (
         <div key={s.label} className="rounded-lg border border-[#d9e1dc] bg-[#f4f7f5] p-5">
           <b className="block text-[1.9rem] font-extrabold leading-none text-[#15211d]">{s.value}</b>
           <span className="mt-2 block text-[0.9rem] leading-snug text-[#59655f]">{s.label}</span>
+          <span data-proof-disclosure className="mt-2 block text-[0.84rem] leading-snug text-[#59655f]">{s.disclosure}</span>
         </div>
       ))}
     </div>

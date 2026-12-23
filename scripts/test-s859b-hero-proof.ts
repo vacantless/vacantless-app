@@ -25,8 +25,10 @@ const bar = home.slice(heroEnd, home.indexOf("function ProductPreview()"));
 ok("hero renders the proof bar", hero.includes("<HeroProofBar />"));
 ok("second hero paragraph is gone", !home.includes("Press Set Live and your ad goes up"));
 ok("Start free is the main button", hero.includes("<PrimaryButton href=\"/signup\">{SIGNUP_LABEL}</PrimaryButton>"));
-ok("Talk to our team is not a button in the hero", !/<SecondaryButton href=\{CONTACT_HREF\}/.test(hero));
-ok("Talk to our team stays as a text link", /<a href=\{CONTACT_HREF\}/.test(hero) && hero.includes("{CONTACT_LABEL}"));
+// S884q (2026-12-22): the label reads "Talk to the founder" now (CONTACT_LABEL).
+// The need stays: a visible way to reach a person, as a text link.
+ok("Talk to the founder is not a button in the hero", !/<SecondaryButton href=\{CONTACT_HREF\}/.test(hero));
+ok("Talk to the founder stays as a text link", /<a href=\{CONTACT_HREF\}/.test(hero) && hero.includes("{CONTACT_LABEL}"));
 ok("live account comes before the contact link", hero.indexOf("See a live account") < hero.indexOf("{CONTACT_LABEL}"));
 ok("live account is still a plain link", /<a\s+href="https:\/\/app\.vacantless\.com\/demo"/.test(hero));
 ok("bar reads its one figure from PROOF", bar.includes("PROOF.withinHour") && bar.includes("PROOF.countedOn"));

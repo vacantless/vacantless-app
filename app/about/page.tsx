@@ -1,6 +1,11 @@
 import Link from "next/link";
-import { MarketingHeader } from "@/components/marketing-chrome";
+import { MarketingHeader, ProofStats } from "@/components/marketing-chrome";
+import { CONTACT_LABEL } from "@/components/marketing-ui";
+import { etransferAutoLeaseLimit } from "@/lib/billing";
+import { FILL_PACK_COPY } from "@/lib/fill-pack";
+import { LIFECYCLE_TENANCY, LIFECYCLE_VACANCY } from "@/lib/lifecycle-line";
 import { OPERATOR_LINE } from "@/lib/operator-line";
+import { HELPER_FILL_SITES } from "@/lib/posting-copy";
 import { LEASING_PROOF_STATS } from "@/lib/proof-stats";
 import { VacantlessMark } from "../../components/vacantless-mark";
 
@@ -77,69 +82,75 @@ function Body() {
         So I built a system to run it properly, one vacancy at a time. Post the
         rental page, share it only when it is ready, let renters book their own
         viewings into windows that suit me, and keep every inquiry in one list
-        with its viewings, notes and outcome. It has run day to
-        day on a real rental portfolio, and the results are the reason I decided
-        to open it up.
+        with its viewings, notes and outcome. It has run day to day since May
+        2026 on rentals in Windsor, Ontario, at a company I am a partner in.
+        Then I opened it to other landlords.
       </p>
 
-      <div className={`my-6 grid gap-4 ${STATS.length > 1 ? "sm:grid-cols-3" : "max-w-md"}`}>
-        {STATS.map((s) => (
-          <div
-            key={s.label}
-            className="rounded-lg border border-[#d9e1dc] bg-[#f4f7f5] p-5"
-          >
-            <b className="block text-[1.9rem] font-extrabold leading-none text-[#15211d]">
-              {s.value}
-            </b>
-            <span className="mt-2 block text-[0.9rem] leading-snug text-[#59655f]">
-              {s.label}
-            </span>
-          </div>
-        ))}
-      </div>
+      {/* S884q: ProofStats prints the disclosure under the figure. */}
+      <ProofStats stats={STATS} />
 
       <h2 className="mb-3 mt-9 text-[1.4rem] font-extrabold tracking-tight">
         What Vacantless is
       </h2>
+      {/* S884q (outside review 2026-12-22, owner's go): what it does today,
+          across a vacancy and then a tenancy. Every line is a shipped feature
+          in lib/billing.ts (TIERS.free.features, PAID_FEATURE_GROUPS). It read
+          "Not an all-in-one property suite", which argued against the product. */}
       <p className="mb-4 max-w-[64ch] leading-relaxed text-[#384a42]">
-        A calm, focused workspace for the leasing work around a live vacancy.
-        Not an all-in-one property suite. The promise is narrow on purpose: do
-        not lose the thread while filling this rental.
+        Software for small landlords. {LIFECYCLE_VACANCY} {LIFECYCLE_TENANCY}
       </p>
-      <ul className="my-2 grid list-none gap-3 p-0">
-        {PRINCIPLES.map((p) => (
-          <li
-            key={p}
-            className="flex items-start gap-2.5 text-base text-[#273832]"
-          >
-            <span className="mt-[5px] h-4 w-4 flex-none rounded bg-[#1f8a5b]" />
-            {p}
-          </li>
-        ))}
-      </ul>
+      <h3 className="mb-2 mt-6 text-[1.05rem] font-bold">While a rental is vacant</h3>
+      <FeatureList items={VACANCY} />
+      <h3 className="mb-2 mt-6 text-[1.05rem] font-bold">Once a tenant is in</h3>
+      <FeatureList items={TENANCY} />
 
       <h2 className="mb-3 mt-9 text-[1.4rem] font-extrabold tracking-tight">
-        Where it is headed
+        Where it is today
       </h2>
       <p className="max-w-[64ch] leading-relaxed text-[#384a42]">
-        Vacantless is early and deliberately focused. It is not trying to manage
-        your entire rental business. It helps you fill the rental in front of
-        you without losing inquiries, viewings or follow-up.
-        It is being opened to other small landlords who want that same calm way
-        to fill their rentals. If that is you, the best way to see it is to start
-        with one rental, free.
+        Vacantless is new and small. It is made in Toronto. I answer the email
+        myself, at hello@vacantless.com. The best way to judge it is on one
+        rental, free.
       </p>
     </div>
+  );
+}
+
+function FeatureList({ items }: { items: readonly string[] }) {
+  return (
+    <ul className="my-2 grid max-w-[64ch] list-none gap-3 p-0">
+      {items.map((p) => (
+        <li key={p} className="flex items-start gap-2.5 text-base leading-snug text-[#273832]">
+          <span className="mt-[5px] h-4 w-4 flex-none rounded bg-[#1f8a5b]" />
+          {p}
+        </li>
+      ))}
+    </ul>
   );
 }
 
 // Same figures as the home page: lib/proof-stats.ts.
 const STATS = LEASING_PROOF_STATS;
 
-const PRINCIPLES: string[] = [
-  "One rental, one clear path, from empty page to the renter you choose.",
-  "Honest links: renters only ever see what the rental status allows.",
-  "Built and used by an operator first, so it fits how leasing actually happens.",
+// S884q: each line is checked against lib/billing.ts. Free: TIERS.free.features.
+// Paid: PAID_FEATURE_GROUPS. The Fill pack: lib/fill-pack.ts FILL_PACK_COPY.
+const VACANCY: string[] = [
+  "A page for the rental, with your photos and your viewing times.",
+  `For ${HELPER_FILL_SITES}, the helper fills the ad form. You press Post.`,
+  "Each renter gets an email reply with a booking link, then reminders.",
+  "Every renter sits in one list, with their viewings and your notes.",
+  `Paid plans and the ${FILL_PACK_COPY.name} add applications and an offer signed online.`,
+];
+
+// The e-Transfer limit on Free is read from the code (etransferAutoLeaseLimit).
+const FREE_ETRANSFER_LEASES = etransferAutoLeaseLimit("free") ?? 0;
+const TENANCY: string[] = [
+  `Rent is marked paid from your bank's e-Transfer emails. Free covers ${FREE_ETRANSFER_LEASES === 1 ? "one lease" : `${FREE_ETRANSFER_LEASES} leases`}.`,
+  "Rent by bank debit is on paid plans, into your own Stripe or Rotessa account.",
+  "A reminder when a rent increase is due. Paid plans fill in the N1 notice.",
+  "On paid plans, tenants report repairs from a link or a text.",
+  "On paid plans, year-end tax papers are ready for your accountant.",
 ];
 
 function ClosingCta() {
@@ -166,7 +177,7 @@ function ClosingCta() {
             href={CONTACT_HREF}
             className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-lg border border-white/40 px-[18px] text-[0.92rem] font-bold text-white transition hover:bg-white/10"
           >
-            Talk to our team
+            {CONTACT_LABEL}
           </Link>
         </div>
       </div>

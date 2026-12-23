@@ -3,6 +3,7 @@
 // No DOM / env / IO. The pages own the dark gate and RPC reads.
 // ============================================================================
 
+import { looksLikeTestListing } from "./test-listing";
 import {
   listingFeedReadiness,
   type FeedListingInput,
@@ -139,6 +140,8 @@ export function buildBrowseIndex(
     const orgName = provider.org?.name?.trim() || "Vacantless landlord";
     for (const listing of provider.listings ?? []) {
       if (!browseReady(listing)) continue;
+      // S884p: never one of our own test rentals.
+      if (looksLikeTestListing({ orgName: provider.org?.name, description: listing.description, address: listing.address })) continue;
 
       const address = listing.address?.trim() ?? "";
       const parsedCity = parseCityFromAddress(address);

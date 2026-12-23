@@ -3,6 +3,7 @@
 // No DOM / env / IO.
 // ============================================================================
 
+import { looksLikeTestListing } from "./test-listing";
 import {
   BROWSE_CITY_ALLOWLIST,
   browseReady,
@@ -135,6 +136,8 @@ function collectReadyListings(
   for (const provider of providers ?? []) {
     for (const listing of provider.listings ?? []) {
       if (!browseReady(listing)) continue;
+      // S884p: never one of our own test rentals.
+      if (looksLikeTestListing({ orgName: provider.org?.name, description: listing.description, address: listing.address })) continue;
       const city = parseCityFromAddress(listing.address);
       if (city && !allowlistedCities.has(city)) continue;
       listings.push(listing);

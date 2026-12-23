@@ -2,6 +2,7 @@
 // (lib/partner-agreement.ts) and the wiring that keeps writes on the server.
 // Run: npx tsx scripts/test-partner-course.ts
 import { readFileSync } from "node:fs";
+import { TIERS as TIERS_S884Q } from "../lib/billing";
 import {
   LESSONS,
   QUESTIONS,
@@ -19,6 +20,7 @@ import {
   shouldTurnOnPartner,
   partnerPlanUpgrade,
   PARTNER_FREE_PLAN,
+  PARTNER_PLAN_SHOWN,
   BUG_BONUS_CENTS,
   SECURITY_BUG_BONUS_CENTS,
   BUG_BONUS_BASE_CAP_CENTS,
@@ -159,12 +161,17 @@ ok("bug bonus amounts", BUG_BONUS_CENTS === 2500 && SECURITY_BUG_BONUS_CENTS ===
 ok("bug cap is CA$50 with no sales", bugBonusCapCents(0) === 5000 && bugBonusCapCents(-10) === 5000 && bugBonusCapCents(NaN) === 5000);
 ok("bug cap rises with that month's commission", bugBonusCapCents(3000) === 5000 && bugBonusCapCents(15800) === 15800);
 ok("agreement has the bug bonus, its cap and free Growth", agreementText().includes("Bug bonus. CA$25") && agreementText().includes("at most CA$50, or the Partner's commission") && agreementText().includes("Free Growth."));
-ok("lesson 1 tells the bug bonus and free Growth", LESSONS[0].reading.some((l) => l.includes("Bug bonus: CA$25")) && LESSONS[0].reading.some((l) => l.includes("Growth free, with no card")));
+// S884q (2026-12-22, outside review, owner's go): the lesson and the partners
+// page name the free plan as the price list does ("Operator 25", the growth
+// key), not "Growth", a name the price list dropped in S868. The need stays:
+// both still tell the partner their own account is free, with no card.
+ok("the partner plan name is the price list's name for the plan the code grants", PARTNER_FREE_PLAN === "growth" && PARTNER_PLAN_SHOWN === TIERS_S884Q.growth.name);
+ok("lesson 1 tells the bug bonus and the free plan", LESSONS[0].reading.some((l) => l.includes("Bug bonus: CA$25")) && LESSONS[0].reading.some((l) => l.includes(`${PARTNER_PLAN_SHOWN} free, with no card`)));
 const server = readFileSync("lib/partner-course-server.ts", "utf8");
 ok("turning a partner on moves only a free account to growth", server.includes("partnerPlanUpgrade(") && server.includes('.eq("plan", "free")'));
 const partnersPage = readFileSync("app/partners/page.tsx", "utf8");
 ok("commission includes any GST/HST", agreementText().includes("Every amount in this agreement includes any GST/HST"));
-ok("partners page tells free Growth and the bug bonus", partnersPage.includes("Growth free with no card") && partnersPage.includes("CA$25 for"));
+ok("partners page tells the free plan and the bug bonus", partnersPage.includes("${PARTNER_PLAN_SHOWN} free with no card") && partnersPage.includes("CA$25 for"));
 // S872: the page's example plan must be one of its own PLANS rows ("Growth" was not, and every visit crashed).
 {
   const example = /const EXAMPLE_PLAN = "([^"]+)"/.exec(partnersPage)?.[1] ?? "";

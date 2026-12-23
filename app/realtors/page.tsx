@@ -1,3 +1,4 @@
+import { TIERS } from "@/lib/billing";
 import { HELPER_FILL_LINE, KIT_OTHER_LINE } from "@/lib/posting-copy";
 import { LEASING_PROOF_STATS } from "@/lib/proof-stats";
 import {
@@ -95,7 +96,7 @@ export default function RealtorsPage() {
               ))}
             </ul>
             <p className="mt-6 max-w-[64ch] leading-relaxed text-[#384a42]">
-              Free for one rental. Paid plans from CA$29 a month for up to 5 rentals, CA$79 for up
+              Free for one rental. Paid plans from CA$29 a month for up to {TIERS.starter.rentalCap} rentals, CA$79 for up
               to 25 and CA$149 for up to 75. Billed monthly or yearly, plus applicable taxes, cancel
               anytime.
             </p>

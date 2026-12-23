@@ -259,7 +259,13 @@ async function main() {
   ok("chooser: two buttons", PRICING_CHOOSER.length === 2 && PRICING_CHOOSER[0].ask === "A second vacancy, or applications?" && PRICING_CHOOSER[1].ask === "Tenants in place?");
   const allCopy = [...Object.values(FILL_PACK_COPY).flat(), ...Object.values(PRICING_LINES), ...PRICING_CHOOSER.flatMap((c) => [c.ask, c.answer])].join(" ");
   ok("no em dashes in the new copy", !allCopy.includes("—"));
-  ok("plans page: chooser, band, Free/Landlord/Operator", plans.includes("PRICING_CHOOSER.map") && plans.includes('id="fill-pack"') && plans.includes('name: "Operator"') && plans.includes('anchor: "landlord"') && plans.includes('anchor: "operator"'));
+  // S884q (2026-12-22, owner: "Present three primary pricing options while
+  // retaining access to additional relevant plans"): the plans page shows three
+  // cards (Free, Landlord, Operator 25) and a row with the Fill pack and
+  // Operator 75. The two-button chooser left this page and stays on Billing
+  // (checked below). The need stays: the Fill pack, Landlord and Operator are
+  // each on the page with an anchor other pages can link to.
+  ok("plans page: Free/Landlord/Operator cards, Fill pack and Operator 75 kept", !plans.includes("PRICING_CHOOSER") && plans.includes('anchor: "fill-pack"') && plans.includes("name: FILL_PACK_COPY.name") && plans.includes("const g = TIERS.growth;") && plans.includes("const p = TIERS.portfolio;") && plans.includes('anchor: "landlord"') && plans.includes('anchor: "operator"'));
   ok("homepage: three prices from the price files, and a link to the rest", home.includes("TIERS.free.name") && home.includes("FILL_PACK_COPY.name") && home.includes("TIERS.starter.priceCents") && !home.includes("PRICING_CHOOSER") && !home.includes("TIERS.growth") && !home.includes("TIERS.portfolio") && !home.includes("yearlyCents") && /<Link href="\/pricing"[^>]*>\s*See all plans/.test(home));
   ok("homepage Fill pack price matches the price file", FILL_PACK_PRICE_CENTS === 5900 && home.includes('price: "CA$59"'));
   ok("homepage two months free is true", TIERS.starter.yearlyCents === TIERS.starter.priceCents * 10 && home.includes("Pay yearly and get two months free"));
