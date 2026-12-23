@@ -76,7 +76,9 @@ const ALL_VENDOR_COSTS: readonly VendorCost[] = [
     // is the rent app's own monthly fee; Stripe's or Rotessa's payment fee is
     // paid either way, and the line says so (test-s832-vendor-costs).
     job: "A rent collection app",
-    inVacantless: "Rent by bank debit into your own Stripe or Rotessa account, free on every plan. Their payment fee still applies",
+    // S884b (Noam, 2026-12-22): bank debit is a paid feature. The line says "included",
+    // not "free", and keeps the processor's own fee apart from Vacantless's price.
+    inVacantless: "Rent by bank debit into your own Stripe or Rotessa account, included on every paid plan. Their payment fee still applies",
     // S835f (REVIEW-S835 finding 8, Noam's wording 2026-11-23). The line names
     // Pro only: Landlord Studio's free Go plan is a different plan.
     typicalPrice: "US$12 a month for 3 units",

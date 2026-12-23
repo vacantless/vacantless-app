@@ -143,7 +143,7 @@ ok("encoded open page still opens", demoDecision({ method: "GET", pathname: "/da
   for (const h of hrefs) ok(`demo menu link ${h} opens`, demoDecision({ method: "GET", pathname: h }).kind === "allow");
   // The three opened pages and their loaders only read.
   const WRITE = /createAdminClient|\.insert\(|\.update\(|\.upsert\(|\.delete\(|\.rpc\(/;
-  for (const f of ["app/dashboard/open/page.tsx", "app/dashboard/dates/page.tsx", "app/dashboard/activity/page.tsx", "lib/activity-record-server.ts", "lib/matters-server.ts", "lib/who-paid-server.ts", "lib/ontario-clock-server.ts", "lib/guideline-server.ts"]) {
+  for (const f of ["app/dashboard/open/page.tsx", "app/dashboard/dates/page.tsx", "app/dashboard/activity/page.tsx", "components/briefing/briefing.tsx", "lib/activity-record-server.ts", "lib/matters-server.ts", "lib/who-paid-server.ts", "lib/ontario-clock-server.ts", "lib/guideline-server.ts"]) {
     ok(`${f} only reads`, !WRITE.test(readFileSync(f, "utf8")));
   }
   const late = readFileSync("lib/late-rent-server.ts", "utf8");

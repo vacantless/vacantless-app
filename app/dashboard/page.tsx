@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { Briefing } from "@/components/briefing/briefing";
 import Link from "next/link";
 import { hasPhoneReplyRenter } from "@/lib/reply-kit-server";
 import { answeredLeadIds } from "@/lib/lead-answered";
@@ -28,7 +30,6 @@ import {
   EmptyState,
   StatusChip,
   StatCard,
-  PageHeader,
   leadStatusTone,
 } from "@/components/ui";
 import { Icons } from "@/components/icons";
@@ -101,7 +102,7 @@ const OPEN_STATUSES: LeadStatus[] = [
 ];
 
 type OverviewPageProps = {
-  searchParams?: Promise<{ assigned?: string | string[]; opened?: string; added?: string }>;
+  searchParams?: Promise<{ assigned?: string | string[]; opened?: string; added?: string; done?: string }>;
 };
 
 function assignedToggleClass(view: AssignedView, target: AssignedView) {
@@ -872,12 +873,19 @@ export default async function OverviewPage(props: OverviewPageProps) {
         <LaunchChecklist checklist={checklist} variant="full" />
       )}
 
-      <PageHeader
-        icon={<Icons.home />}
-        eyebrow="Daily work"
-        title="Today"
-        subtitle="What needs your attention now across your rentals, renters, and viewings."
-      />
+      {/* S884b: the briefing is the top of the home page: what was done, and what
+          needs the landlord, with decisions made in place. What's open and the
+          full record are one tap away from inside it. */}
+      <Suspense
+        fallback={
+          <div className="mb-8 rounded-3xl bg-brand px-5 py-6 text-white sm:px-8 sm:py-8" aria-busy="true">
+            <p className="text-base">Getting your briefing ready.</p>
+            <div className="mt-3 h-9 w-2/3 rounded-lg bg-white/20" />
+          </div>
+        }
+      >
+        <Briefing orgId={org.id} variant="home" done={typeof searchParams?.done === "string" ? searchParams.done : null} />
+      </Suspense>
 
       {presetNotice && (
         <div role="status" className="mb-6 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
@@ -949,30 +957,6 @@ export default async function OverviewPage(props: OverviewPageProps) {
           icon={<Icons.building className="h-4 w-4" />}
         />
       </div>
-
-      {/* S884a: the briefing and the record of what got done (lib/activity-record). */}
-      <Link
-        href="/dashboard/activity"
-        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm shadow-sm hover:bg-gray-50"
-      >
-        <span>
-          <span className="font-semibold text-gray-900">Your briefing. </span>
-          <span className="text-gray-700">What was done for you this week, and what needs you.</span>
-        </span>
-        <span className="shrink-0 font-medium text-brand">Open it</span>
-      </Link>
-
-      {/* S882a: one door to everything still open (lib/matters). */}
-      <Link
-        href="/dashboard/open"
-        className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 text-sm shadow-sm hover:bg-gray-50"
-      >
-        <span>
-          <span className="font-semibold text-gray-900">What&apos;s open. </span>
-          <span className="text-gray-700">Repairs, rent, dates and approvals in one list.</span>
-        </span>
-        <span className="shrink-0 font-medium text-brand">See the list</span>
-      </Link>
 
       {rentHeadline && (
         <Link

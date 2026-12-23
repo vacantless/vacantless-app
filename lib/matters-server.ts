@@ -44,6 +44,7 @@ type DispatchRow = {
   offered_at: string | null;
   accepted_at: string | null;
   quote_cents: number | null;
+  quote_note: string | null;
   proposed_date: string | null;
   scheduled_for: string | null;
   created_at: string | null;
@@ -124,7 +125,7 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
       chunks(jobIds, 100).map((ids) =>
         supabase
           .from("work_order_dispatches")
-          .select("id,work_order_id,dispatch_status,trade_name_snapshot,offered_at,accepted_at,quote_cents,proposed_date,scheduled_for,created_at")
+          .select("id,work_order_id,dispatch_status,trade_name_snapshot,offered_at,accepted_at,quote_cents,quote_note,proposed_date,scheduled_for,created_at")
           .eq("organization_id", orgId)
           .in("work_order_id", ids)
           .order("created_at", { ascending: false })
@@ -209,11 +210,13 @@ export async function loadMatters(supabase: SupabaseClient, orgId: string, today
       scheduledFor: j.scheduled_for,
       latest: d
         ? {
+            id: d.id,
             status: d.dispatch_status,
             tradeName: d.trade_name_snapshot,
             offeredAt: d.offered_at,
             acceptedOn: torontoDay(d.accepted_at),
             quoteCents: d.quote_cents,
+            quoteNote: d.quote_note,
             proposedDate: d.proposed_date,
             scheduledFor: d.scheduled_for,
           }

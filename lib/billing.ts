@@ -76,7 +76,7 @@ export function isAnyPaidPlan(plan: string | null | undefined): boolean {
 // FEATURES (capabilities that may be gated):
 //   sms             landlord -> tenant SMS (email is ALWAYS free, never gated)
 //   renter_sms      public booking/reminder SMS to renters (the leasing wedge)
-//   rent_collection automated rent rails (Stripe Connect / Rotessa; Free+)
+//   rent_collection automated rent rails (Stripe Connect / Rotessa; paid plans only, S884b)
 //   tax_export      year-end rent / tax CSV export
 //   bank_feed       live bank/card transaction sync (Growth+; Plaid). Distinct
 //                   from `accounting`: bank_feed says a live feed exists at all;

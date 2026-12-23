@@ -7,6 +7,7 @@ import { getCurrentOrg } from "@/lib/org";
 import { requireCapability } from "@/lib/membership";
 import { parseAmountToCents, parseDateOrNull, validatePaymentInput } from "@/lib/payments";
 import { heldNoticeFor } from "@/lib/who-paid";
+import { briefingBack, briefingUrl } from "@/lib/briefing-return";
 
 // S881k: record a payment from the Who paid page. Money the landlord received
 // by e-transfer, cheque or cash; nothing is moved. Same guard as the lease
@@ -20,7 +21,9 @@ function s(formData: FormData, name: string): string {
 
 export async function markPaidFromWhoPaid(formData: FormData) {
   const month = /^\d{4}-\d{2}-01$/.test(s(formData, "month")) ? s(formData, "month") : "";
-  const back = (code: string) => `${BASE}?${month ? `month=${month.slice(0, 7)}&` : ""}paid=${code}`;
+  // S884b: the briefing records a payment in place and comes back to itself.
+  const from = briefingBack(formData.get("back"));
+  const back = (code: string) => (from ? briefingUrl(from, code === "recorded" ? "rent" : `rent_${code}`) : `${BASE}?${month ? `month=${month.slice(0, 7)}&` : ""}paid=${code}`);
   await requireCapability("manage_tenancies", back("forbidden"));
   const org = await getCurrentOrg();
   if (!org) redirect("/onboarding");

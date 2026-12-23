@@ -1,7 +1,7 @@
 // S884a: the activity record. Run: npx tsx scripts/test-s884a-activity-record.ts
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACTIVITY_STATE_LABEL, AUTOPOST_NOTE_START, briefingDay, briefingHeadline, buildActivityItems, buildActivityRecord, dollars, greeting, rentRecordedByItself, shortActivityDay, type ActivityInput, type ActivityPayment } from "../lib/activity-record";
+import { ACTIVITY_STATE_LABEL, AUTOPOST_NOTE_START, actLabel, briefingDay, briefingHeadline, buildActivityItems, buildActivityRecord, dollars, greeting, rentRecordedByItself, shortActivityDay, type ActivityInput, type ActivityPayment } from "../lib/activity-record";
 import { autopostNote } from "../lib/etransfer-autopost";
 import type { Matter } from "../lib/matters";
 import { whoPaidMonth } from "../lib/who-paid";
@@ -149,7 +149,7 @@ assert.equal(rentRecordedByItself({ source: null, note: null }), false);
   const withTrade = buildActivityRecord({ ...empty, payments: [pay({})], matters: [matter({ key: "f", lane: "waiting", owner: "trade", urgent: true })] });
   assert.equal(withTrade.decisions, 0);
   assert.equal(briefingDay(withTrade, true), "needs_you");
-  assert.deepEqual(briefingHeadline(withTrade, "needs_you"), { handled: "1 thing handled.", decisions: "1 urgent thing open." });
+  assert.deepEqual(briefingHeadline(withTrade, "needs_you"), { handled: "1 task completed for you.", decisions: "1 urgent thing open." });
 }
 
 // The same row handed in twice is counted once.
@@ -176,12 +176,12 @@ assert.equal(buildActivityRecord({ ...empty, payments: [pay({}), pay({})] }).han
   const none = buildActivityRecord(empty);
   assert.equal(briefingDay(none, false), "new_account");
   assert.equal(briefingDay(none, true), "quiet");
-  assert.deepEqual(briefingHeadline(none, "quiet"), { handled: null, decisions: "A quiet week. Nothing needs you." });
+  assert.deepEqual(briefingHeadline(none, "quiet"), { handled: null, decisions: "You're all caught up." });
   assert.equal(briefingHeadline(none, "new_account").handled, null);
 
   const clear = buildActivityRecord({ ...empty, payments: [pay({})] });
   assert.equal(briefingDay(clear, true), "all_clear");
-  assert.deepEqual(briefingHeadline(clear, "all_clear"), { handled: "1 thing handled.", decisions: "Nothing needs you." });
+  assert.deepEqual(briefingHeadline(clear, "all_clear"), { handled: "1 task completed for you.", decisions: "You're all caught up." });
 
   const busy = buildActivityRecord({ ...empty, matters: [matter({ key: "a" }), matter({ key: "b" })] });
   assert.deepEqual(briefingHeadline(busy, briefingDay(busy, true)), { handled: null, decisions: "2 decisions for you." });
@@ -192,9 +192,24 @@ assert.equal(buildActivityRecord({ ...empty, payments: [pay({}), pay({})] }).han
   assert.equal(briefingDay(failedEmpty, true), "incomplete");
   assert.deepEqual(briefingHeadline(failedEmpty, "incomplete"), { handled: null, decisions: "Some records did not load." });
   const failedSome = buildActivityRecord({ ...empty, payments: [pay({})] }, true);
-  assert.deepEqual(briefingHeadline(failedSome, briefingDay(failedSome, true)), { handled: "At least 1 handled.", decisions: "Some records did not load." });
+  assert.deepEqual(briefingHeadline(failedSome, briefingDay(failedSome, true)), { handled: "At least 1 completed for you.", decisions: "Some records did not load." });
   const failedBusy = buildActivityRecord({ ...empty, matters: [matter({})] }, true);
   assert.deepEqual(briefingHeadline(failedBusy, briefingDay(failedBusy, true)), { handled: null, decisions: "At least 1 for you to decide." });
+}
+
+// The button says what the landlord can do, not where it goes.
+assert.equal(actLabel({ kind: "approve_quote", dispatchId: "d", jobTitle: "x", trade: "t", quoteCents: 16500, quoteNote: null, proposedDate: null }, "See the quote"), "Review $165 quote");
+assert.equal(actLabel({ kind: "approve_quote", dispatchId: "d", jobTitle: "x", trade: "t", quoteCents: null, quoteNote: null, proposedDate: null }, null), "Review the quote");
+assert.equal(actLabel({ kind: "record_rent", tenancyId: "t", month: "2026-12-01", monthName: "December", owingCents: 1, paidCents: 0 }, null), "Review payment");
+assert.equal(actLabel({ kind: "rent_increase", tenancyId: "t", serveBy: "2027-01-31" }, null), "Prepare rent increase");
+assert.equal(actLabel(null, "Open the lease"), "Open the lease");
+assert.equal(actLabel(null, null), "Open it");
+// The action rides from the open matter to the briefing item.
+{
+  const act = { kind: "rent_increase" as const, tenancyId: "t1", serveBy: "2027-01-31" };
+  const it = buildActivityItems({ ...empty, matters: [matter({ act })] })[0];
+  assert.deepEqual(it.act, act);
+  assert.equal(buildActivityItems({ ...empty, payments: [pay({})] })[0].act, null);
 }
 
 assert.equal(greeting(8, "Noam"), "Good morning, Noam.");
@@ -229,10 +244,9 @@ assert.equal(greeting(19, null), "Good evening.");
       dispatches: [{ id: "d1", jobTitle: "a repair", trade: "Riverside Appliance", bookedDay: "2026-12-22", bookedForLabel: "Tue Dec 29", completedDay: "2026-12-22", jobFinished: true }],
       n1Served: [{ tenancyId: "t1", where: "88 Lakeview Ave Unit 1", servedDay: "2026-12-20" }],
     }).map((i) => i.what),
-    // "Nothing needs you." is the approved Direction F line; it is not run through the plain-words gate.
-    "Add your first rental and this page fills in.",
+    "You're all caught up.",
+    "4 tasks completed for you.",
     "Some records did not load.",
-    "At least 3 handled.",
     "At least 2 for you to decide.",
     "1 urgent thing open.",
     "2 urgent things open.",

@@ -60,8 +60,9 @@ const SURFACES: Surface[] = [
   { file: "components/marketplace-kit-steps.tsx", mode: "ui" },
   // S878h: the Ontario clock page and its copy.
   { file: "app/dashboard/dates/page.tsx", mode: "ui" },
-  // S884a: the daily briefing and activity record.
-  { file: "app/dashboard/activity/page.tsx", mode: "ui" },
+  // S884a, S884b: the briefing and its decision cards (the page file is a thin shell).
+  { file: "components/briefing/briefing.tsx", mode: "ui" },
+  { file: "components/briefing/decision-card.tsx", mode: "ui" },
   { file: "lib/ontario-clock.ts", mode: "ui" },
   // S853: the sales partner course.
   { file: "app/dashboard/partner-course/page.tsx", mode: "ui" },

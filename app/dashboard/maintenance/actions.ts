@@ -60,6 +60,7 @@ import { ensureFixCheckToken, clearBookedDates, releaseVisitForEndedOffer, guard
 import { ensureVisitUnits, visitRecipients, type VisitUnitRow } from "@/lib/visit-units-server";
 import { sendVisitNotices, sendVisitMessage, sendTradeVisitEmail, windowStartMs, sendVisitHeadsUp, lastHeadsUpAt, checkNotice, type VisitWindow } from "@/lib/building-visit-server";
 import { classifyMove, headsUpCheck, headsUpMinutes, isoDateInTz } from "@/lib/entry-notice";
+import { briefingBack, briefingUrl } from "@/lib/briefing-return";
 import { splitAddressUnit } from "@/lib/address-unit";
 import { parseJobMinutes } from "@/lib/visit-plan";
 import { canFold, foldStatus, addedJobAskText, type FoldOrder } from "@/lib/visit-fold";
@@ -1128,18 +1129,27 @@ export async function dispatchWorkOrderToTrade(formData: FormData) {
 // scheduled in one step). Guarded so a stale page can't approve a dispatch that
 // already moved on.
 export async function approveDispatchSchedule(formData: FormData) {
-  await requireCapability("manage_work_orders", `${BASE}?disp=forbidden`);
+  // S884b: the briefing approves a quote in place and comes back to itself.
+  const back = briefingBack(formData.get("back"));
+  await requireCapability("manage_work_orders", back ? briefingUrl(back, "quote_forbidden") : `${BASE}?disp=forbidden`);
+  const orgNow = await getCurrentOrg();
+  if (back && orgNow && !(await orgFeatureEnabled(orgNow, "incident_dispatch"))) redirect(briefingUrl(back, "quote_locked"));
   const org = await requireIncidentDispatch("");
 
   const id = s(formData, "dispatch_id");
-  if (!id) redirect(BASE);
+  if (!id) redirect(back ? briefingUrl(back, "quote_failed") : BASE);
 
   const check = validateScheduleConfirmation({ scheduledFor: s(formData, "scheduled_for") });
-  if (!check.ok) redirect(`${BASE}?disp=${check.code}`);
+  if (!check.ok) redirect(back ? briefingUrl(back, "quote_date") : `${BASE}?disp=${check.code}`);
+  // From the briefing, the landlord approved the price the card showed. If the
+  // trade has changed it since, nothing is booked and the card is shown again.
+  const shownRaw = s(formData, "quote_cents");
+  const shownCents = /^\d{1,9}$/.test(shownRaw) ? parseInt(shownRaw, 10) : null;
+  if (back && check.ok && check.value.scheduledFor < new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" })) redirect(briefingUrl(back, "quote_date"));
 
   const now = new Date().toISOString();
   const supabase = createClient();
-  const { data: updated } = await supabase
+  let approve = supabase
     .from("work_order_dispatches")
     .update({
       dispatch_status: "scheduled",
@@ -1149,7 +1159,10 @@ export async function approveDispatchSchedule(formData: FormData) {
       updated_at: now,
     })
     .eq("id", id)
-    .eq("dispatch_status", "quoted")
+    .eq("organization_id", org.id)
+    .eq("dispatch_status", "quoted");
+  if (back) approve = shownCents == null ? approve.is("quote_cents", null) : approve.eq("quote_cents", shownCents);
+  const { data: updated } = await approve
     .select("id, work_order_id, trade_email_snapshot, trade_name_snapshot, trade_access_token, scheduled_for");
 
   // Slice 6: tell the trade they're booked and the tenant the date (best-effort;
@@ -1201,6 +1214,10 @@ export async function approveDispatchSchedule(formData: FormData) {
   }
 
   revalidatePath(BASE);
+  if (back) {
+    revalidatePath("/dashboard");
+    redirect(briefingUrl(back, d ? "quote" : "quote_changed"));
+  }
   redirect(`${BASE}?disp=${d ? "approved" : "wrong_state"}`);
 }
 

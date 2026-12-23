@@ -19,6 +19,15 @@ export type MatterOwner = "you" | "tenant" | "trade" | "vacantless";
 export type MatterLane = "needs_you" | "waiting" | "coming_up";
 export type MatterKind = "repair_request" | "repair_job" | "rent" | "etransfer" | "legal_date" | "record_gap" | "tenant_message";
 
+/**
+ * S884b: what the landlord can do about a matter without leaving the briefing.
+ * Data only: the page shows exactly what will happen before anything is saved.
+ */
+export type MatterAct =
+  | { kind: "approve_quote"; dispatchId: string; jobTitle: string; trade: string; quoteCents: number | null; quoteNote: string | null; proposedDate: string | null }
+  | { kind: "record_rent"; tenancyId: string; month: string; monthName: string; owingCents: number; paidCents: number }
+  | { kind: "rent_increase"; tenancyId: string; serveBy: string };
+
 export type Matter = {
   /** Stable across loads: the source row decides it. */
   key: string;
@@ -44,6 +53,8 @@ export type Matter = {
   urgent: boolean;
   /** Days since it started (0 when unknown). */
   ageDays: number;
+  /** S884b: an action the briefing can offer in place. Absent on most matters. */
+  act?: MatterAct;
 };
 
 /** A trade offer with no answer is flagged after this long. */
@@ -148,12 +159,16 @@ export type MatterJob = {
   scheduledFor: string | null;
   /** The most recent offer to a trade, any status. */
   latest: {
+    /** The offer's own row id (S884b: lets the briefing approve a quote in place). */
+    id?: string | null;
     status: string; // offered | accepted | quoted | scheduled | completed | declined | cancelled
     tradeName: string | null;
     offeredAt: string | null;
     /** Local day the trade said yes. */
     acceptedOn: string | null;
     quoteCents: number | null;
+    /** The trade's own words with the quote (S884b). */
+    quoteNote?: string | null;
     proposedDate: string | null;
     scheduledFor: string | null;
   } | null;
@@ -371,6 +386,7 @@ export function jobMatter(j: MatterJob, today: string, nowMs: number): Matter {
       due: live.proposedDate && live.proposedDate >= today ? live.proposedDate : null,
       status: live.quoteCents != null ? `${trade} quoted ${dollars(live.quoteCents)}. No visit is booked until you say yes.` : `${trade} sent a quote or a date. No visit is booked until you say yes.`,
       next: { label: "See the quote", href: "/dashboard/maintenance" },
+      ...(live.id ? { act: { kind: "approve_quote" as const, dispatchId: live.id, jobTitle: j.title, trade, quoteCents: live.quoteCents, quoteNote: live.quoteNote?.trim() || null, proposedDate: live.proposedDate && live.proposedDate >= today ? live.proposedDate : null } } : {}),
     };
   }
   const offerLimit = urgent ? TRADE_QUIET_HOURS_URGENT : TRADE_QUIET_HOURS;
@@ -587,6 +603,15 @@ export function rentMattersBoth(
 }
 
 /** `earlier` is a month before the current one: only what is still unpaid counts, and held e-Transfers are left to the current month. */
+/** S884b: nothing on this month's picture says recording by hand could count the same money twice. */
+export function quickEntrySafe(p: WhoPaid, tenancyId: string): boolean {
+  const pic = p as { unassigned?: { tenancyId: string }[]; unknownReturns?: unknown[]; waiting?: { suggestedTenancyId: string | null }[] };
+  if ((pic.unassigned ?? []).some((u) => u.tenancyId === tenancyId)) return false;
+  if ((pic.unknownReturns ?? []).length > 0) return false;
+  if ((pic.waiting ?? []).some((w) => w.suggestedTenancyId === tenancyId || w.suggestedTenancyId == null)) return false;
+  return true;
+}
+
 export function rentMatters(p: WhoPaid, today: string, monthName: string, earlier = false): Matter[] {
   const out: Matter[] = [];
   const href = `/dashboard/rent/who-paid?month=${p.month.slice(0, 7)}`;
@@ -658,6 +683,10 @@ export function rentMatters(p: WhoPaid, today: string, monthName: string, earlie
         followUp: null,
         doneWhen: "The month shows paid in full.",
         urgent: l.status === "returned",
+        // S884b: a quick entry is offered only when it cannot double count. Not for a
+        // returned payment, money with no month set, a return the page cannot place,
+        // or a bank notice already waiting for this lease: those are sorted on Who paid.
+        ...(l.status !== "returned" && l.owingCents > 0 && quickEntrySafe(p, l.tenancyId) ? { act: { kind: "record_rent" as const, tenancyId: l.tenancyId, month: p.month, monthName, owingCents: l.owingCents, paidCents: l.paidCents } } : {}),
       });
     } else if (l.status === "settling" && !earlier) {
       out.push({
@@ -732,6 +761,7 @@ export function clockMatters(clock: { dates: readonly ClockDate[]; gaps: readonl
               ? "You pay or credit the interest and record it."
             : "The date passes, or you record what was done.",
       urgent: d.late,
+      ...(d.kind === "n1_serve" ? { act: { kind: "rent_increase" as const, tenancyId: d.tenancyId, serveBy: d.date } } : {}),
       ageDays: Math.max(0, -d.days),
     });
   }

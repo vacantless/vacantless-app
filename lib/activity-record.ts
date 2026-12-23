@@ -27,7 +27,7 @@
 // A read model, like lib/matters.ts: nothing is saved. Pure; the loader is
 // lib/activity-record-server.ts. Tested in scripts/test-s884a-activity-record.ts.
 // ============================================================================
-import type { Matter } from "./matters";
+import type { Matter, MatterAct } from "./matters";
 
 export type ActivityState = "done_vacantless" | "done_you" | "waiting_other" | "waiting_approval" | "scheduled" | "needs_you";
 
@@ -51,6 +51,8 @@ export type ActivityItem = {
   href: string;
   /** The button's words for an open item. */
   nextLabel: string | null;
+  /** S884b: what the landlord can do about it in place. Null for most items. */
+  act: MatterAct | null;
 };
 
 export const ACTIVITY_STATE_LABEL: Record<ActivityState, string> = {
@@ -116,7 +118,7 @@ function stateOfMatter(m: Matter): ActivityState {
   return m.needsYes ? "waiting_approval" : "needs_you";
 }
 
-const done = (i: Omit<ActivityItem, "detail" | "urgent" | "nextLabel">): ActivityItem => ({ ...i, detail: null, urgent: false, nextLabel: null });
+const done = (i: Omit<ActivityItem, "detail" | "urgent" | "nextLabel" | "act">): ActivityItem => ({ ...i, detail: null, urgent: false, nextLabel: null, act: null });
 
 export function buildActivityItems(input: ActivityInput): ActivityItem[] {
   const { since, today } = input;
@@ -244,6 +246,7 @@ export function buildActivityItems(input: ActivityInput): ActivityItem[] {
       source: { table: "open", id: m.key },
       href: m.next.href,
       nextLabel: m.next.label?.trim() || null,
+      act: m.act ?? null,
     });
   }
 
@@ -307,16 +310,24 @@ export function briefingDay(r: ActivityRecord, hasAnyRecord: boolean): BriefingD
 /** The two lines under the greeting. Never claims a count it cannot show. */
 export function briefingHeadline(r: ActivityRecord, day: BriefingDay): { handled: string | null; decisions: string } {
   const n = r.handled;
-  const handled = n > 0 ? (r.incomplete ? `At least ${n} handled.` : n === 1 ? "1 thing handled." : `${n} things handled.`) : null;
+  const handled = n > 0 ? (r.incomplete ? `At least ${n} completed for you.` : n === 1 ? "1 task completed for you." : `${n} tasks completed for you.`) : null;
   if (day === "needs_you") {
     const d = r.decisions;
     if (d === 0) return { handled, decisions: r.urgentOpen === 1 ? "1 urgent thing open." : `${r.urgentOpen} urgent things open.` };
     return { handled, decisions: r.incomplete ? `At least ${d} for you to decide.` : d === 1 ? "1 decision for you." : `${d} decisions for you.` };
   }
   if (day === "incomplete") return { handled, decisions: "Some records did not load." };
-  if (day === "new_account") return { handled: null, decisions: "Add your first rental and this page fills in." };
-  if (day === "all_clear") return { handled, decisions: "Nothing needs you." };
-  return { handled: null, decisions: "A quiet week. Nothing needs you." };
+  if (day === "new_account") return { handled: null, decisions: "Let's put Vacantless to work." };
+  // All clear and quiet read the same up top. The page says which it is underneath.
+  return { handled, decisions: "You're all caught up." };
+}
+
+/** The words on a decision's button, by what it lets the landlord do in place. */
+export function actLabel(act: MatterAct | null, fallback: string | null): string {
+  if (!act) return fallback ?? "Open it";
+  if (act.kind === "approve_quote") return act.quoteCents != null ? `Review ${dollars(act.quoteCents)} quote` : "Review the quote";
+  if (act.kind === "record_rent") return "Review payment";
+  return "Prepare rent increase";
 }
 
 export function greeting(hour: number, firstName: string | null | undefined): string {

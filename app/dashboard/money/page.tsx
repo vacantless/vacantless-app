@@ -177,7 +177,7 @@ export default async function MoneyHubPage() {
               which costs less from 6 rentals. Your tenant gets a link to set up pre-authorized debit, and rent comes in on the day you pick. No cheques to pick up or deposit, and nothing to remember each month.
             </li>
           </ol>
-          <p className="mt-2 text-sm text-gray-600">Free on every plan, for every rental. What each one costs you:</p>
+          <p className="mt-2 text-sm text-gray-600">Included on every paid plan, for every rental. What each one charges you:</p>
           <div className="mt-3 max-w-xl">
             <RentCostTable compact />
           </div>
