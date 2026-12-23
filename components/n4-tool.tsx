@@ -15,12 +15,15 @@ import {
   longDate,
   moneyToCents,
   monthsBetween,
+  N4_TOOL_DUE_DAY_LINE,
+  N4_TOOL_ONE_RENT_LINE,
   n4FormReady,
   n4Query,
+  n4ToolDueDayConfirmed,
   n4ResultSentence,
   N4_TOOL_PATH,
   N4_TOOL_SIGNUP_HREF,
-  SERVICE_METHODS,
+  N4_SERVICE_METHODS,
   type N4ToolInput,
   type ServiceMethod,
 } from "@/lib/n4-tool";
@@ -42,6 +45,8 @@ export function N4Tool({ today }: Props) {
   const [rent, setRent] = useState("");
   const [firstMonth, setFirstMonth] = useState("");
   const [served, setServed] = useState(today);
+  const [later, setLater] = useState("");
+  const [dueFirst, setDueFirst] = useState(false);
   const [method, setMethod] = useState<ServiceMethod>("hand");
   const [paid, setPaid] = useState<Record<string, string>>({});
   const [landlord, setLandlord] = useState("");
@@ -70,6 +75,8 @@ export function N4Tool({ today }: Props) {
       paidCents,
       serviceDate: served,
       method,
+      ...(/^\d{4}-\d{2}-\d{2}$/.test(later) ? { laterDate: later } : {}),
+      ...(dueFirst ? { rentDueOnFirst: true } : {}),
       landlordName: landlord.trim(),
       signerFirstName: firstName.trim(),
       signerLastName: lastName.trim(),
@@ -81,11 +88,12 @@ export function N4Tool({ today }: Props) {
         .slice(0, 4),
       address: address.trim(),
     };
-  }, [rent, firstMonth, served, method, paid, months, landlord, firstName, lastName, phone, tenants, address]);
+  }, [rent, firstMonth, served, method, later, dueFirst, paid, months, landlord, firstName, lastName, phone, tenants, address]);
 
   const outcome = useMemo(() => (input ? computeN4Tool(input, today) : null), [input, today]);
   const result = outcome && outcome.ok ? outcome.result : null;
-  const canFill = !!(input && result && n4FormReady(input));
+  const dueConfirmed = !!input && n4ToolDueDayConfirmed(input);
+  const canFill = !!(input && result && n4FormReady(input) && dueConfirmed);
   const query = input ? n4Query(input) : "";
 
   return (
@@ -120,6 +128,27 @@ export function N4Tool({ today }: Props) {
               />
             </div>
           </div>
+
+          <label className="flex min-h-[44px] items-start gap-3 rounded-xl border border-[#d9e1dc] p-3 text-[0.95rem]">
+            <input
+              type="checkbox"
+              className="mt-1 h-5 w-5"
+              checked={dueFirst}
+              onChange={(e) => setDueFirst(e.target.checked)}
+            />
+            <span>
+              Rent is due on the 1st of each month.
+              <span className="block text-[0.82rem] text-[#59655f]">
+                For weekly rent, or rent due on another day, use the{" "}
+                <a className="underline" href="https://tribunalsontario.ca/ltb/forms/" target="_blank" rel="noopener noreferrer">
+                  Board&apos;s own form
+                </a>
+                .
+              </span>
+            </span>
+          </label>
+
+          <p className="text-[0.86rem] text-[#59655f]">{N4_TOOL_ONE_RENT_LINE}</p>
 
           {months.length > 0 && (
             <div className="rounded-xl border border-[#d9e1dc] p-3">
@@ -168,14 +197,30 @@ export function N4Tool({ today }: Props) {
                 value={method}
                 onChange={(e) => setMethod(e.target.value as ServiceMethod)}
               >
-                {SERVICE_METHODS.map((m) => (
+                {N4_SERVICE_METHODS.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}
                   </option>
                 ))}
               </select>
               <p className="mt-1 text-[0.82rem] text-[#59655f]">
-                {SERVICE_METHODS.find((m) => m.value === method)?.note}
+                {N4_SERVICE_METHODS.find((m) => m.value === method)?.note}
+              </p>
+            </div>
+            <div>
+              <label className={label} htmlFor="n4-later">
+                Later termination date, if you want one
+              </label>
+              <input
+                id="n4-later"
+                className={field}
+                type="date"
+                min={served}
+                value={later}
+                onChange={(e) => setLater(e.target.value)}
+              />
+              <p className="mt-1 text-[0.82rem] text-[#59655f]">
+                Leave it blank for the earliest date. You may give more time, never less.
               </p>
             </div>
           </div>
@@ -186,6 +231,8 @@ export function N4Tool({ today }: Props) {
             <p className="text-[0.95rem] text-[#384a42]">
               Enter the rent and the first unpaid month and the answer appears here.
             </p>
+          ) : !dueConfirmed ? (
+            <p className="text-[0.95rem] font-bold text-[#8a4b00]">{N4_TOOL_DUE_DAY_LINE}</p>
           ) : !outcome.ok ? (
             <p className="text-[0.95rem] font-bold text-[#8a4b00]">{outcome.error}</p>
           ) : (

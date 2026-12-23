@@ -6,13 +6,21 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireCapability } from "@/lib/membership";
 import {
-  buildN4Snapshot,
+  buildN4NoticeSnapshot,
   n4SnapshotBlocker,
+  n4HandServiceProblem,
+  n4DraftChange,
+  n4MinimumDaysOn,
+  n4SnapshotOnCurrentForm,
+  rebuildN4Draft,
   snapshotToN4Fill,
   type N4Snapshot,
 } from "@/lib/n4-snapshot";
 import { fillOfficialN4, N4_TEMPLATE_VERSION } from "@/lib/n4-official-pdf";
-import { parseAmountToCents, parseDateOrNull, type PaymentRow } from "@/lib/payments";
+import { n4RentHistory, resolveN4TerminationDate } from "@/lib/n4";
+import { loadN4Ledger, paymentsThrough, receivedThrough } from "@/lib/n4-notices-server";
+import { torontoDayOf } from "@/lib/toronto-month";
+import { parseAmountToCents, parseDateOrNull } from "@/lib/payments";
 import { documentStoragePath } from "@/lib/documents";
 import { DOCUMENTS_BUCKET } from "@/lib/documents-server";
 
@@ -49,7 +57,25 @@ export async function prepareN4(formData: FormData) {
   await requireCapability("manage_tenancies", anchor(tenancyId, "forbidden"));
 
   const noticeDateISO = parseDateOrNull(s(formData, "notice_date")) ?? todayOntario();
+  // S884k: no notice dated before today. The count takes money received up to
+  // the notice date, so a past date would leave out money that has come in
+  // since, and a notice cannot be given on a day that has gone by. The free
+  // tool refuses the same way (lib/n4-tool.ts computeN4Tool).
+  if (noticeDateISO < todayOntario()) redirect(anchor(tenancyId, "pastdate"));
   const overrideOwingCents = parseAmountToCents(s(formData, "override_owing")); // null if blank
+  // S884k: an optional later termination date. Never earlier than the minimum.
+  const laterRaw = s(formData, "later_date");
+  const chosenTerminationISO = laterRaw ? parseDateOrNull(laterRaw) : null;
+  if (laterRaw && !chosenTerminationISO) redirect(anchor(tenancyId, "endtoosoon"));
+  // S884k round 3: Vacantless stores no rent due day and counts rent as due on
+  // the 1st of each month. The landlord must confirm that is so, or no notice
+  // is prepared: rent due on another day, or weekly rent, would be misjudged.
+  if (s(formData, "rent_due_first") !== "yes") redirect(anchor(tenancyId, "notfirst"));
+  // Optional: the rent before the first day the records know, as the landlord
+  // states it. Asked for only when the history does not reach back far enough.
+  const earlierRaw = s(formData, "earlier_rent");
+  const earlierRentCents = earlierRaw ? parseAmountToCents(earlierRaw) : null;
+  if (earlierRaw && (earlierRentCents == null || earlierRentCents <= 0)) redirect(anchor(tenancyId, "badearlier"));
 
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -83,14 +109,14 @@ export async function prepareN4(formData: FormData) {
     redirect(anchor(tenancyId, "notready"));
   }
 
-  const { data: payRows } = await supabase
-    .from("rent_payments")
-    .select("amount_cents, period_month")
-    .eq("tenancy_id", tenancyId);
-  const payments: PaymentRow[] = (payRows ?? []).map((p) => {
-    const r = p as { amount_cents: number; period_month: string | null };
-    return { amount_cents: r.amount_cents, period_month: r.period_month };
-  });
+  // S884k round 3: payments and the rent history, read together. If any part
+  // cannot be read, nothing is prepared: an amount is never guessed.
+  const ledger = await loadN4Ledger(supabase, tenancyId);
+  if (!ledger) redirect(anchor(tenancyId, "noledger"));
+  const safeLedger = ledger as NonNullable<typeof ledger>;
+  const history = n4RentHistory({ ...safeLedger.rentFacts, earlierRentCents });
+  // S884k: an earlier rent above the first rent on record could only raise the claim. Refused.
+  if (history.earlierTooHigh) redirect(anchor(tenancyId, "earliertoohigh"));
 
   const tenantNames = (t.tenants ?? [])
     .slice()
@@ -98,7 +124,14 @@ export async function prepareN4(formData: FormData) {
     .map((x) => (x.name ?? "").trim())
     .filter((n) => n.length > 0);
 
-  const snapshot: N4Snapshot = buildN4Snapshot({
+  // S884k: a chosen termination date before the minimum is refused, not moved.
+  if (resolveN4TerminationDate(noticeDateISO, "monthly", chosenTerminationISO).problem) {
+    redirect(anchor(tenancyId, "endtoosoon"));
+  }
+
+  // S884k: the amount follows THE RULE (lib/n4.ts deriveN4NoticeArrears): rent
+  // that fell due before the notice date, minus all money received by then.
+  const snapshot: N4Snapshot = buildN4NoticeSnapshot({
     landlordName: t.organization?.name ?? "",
     landlordPhone: t.organization?.public_contact_phone ?? null,
     rentalUnitAddress: t.property?.address?.trim() || null,
@@ -106,8 +139,13 @@ export async function prepareN4(formData: FormData) {
     rentCents: t.rent_cents as number,
     startDateISO: t.start_date as string,
     noticeDateISO,
-    payments,
+    payments: safeLedger.datedPayments,
     overrideOwingCents,
+    chosenTerminationISO,
+    rentOn: history.rentOn,
+    rentHistoryMismatch: history.mismatch,
+    earlierRentCents,
+    rentDueOnFirstConfirmed: true,
     formVersion: N4_TEMPLATE_VERSION,
     capturedAtIso: new Date().toISOString(),
   });
@@ -159,13 +197,61 @@ export async function recordN4Service(formData: FormData) {
   // RLS scopes to the caller's org; also pin to this tenancy + a draft N4.
   const { data: n } = await supabase
     .from("notices")
-    .select("id, status, type")
+    .select("id, status, type, snapshot")
     .eq("id", noticeId)
     .eq("tenancy_id", tenancyId)
     .maybeSingle();
-  const notice = n as { id: string; status: string; type: string } | null;
+  const notice = n as { id: string; status: string; type: string; snapshot: N4Snapshot | null } | null;
   if (!notice || notice.type !== "N4") redirect(anchor(tenancyId, "error"));
   if (notice.status !== "draft") redirect(anchor(tenancyId, "notdraft"));
+
+  // S884k: the notice is frozen, so the day the tenant really got it decides
+  // whether it stands (lib/n4-snapshot n4HandServiceProblem): the rent on it
+  // must have been late that day, the termination date must still leave the
+  // minimum days (RTA s. 59 (1)), and a notice given on or after September 21,
+  // 2026 must be on the Board's current form (O. Reg. 308/26). A notice on the
+  // earlier form handed over before that day was right for its day: record it.
+  const draftSnap = (notice as NonNullable<typeof notice>).snapshot;
+  if (!draftSnap) redirect(anchor(tenancyId, "error"));
+  const safeDraft = draftSnap as N4Snapshot;
+  const handedISO = parseDateOrNull(s(formData, "handed_date")) ?? todayOntario();
+  // The day the draft was made, in Toronto. A notice cannot be handed over before it existed.
+  const frozenDay = torontoDayOf(safeDraft.capturedAtIso) ?? safeDraft.noticeDateISO;
+  const handProblem = n4HandServiceProblem(safeDraft, handedISO, todayOntario(), N4_TEMPLATE_VERSION, frozenDay);
+  if (handProblem === "before_prepared") redirect(anchor(tenancyId, "beforeprepared"));
+  if (handProblem === "too_early") {
+    redirect(anchor(tenancyId, n4MinimumDaysOn(safeDraft, handedISO) === 14 ? "tooearly14" : "tooearly"));
+  }
+  if (handProblem === "rent_not_due") redirect(anchor(tenancyId, "rentnotdue"));
+  if (handProblem === "old_form") redirect(anchor(tenancyId, "oldform"));
+  if (handProblem) redirect(anchor(tenancyId, "badday"));
+
+  // S884k: a draft made before the due-day question existed must answer it now.
+  if (safeDraft.rentDueOnFirstConfirmed !== true && s(formData, "rent_due_first") !== "yes") {
+    redirect(anchor(tenancyId, "notfirst"));
+  }
+
+  // S884k: the amount is counted again, the same way, with the money received
+  // by the day the notice was handed over. A payment dated after that day does
+  // not count (RTA s. 59 (3) deals with what is paid later). A payment dated
+  // that very day counts unless the landlord says it came after the hand-over.
+  const ledgerNow = await loadN4Ledger(supabase, tenancyId);
+  if (!ledgerNow || ledgerNow.rentCents == null || !ledgerNow.startDateISO) redirect(anchor(tenancyId, "noledger"));
+  const safeNow = ledgerNow as NonNullable<typeof ledgerNow>;
+  const sameDay = s(formData, "same_day_payment") === "after" ? "after" : "before";
+  const historyNow = n4RentHistory({ ...safeNow.rentFacts, earlierRentCents: safeDraft.earlierRentCents ?? null });
+  const fresh = rebuildN4Draft(safeDraft, {
+    rentCents: safeNow.rentCents as number,
+    startDateISO: safeNow.startDateISO as string,
+    payments: paymentsThrough(safeNow.datedPayments, handedISO, sameDay),
+    rentOn: historyNow.rentOn,
+    rentHistoryMismatch: historyNow.mismatch,
+  });
+  // For a draft that did not store its own figure: the money on record dated up
+  // to the day the draft was made.
+  const change = n4DraftChange(safeDraft, fresh, receivedThrough(safeNow.datedPayments, frozenDay));
+  if (change === "paid") redirect(anchor(tenancyId, "paidsince"));
+  if (change === "changed") redirect(anchor(tenancyId, "ledgerchanged"));
 
   const nowIso = new Date().toISOString();
   const { error } = await supabase
@@ -222,6 +308,8 @@ export async function fileN4ToVault(formData: FormData) {
   }
 
   const snap = safeNotice.snapshot as N4Snapshot;
+  // S884k: never fill a notice from an earlier Board form onto today's form.
+  if (!n4SnapshotOnCurrentForm(snap, N4_TEMPLATE_VERSION)) redirect(anchor(tenancyId, "oldcopy"));
   const docId = crypto.randomUUID();
   const path = documentStoragePath(safeNotice.organization_id, docId, "pdf");
 

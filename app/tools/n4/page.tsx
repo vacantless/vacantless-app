@@ -27,15 +27,15 @@ const RULES: { title: string; body: string }[] = [
   },
   {
     title: "7 days of notice",
-    body: "For notices given on or after September 21, 2026, the termination date can be 7 days after the notice is given, for every tenancy.",
+    body: "For notices given on or after September 21, 2026, the termination date can be 7 days after the notice is given, for every tenancy. You may pick a later date. You may not pick a sooner one.",
   },
   {
     title: "Mail and courier take longer",
-    body: "Mail counts as given 5 days after you send it. Courier counts the next business day. The tool adds that for you.",
+    body: "Mail counts as given 5 days after you send it. Courier counts the next business day. The tool adds that for you, and skips weekends and holidays.",
   },
   {
     title: "Paying cancels it",
-    body: "If the tenant pays everything owing by the termination date, the notice is void. Overstate the amount and the notice can be thrown out.",
+    body: "Until you apply to the Board, the tenant can cancel this notice by paying this amount and any rent that has come due since. Overstate the amount and the notice can be thrown out.",
   },
 ];
 
@@ -46,7 +46,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Is this the current form?",
-    a: "Yes. It is the Landlord and Tenant Board's Form N4 (2026/09), issued with the 7-day rule. The Board stopped taking the older N4 after November 30, 2026, so do not use one.",
+    a: "Yes. It is the Landlord and Tenant Board's Form N4 (2026/09), issued with the 7-day rule. Notices given on or after September 21, 2026 must use this form.",
   },
   {
     q: "The tenant owes more than three months. Where does it go?",

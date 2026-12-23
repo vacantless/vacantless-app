@@ -20,6 +20,11 @@ assert.match(repair, /view\.kind === "unit" &&\s*availability\.length === 0 &&/,
 
 const n4 = readFileSync("app/tools/n4/page.tsx", "utf8");
 assert.ok(!/stops accepting the older 2022 version after November 30/.test(n4));
-assert.match(n4, /stopped taking the older N4 after November 30, 2026/);
+// S884k: this line pinned "stopped taking the older N4 after November 30, 2026".
+// That was not true for the N4: O. Reg. 308/26, s. 1 requires the new form for
+// a notice given on or after September 21, 2026, and the Board's November 30
+// cutoff names other forms. The need stays the same: say only what is so now.
+assert.doesNotMatch(n4, /November 30/);
+assert.match(n4, /Notices given on or after September 21, 2026 must use this form\./);
 assert.doesNotMatch(n4, /required since September 21/);
 console.log("PASS test-s881r-honest-reminders");

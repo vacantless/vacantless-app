@@ -143,7 +143,7 @@ export function reminderEmail(tool: ToolKey, dates: CaptureDates): ToolEmail {
   const body: Record<ToolKey, string[]> = {
     n4: [
       `The termination date on your N4 was ${longDate(dates.a)}.`,
-      "If the rent is still unpaid, you can now apply to the Landlord and Tenant Board with Form L1. If the tenant paid everything owed before the termination date, the notice is void and there is nothing to file.",
+      "If the rent is still unpaid, you can now apply to the Landlord and Tenant Board with Form L1. If the tenant has paid everything owed, the notice is void. There is nothing to file.",
     ],
     n8: [
       `The termination date on your N8 was ${longDate(dates.a)}.`,

@@ -2,8 +2,9 @@
 // PDF fill - Slice B of the N-form library (N-FORM-LIBRARY-DESIGN-2026-07-12.md).
 //
 // S748g: moved to the LTB's 2026/09 N4 (Version 1), issued with the 7-day notice
-// period on 2026-09-21. The LTB refuses the old v.01/04/2022 form after
-// 2026-11-30. The 2026 form has plain text boxes (no comb cells), dd/mm/yyyy
+// period on 2026-09-21. S884k: O. Reg. 308/26, s. 1 requires version 1 of this
+// form for an N4 given on or after 2026-09-21 (the Board's November 30, 2026
+// cutoff for older versions names other forms, not the N4). The 2026 form has plain text boxes (no comb cells), dd/mm/yyyy
 // dates, and the rental address split into parts; the shared 2026 helpers in
 // lib/forms/ltb-2026.ts fill the party, address and signature blocks.
 //

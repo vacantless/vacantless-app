@@ -20,6 +20,8 @@
 //     no more than 3 residential units.
 // Prepare-only posture: Vacantless fills the form for the landlord to serve.
 
+import { ltbCourierDeemedDate } from "./n4";
+
 export type N12ServiceMethod = "hand" | "mail" | "courier";
 export type N12Reason = 1 | 2;
 /** Order matches the checkboxes on the form: A1..A6 / B1..B6. */
@@ -51,16 +53,15 @@ export function daysBetween(fromISO: string, toISO: string): number {
 
 /**
  * The date the notice counts as given. Mail or Xpresspost adds 5 days; courier
- * adds one business day (Saturday and Sunday skipped; statutory holidays are not
- * modelled, so the landlord should add a day if one falls in the way).
+ * is the day after it was sent, moved past Saturdays, Sundays and holidays
+ * (S884k: the Board's Rule 3.9; the holiday list and its limits are in
+ * lib/n4.ts ltbClosedWeekdays).
  */
 export function n12DeemedServiceDate(serviceISO: string, method: N12ServiceMethod): string {
   if (method === "mail") return addDaysISO(serviceISO, 5);
-  if (method === "courier") {
-    let d = addDaysISO(serviceISO, 1);
-    while ([0, 6].includes(toUTC(d).getUTCDay())) d = addDaysISO(d, 1);
-    return d;
-  }
+  // S884k: the day after it went to the courier, moved past Saturdays, Sundays
+  // and holidays (the Board's Rule 3.9). One shared list: lib/n4.ts.
+  if (method === "courier") return ltbCourierDeemedDate(serviceISO);
   return serviceISO;
 }
 

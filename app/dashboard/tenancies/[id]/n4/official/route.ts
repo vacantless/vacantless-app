@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { currentUserCan } from "@/lib/membership";
-import { fillOfficialN4 } from "@/lib/n4-official-pdf";
-import { snapshotToN4Fill, n4SnapshotReady, type N4Snapshot } from "@/lib/n4-snapshot";
+import { fillOfficialN4, N4_TEMPLATE_VERSION } from "@/lib/n4-official-pdf";
+import { snapshotToN4Fill, n4SnapshotReady, n4SnapshotOnCurrentForm, type N4Snapshot } from "@/lib/n4-snapshot";
 import { postLeaseRouteWalled } from "@/lib/post-lease-surface";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +42,15 @@ export async function GET(req: NextRequest, props: { params: Promise<{ id: strin
   const snap = row?.snapshot ?? null;
   if (!row || row.type !== "N4" || !snap || !n4SnapshotReady(snap)) {
     return new NextResponse("Not found", { status: 404 });
+  }
+
+  // S884k: a notice prepared on an earlier Board form keeps its own form. It is
+  // never filled again onto a form that did not exist on its day.
+  if (!n4SnapshotOnCurrentForm(snap, N4_TEMPLATE_VERSION)) {
+    return new NextResponse(
+      "This notice is on the Board's earlier N4. Vacantless does not fill it again on the newer form. The copy that was served is the record.",
+      { status: 409, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } },
+    );
   }
 
   const bytes = await fillOfficialN4(snapshotToN4Fill(snap));

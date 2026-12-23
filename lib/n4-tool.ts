@@ -14,8 +14,8 @@
 //
 // PURE: no I/O, no clock (today is an argument). scripts/test-n4-tool.ts runs it.
 
-import { minN4NoticeDays, monthlyPeriodKeys, packN4ArrearsRows, type N4FormRow, type N4PeriodRow } from "./n4";
-import { addDaysISO, n12DeemedServiceDate, type N12ServiceMethod } from "./n12";
+import { ltbCourierDeemedDate, minN4NoticeDays, monthlyPeriodKeys, packN4ArrearsRows, type N4FormRow, type N4PeriodRow } from "./n4";
+import { addDaysISO, type N12ServiceMethod } from "./n12";
 import { formatPeriodMonth } from "./payments";
 import type { N4FillSnapshot } from "./n4-official-pdf";
 
@@ -34,6 +34,11 @@ export const SERVICE_METHODS: { value: ServiceMethod; label: string; note: strin
   { value: "courier", label: "By courier", note: "Counts as given the next business day." },
 ];
 
+/** S884k: the N4 tool's own list. Its courier day also steps past holidays (n4DeemedServiceDate). */
+export const N4_SERVICE_METHODS: { value: ServiceMethod; label: string; note: string }[] = SERVICE_METHODS.map((m) =>
+  m.value === "courier" ? { ...m, note: "Counts as given the next business day. Weekends and holidays are skipped." } : m,
+);
+
 export type N4ToolInput = {
   /** Monthly rent in cents (rent due on the 1st). */
   rentCents: number;
@@ -44,6 +49,10 @@ export type N4ToolInput = {
   /** The day the landlord gives the notice (YYYY-MM-DD). */
   serviceDate: string;
   method: ServiceMethod;
+  /** S884k: a termination date the landlord chose, later than the minimum (YYYY-MM-DD). */
+  laterDate?: string;
+  /** S884k: the landlord ticked "Rent is due on the 1st of each month". The form is not filled without it. */
+  rentDueOnFirst?: boolean;
   landlordName: string;
   signerFirstName: string;
   signerLastName: string;
@@ -62,7 +71,9 @@ export type N4ToolResult = {
   /** The date the notice counts as given (mail +5, courier +1 business day). */
   deemedServiceDate: string;
   noticeDays: number;
-  /** Termination date, and the last day the tenant can pay to cancel the notice. */
+  /** S884k: the earliest lawful termination date for this day and way of giving. */
+  earliestTerminationDate: string;
+  /** The termination date on the form: the earliest, or the later day the landlord chose. */
   terminationDate: string;
 };
 
@@ -171,6 +182,9 @@ export function parseN4Params(sp: URLSearchParams): N4ParseOutcome {
   if (!serviceDate) return { ok: false, error: "Pick the day you will give the notice." };
   const m = sp.get("method");
   const method: ServiceMethod = m === "mail" || m === "courier" ? m : "hand";
+  const endRaw = sp.get("end");
+  const laterDate = endRaw ? validIso(endRaw) : null;
+  if (endRaw && !laterDate) return { ok: false, error: "The later date is not a date." };
 
   const paidRaw = cleanText(sp.get("paid"), 400);
   const paidCents: number[] = [];
@@ -196,6 +210,8 @@ export function parseN4Params(sp: URLSearchParams): N4ParseOutcome {
       paidCents,
       serviceDate,
       method,
+      ...(laterDate ? { laterDate } : {}),
+      ...(sp.get("due1") === "1" ? { rentDueOnFirst: true } : {}),
       landlordName: cleanText(sp.get("landlord")),
       signerFirstName: cleanText(sp.get("fn"), 60),
       signerLastName: cleanText(sp.get("ln"), 60),
@@ -214,6 +230,8 @@ export function n4Query(input: N4ToolInput): string {
   q.set("first", input.firstMonth);
   q.set("served", input.serviceDate);
   q.set("method", input.method);
+  if (input.laterDate) q.set("end", input.laterDate);
+  if (input.rentDueOnFirst) q.set("due1", "1");
   if (input.paidCents.some((c) => c > 0)) q.set("paid", input.paidCents.map(dollars).join("|"));
   if (input.landlordName) q.set("landlord", input.landlordName);
   if (input.signerFirstName) q.set("fn", input.signerFirstName);
@@ -222,6 +240,21 @@ export function n4Query(input: N4ToolInput): string {
   if (input.tenantNames.length) q.set("tenants", input.tenantNames.join(", "));
   if (input.address) q.set("address", input.address);
   return q.toString();
+}
+
+/**
+ * S884k: the day an N4 counts as given. In person, in the mailbox or under the
+ * door: that day. Mail: the fifth day after mailing, whatever day that is (RTA
+ * s. 191 (3)). Courier: the day after it went to the courier, moved on past
+ * Saturdays, Sundays and holidays (the Board's Rule 3.9; its Rule 1.1 calls a
+ * holiday any Saturday, Sunday or other day its offices are closed). The
+ * holiday list and what it can and cannot promise are in lib/n4.ts
+ * (ltbClosedWeekdays).
+ */
+export function n4DeemedServiceDate(serviceISO: string, method: ServiceMethod): string {
+  if (method === "mail") return addDaysISO(serviceISO, 5);
+  if (method === "courier") return ltbCourierDeemedDate(serviceISO);
+  return serviceISO;
 }
 
 // --- compute -----------------------------------------------------------------------
@@ -280,9 +313,20 @@ export function computeN4Tool(input: N4ToolInput, today: string): N4ComputeOutco
   if (totalOwingCents <= 0) return { ok: false, error: "Nothing is owing." };
 
   const { formRows, combined } = packN4ArrearsRows(rows);
-  const deemedServiceDate = n12DeemedServiceDate(input.serviceDate, input.method);
-  const noticeDays = minN4NoticeDays("monthly", input.serviceDate);
-  const terminationDate = addDaysISO(deemedServiceDate, noticeDays);
+  const deemedServiceDate = n4DeemedServiceDate(input.serviceDate, input.method);
+  // S884k: the day the notice counts as GIVEN picks the rule (RTA s. 59 (1) and
+  // s. 191 (3)), not the day it was mailed. Mailed September 17, 2026 counts as
+  // given September 22, so the 7 days apply.
+  const noticeDays = minN4NoticeDays("monthly", deemedServiceDate);
+  const earliestTerminationDate = addDaysISO(deemedServiceDate, noticeDays);
+  // S884k: the law sets the earliest date. A later one is the landlord's choice.
+  if (input.laterDate && input.laterDate < earliestTerminationDate) {
+    return {
+      ok: false,
+      error: `The termination date can't be before ${longDate(earliestTerminationDate)}. Pick that day or a later one.`,
+    };
+  }
+  const terminationDate = input.laterDate ?? earliestTerminationDate;
 
   return {
     ok: true,
@@ -293,9 +337,23 @@ export function computeN4Tool(input: N4ToolInput, today: string): N4ComputeOutco
       totalOwingCents,
       deemedServiceDate,
       noticeDays,
+      earliestTerminationDate,
       terminationDate,
     },
   };
+}
+
+/** S884k: the one sentence shown when the rent-due-day box is not ticked. */
+export const N4_TOOL_DUE_DAY_LINE =
+  "This tool handles monthly rent due on the 1st only. Tick the box if that is your rent. If not, use the Board's own form.";
+
+/**
+ * S884k: the tool counts every month as due on the 1st. Rent due on another
+ * day, or weekly rent, would put rent on the notice that is not late yet. So
+ * the landlord must say the rent is due on the 1st before a form is filled.
+ */
+export function n4ToolDueDayConfirmed(input: Pick<N4ToolInput, "rentDueOnFirst">): boolean {
+  return input.rentDueOnFirst === true;
 }
 
 /** True when the form has what it needs to be served (names and address). */
@@ -322,5 +380,9 @@ export function n4ToolSnapshot(input: N4ToolInput, result: N4ToolResult): N4Fill
 
 /** One plain sentence for the result card. No legal advice, no em dashes. */
 export function n4ResultSentence(r: N4ToolResult): string {
-  return `The tenant owes ${centsToDollars(r.totalOwingCents)} in rent. If they pay it all by ${longDate(r.terminationDate)}, the notice is cancelled. If not, you can apply to the Landlord and Tenant Board the next day.`;
+  return `The tenant owes ${centsToDollars(r.totalOwingCents)} in rent. Until you apply to the Board, the tenant can cancel this notice by paying this amount and any rent that has come due since. You can apply to the Landlord and Tenant Board the day after ${longDate(r.terminationDate)}.`;
 }
+
+/** S884k: what the tool does not know, said once on the page. */
+export const N4_TOOL_ONE_RENT_LINE =
+  "This tool charges one rent for every month, and a full first month. If the rent changed or the lease began part way through these months, use the Board's own form.";
